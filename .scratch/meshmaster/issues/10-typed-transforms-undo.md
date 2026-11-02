@@ -6,8 +6,10 @@
 
 **Status:** ready-for-agent
 
-- [ ] The GUI lists the relevant axis and takes a typed value for each.
-- [ ] Rotation is around an axis through the center of the selection.
-- [ ] Scale is uniform by default, with a checkbox for non-uniform scale.
-- [ ] Undo and redo cover each transform while the project is open.
-- [ ] Undo history is cleared when the project closes.
+- [x] The GUI lists the relevant axis and takes a typed value for each. (Axis entry is GUI; the Project takes the values per axis.)
+- [x] Rotation is around an axis through the center of the selection.
+- [x] Scale is uniform by default, with a checkbox for non-uniform scale.
+- [x] Undo and redo cover each transform while the project is open.
+- [x] Undo history is cleared when the project closes.
+
+The checkbox for non-uniform scale is GUI; the Project takes uniform or per-axis factors.

@@ -50,6 +50,8 @@ class Project:
         self.selection = []
         self.history = []
         self._snapshots = {}
+        self._undo = []
+        self._redo = []
 
     @classmethod
     def new(cls):
@@ -75,6 +77,65 @@ class Project:
 
     def invert_selection(self):
         self.selection = [m for m in self.models if not any(m is x for x in self.selection)]
+
+    def can_undo(self):
+        return bool(self._undo)
+
+    def _selection_center(self):
+        pts = np.vstack([m.mesh.vertices for m in self.selection])
+        return (pts.max(axis=0) + pts.min(axis=0)) / 2
+
+    def _transform(self, change):
+        if not self.selection:
+            raise ValueError("nothing selected to transform")
+        center = self._selection_center()
+        group = []
+        for model in self.selection:
+            before = model.mesh
+            vertices = change(before.vertices, center)
+            after = Mesh(vertices, before.triangles)
+            group.append((model, before, after))
+        for model, _, after in group:
+            model.mesh = after
+        self._undo.append(group)
+        self._redo.clear()
+
+    def translate(self, x=0.0, y=0.0, z=0.0):
+        offset = np.array([x, y, z], dtype=float)
+        self._transform(lambda v, c: v + offset)
+
+    def rotate(self, axis="z", degrees=0.0):
+        unit = {"x": [1, 0, 0], "y": [0, 1, 0], "z": [0, 0, 1]}[axis]
+        k = np.array(unit, dtype=float)
+        theta = np.radians(degrees)
+        K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+        R = np.eye(3) + np.sin(theta) * K + (1 - np.cos(theta)) * (K @ K)
+        self._transform(lambda v, c: (v - c) @ R.T + c)
+
+    def scale(self, factor=None, x=None, y=None, z=None):
+        if factor is not None:
+            f = np.array([factor, factor, factor], dtype=float)
+        else:
+            f = np.array([x if x is not None else 1.0,
+                          y if y is not None else 1.0,
+                          z if z is not None else 1.0], dtype=float)
+        self._transform(lambda v, c: (v - c) * f + c)
+
+    def undo(self):
+        if not self._undo:
+            return
+        group = self._undo.pop()
+        for model, before, _ in group:
+            model.mesh = before
+        self._redo.append(group)
+
+    def redo(self):
+        if not self._redo:
+            return
+        group = self._redo.pop()
+        for model, _, after in group:
+            model.mesh = after
+        self._undo.append(group)
 
     def can_operate(self):
         return len(self.selection) > 0
