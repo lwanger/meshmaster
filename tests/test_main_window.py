@@ -72,3 +72,41 @@ def test_undo_from_the_edit_menu_reverts_the_last_change(window):
     window.undo_action.trigger()
 
     assert window.model_rows() == ["Box 1", "Sphere 1", "Teapot 1"]
+
+
+def test_a_row_eye_shows_whether_its_model_is_visible(window):
+    assert window.row_eye_open_states() == [True, True, True]
+
+    window.project.hide(window.project.models[1])
+    window.refresh()
+
+    assert window.row_eye_open_states() == [True, False, True]
+
+
+def test_clicking_a_row_eye_hides_and_shows_that_model(window):
+    window.row_eye(0).click()
+
+    assert window.project.models[0].hidden is True
+    assert window.row_eye_open_states() == [False, True, True]
+
+    window.row_eye(0).click()
+
+    assert window.project.models[0].hidden is False
+
+
+def test_the_header_eye_hides_every_model_then_shows_every_model(window):
+    window.all_eye.click()
+
+    assert all(m.hidden for m in window.project.models)
+    assert window.row_eye_open_states() == [False, False, False]
+
+    window.all_eye.click()
+
+    assert not any(m.hidden for m in window.project.models)
+    assert window.row_eye_open_states() == [True, True, True]
+
+
+def test_hidden_models_show_their_name_without_a_marker(window):
+    window.row_eye(2).click()
+
+    assert window.model_rows() == ["Box 1", "Sphere 1", "Teapot 1"]
