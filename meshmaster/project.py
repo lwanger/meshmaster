@@ -7,6 +7,8 @@ from pathlib import Path
 import numpy as np
 from smlibpy import Mesh, export_stl, import_stl
 
+from meshmaster import shapes
+
 UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
 
 
@@ -145,6 +147,22 @@ class Project:
             offset += len(model.mesh.vertices)
         combined = Mesh(np.vstack(vertices), np.vstack(triangles))
         export_stl(combined, path, ascii=not binary)
+
+    def add_shape(self, kind, **sizes):
+        builders = {
+            "box": lambda size=(1, 1, 1): shapes.box(size),
+            "cylinder": lambda diameter=1, height=1: shapes.cylinder(diameter, height),
+            "cone": lambda diameter=1, height=1: shapes.cone(diameter, height),
+            "sphere": lambda diameter=1: shapes.sphere(diameter),
+            "pyramid": lambda sides=4, base=1, height=1: shapes.pyramid(sides, base, height),
+        }
+        if kind not in builders:
+            raise ValueError(f"unknown shape: {kind}")
+        vertices, triangles = builders[kind](**sizes)
+        model = Model(Mesh(vertices, triangles), load_unit=self.unit)
+        self.models.append(model)
+        self.selection = [model]
+        return model
 
     def export_stl(self, path, binary=True):
         if not self.selection:
