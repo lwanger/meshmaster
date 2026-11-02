@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+from functools import reduce
 from datetime import date
 from pathlib import Path
 
@@ -85,20 +86,54 @@ class Project:
         pts = np.vstack([m.mesh.vertices for m in self.selection])
         return (pts.max(axis=0) + pts.min(axis=0)) / 2
 
+    def _snapshot(self):
+        return {
+            "pairs": [(m, m.mesh) for m in self.models],
+            "selection": list(self.selection),
+        }
+
+    def _restore(self, snap):
+        self.models = [m for m, _ in snap["pairs"]]
+        for model, mesh in snap["pairs"]:
+            model.mesh = mesh
+        self.selection = list(snap["selection"])
+
+    def _commit(self, before):
+        self._undo.append((before, self._snapshot()))
+        self._redo.clear()
+
     def _transform(self, change):
         if not self.selection:
             raise ValueError("nothing selected to transform")
         center = self._selection_center()
-        group = []
+        before = self._snapshot()
         for model in self.selection:
-            before = model.mesh
-            vertices = change(before.vertices, center)
-            after = Mesh(vertices, before.triangles)
-            group.append((model, before, after))
-        for model, _, after in group:
-            model.mesh = after
-        self._undo.append(group)
-        self._redo.clear()
+            model.mesh = Mesh(change(model.mesh.vertices, center), model.mesh.triangles)
+        self._commit(before)
+
+    def boolean(self, operation, keep_originals=False):
+        if len(self.selection) < 2:
+            raise ValueError("a boolean needs at least two selected models")
+        meshes = [m.mesh for m in self.selection]
+        if operation == "union":
+            result = reduce(lambda a, b: a + b, meshes)
+        elif operation == "intersection":
+            result = reduce(lambda a, b: a & b, meshes)
+        elif operation == "difference":
+            result = meshes[0]
+            for other in meshes[1:]:
+                result = result - other
+        else:
+            raise ValueError(f"unknown boolean: {operation}")
+        before = self._snapshot()
+        new = Model(result, load_unit=self.unit)
+        if not keep_originals:
+            chosen = self.selection
+            self.models = [m for m in self.models if not any(m is c for c in chosen)]
+        self.models.append(new)
+        self.selection = [new]
+        self._commit(before)
+        return new
 
     def translate(self, x=0.0, y=0.0, z=0.0):
         offset = np.array([x, y, z], dtype=float)
@@ -124,18 +159,16 @@ class Project:
     def undo(self):
         if not self._undo:
             return
-        group = self._undo.pop()
-        for model, before, _ in group:
-            model.mesh = before
-        self._redo.append(group)
+        before, after = self._undo.pop()
+        self._restore(before)
+        self._redo.append((before, after))
 
     def redo(self):
         if not self._redo:
             return
-        group = self._redo.pop()
-        for model, _, after in group:
-            model.mesh = after
-        self._undo.append(group)
+        before, after = self._redo.pop()
+        self._restore(after)
+        self._undo.append((before, after))
 
     def can_operate(self):
         return len(self.selection) > 0

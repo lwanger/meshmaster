@@ -6,8 +6,10 @@
 
 **Status:** ready-for-agent
 
-- [ ] Union, intersection, and difference each work on the selection.
-- [ ] A 'keep originals' checkbox is unchecked by default.
-- [ ] Without 'keep originals', the inputs are replaced by the result.
-- [ ] The result becomes the selection.
-- [ ] Undo restores the inputs.
+- [x] Union, intersection, and difference each work on the selection.
+- [x] A 'keep originals' checkbox is unchecked by default.
+- [x] Without 'keep originals', the inputs are replaced by the result.
+- [x] The result becomes the selection.
+- [x] Undo restores the inputs.
+
+The 'keep originals' checkbox is GUI; the Project takes the flag (default off). For difference with more than two models, the first selected model has the others subtracted from it.

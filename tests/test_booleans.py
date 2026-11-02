@@ -1,0 +1,86 @@
+import numpy as np
+import pytest
+
+from meshmaster.project import Project
+
+
+def volume(model):
+    tris = model.triangles
+    return float(np.einsum("ij,ij->i", tris[:, 0], np.cross(tris[:, 1], tris[:, 2])).sum() / 6.0)
+
+
+def two_overlapping_boxes():
+    project = Project.new()
+    a = project.add_shape("box", size=(2, 2, 2))
+    b = project.add_shape("box", size=(2, 2, 2))
+    project.select([b])
+    project.translate(x=1.0)
+    return project, a, b
+
+
+def test_union_joins_two_models_into_one_with_their_combined_volume():
+    project, a, b = two_overlapping_boxes()
+    project.select([a, b])
+
+    project.boolean("union")
+
+    assert len(project.models) == 1
+    assert np.isclose(volume(project.models[0]), 12.0, atol=1e-3)
+
+
+def test_intersection_keeps_the_overlap():
+    project, a, b = two_overlapping_boxes()
+    project.select([a, b])
+
+    project.boolean("intersection")
+
+    assert len(project.models) == 1
+    assert np.isclose(volume(project.models[0]), 4.0, atol=1e-3)
+
+
+def test_difference_subtracts_the_others_from_the_first():
+    project, a, b = two_overlapping_boxes()
+    project.select([a, b])
+
+    project.boolean("difference")
+
+    assert len(project.models) == 1
+    assert np.isclose(volume(project.models[0]), 4.0, atol=1e-3)
+
+
+def test_keep_originals_leaves_the_inputs_in_the_project():
+    project, a, b = two_overlapping_boxes()
+    project.select([a, b])
+
+    project.boolean("union", keep_originals=True)
+
+    assert len(project.models) == 3
+    assert project.selection == [project.models[2]]
+
+
+def test_result_becomes_the_selection():
+    project, a, b = two_overlapping_boxes()
+    project.select([a, b])
+
+    project.boolean("union")
+
+    assert project.selection == [project.models[0]]
+
+
+def test_undo_restores_the_inputs():
+    project, a, b = two_overlapping_boxes()
+    project.select([a, b])
+    project.boolean("union")
+
+    project.undo()
+
+    assert project.models == [a, b]
+    assert np.isclose(volume(a), 8.0, atol=1e-3)
+
+
+def test_boolean_needs_at_least_two_models():
+    project, a, b = two_overlapping_boxes()
+    project.select([a])
+
+    with pytest.raises(ValueError):
+        project.boolean("union")
