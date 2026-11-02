@@ -6,7 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] A script is stored inside the project file.
-- [ ] Running the same script on the same project gives the same output.
-- [ ] A script can be saved as a standalone file.
-- [ ] Opening a project never runs its scripts.
+- [x] A script is stored inside the project file.
+- [x] Running the same script on the same project gives the same output.
+- [x] A script can be saved as a standalone file.
+- [x] Opening a project never runs its scripts.
+
+Scripts run through the Project interface, so each operation a script performs is undoable. Running a script in the GUI comes later.

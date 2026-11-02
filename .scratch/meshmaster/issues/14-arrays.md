@@ -6,7 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Count and gap can be set along X, Y, and Z.
-- [ ] The gap is measured between the edges of neighboring copies; a gap of 0 means the copies touch.
-- [ ] Each copy is a separate model.
-- [ ] The copies become the selection.
+- [x] Count and gap can be set along X, Y, and Z.
+- [x] The gap is measured between the edges of neighboring copies; a gap of 0 means the copies touch.
+- [x] Each copy is a separate model.
+- [x] The copies become the selection.
+
+A selected group is copied as one unit, so the gap is measured from the group's outer edges.

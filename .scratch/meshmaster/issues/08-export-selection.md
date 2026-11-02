@@ -6,7 +6,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] Export writes only the selected models.
-- [ ] The user can choose one file per model or one combined file.
-- [ ] Binary is the default, with a text option.
-- [ ] Export uses the project's unit.
+- [x] Export writes only the selected models.
+- [x] The user can choose one file per model or one combined file.
+- [x] Binary is the default, with a text option.
+- [x] Export uses the project's unit.
+
+The choice between one file and one combined file is a GUI control; the Project offers both paths.
