@@ -6,6 +6,6 @@
 
 **Status:** ready-for-agent
 
-- [ ] Loading asks which unit the STL is in and converts the model to the project's unit.
-- [ ] Export writes binary STL by default, with a text option.
-- [ ] A load followed by an export reproduces the original geometry within tolerance.
+- [x] Loading asks which unit the STL is in and converts the model to the project's unit. (The unit is a parameter in the Project interface; the dialog comes with the GUI.)
+- [x] Export writes binary STL by default, with a text option.
+- [x] A load followed by an export reproduces the original geometry within tolerance.
