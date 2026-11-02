@@ -3,6 +3,10 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
+    QDialog,
+    QDialogButtonBox,
+    QTableWidget,
+    QTableWidgetItem,
     QHBoxLayout,
     QInputDialog,
     QLabel,
@@ -129,6 +133,34 @@ class MainWindow(QMainWindow):
         for action in actions:
             edit.addAction(action)
             self.addAction(action)
+        help_menu = self.menuBar().addMenu("Help")
+        help_menu.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
+
+    def keyboard_shortcuts(self):
+        """(action name, shortcut) for every action that has a shortcut, in menu order."""
+        return [(a.text(), a.shortcut().toString()) for a in self.actions() if not a.shortcut().isEmpty()]
+
+    def build_shortcuts_dialog(self):
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Keyboard shortcuts")
+        dialog.table = QTableWidget(0, 2)
+        dialog.table.setHorizontalHeaderLabels(["Action", "Shortcut"])
+        dialog.table.verticalHeader().setVisible(False)
+        shortcuts = self.keyboard_shortcuts()
+        dialog.table.setRowCount(len(shortcuts))
+        for row, (name, shortcut) in enumerate(shortcuts):
+            dialog.table.setItem(row, 0, QTableWidgetItem(name))
+            dialog.table.setItem(row, 1, QTableWidgetItem(shortcut))
+        dialog.table.resizeColumnsToContents()
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok)
+        buttons.accepted.connect(dialog.accept)
+        layout = QVBoxLayout(dialog)
+        layout.addWidget(dialog.table)
+        layout.addWidget(buttons)
+        return dialog
+
+    def _show_shortcuts(self):
+        self.build_shortcuts_dialog().exec()
 
     # ---- actions -------------------------------------------------------
 

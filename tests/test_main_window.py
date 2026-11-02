@@ -194,3 +194,30 @@ def test_duplicate_on_a_selected_group_row_copies_the_whole_group(window):
     assert window.model_rows() == [
         "Pair", "Box 1", "Sphere 1", "Group 1", "Box 1 copy", "Sphere 1 copy", "Teapot 1",
     ]
+
+
+def test_the_help_menu_lists_every_wired_shortcut(window):
+    shortcuts = dict(window.keyboard_shortcuts())
+
+    assert shortcuts["Duplicate"] == "Ctrl+D"
+    assert shortcuts["Group"] == "Ctrl+G"
+    assert shortcuts["Ungroup"] == "Ctrl+Shift+G"
+    assert shortcuts["Select all"] == "Ctrl+A"
+    assert shortcuts["Delete"] == "Del"
+    assert shortcuts["Undo"] == "Ctrl+Z"
+
+
+def test_the_shortcut_dialog_has_one_row_per_shortcut(window):
+    dialog = window.build_shortcuts_dialog()
+
+    assert dialog.table.rowCount() == len(window.keyboard_shortcuts())
+    assert dialog.windowTitle() == "Keyboard shortcuts"
+
+
+def test_the_help_menu_has_the_shortcuts_entry():
+    project = Project.new()
+    win = MainWindow(project)
+    menus = [action.text() for action in win.menuBar().actions()]
+
+    assert "Help" in menus
+    win.close()
