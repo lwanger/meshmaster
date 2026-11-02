@@ -1,6 +1,7 @@
 import base64
 import io
 import json
+import re
 from functools import reduce
 from datetime import date
 from pathlib import Path
@@ -46,11 +47,28 @@ def _decode_models(encoded):
     return models
 
 
+class Group:
+    def __init__(self, name, members=None):
+        self.name = name
+        self.members = list(members or [])
+
+
+def _next_number(prefix, items):
+    numbers = []
+    for item in items:
+        match = re.fullmatch(re.escape(prefix) + r" (\d+)", item.name)
+        if match:
+            numbers.append(int(match.group(1)))
+    return max(numbers, default=0) + 1
+
+
 class Project:
     def __init__(self):
         self.version = 1
         self.unit = "centimeter"
         self.models = []
+        self.groups = []
+        self.transform_groups = True
         self.selection = []
         self.history = []
         self._snapshots = {}
@@ -71,6 +89,9 @@ class Project:
         project.history = data["history"]
         project._snapshots = data["snapshots"]
         project.models = _decode_models(data["current"])
+        project.groups = [Group(g["name"], [project.models[i] for i in g["members"]])
+                          for g in data.get("groups", [])]
+        project.transform_groups = data.get("transform_groups", True)
         project.selection = [project.models[i] for i in data["selection"]]
         project.scripts = data.get("scripts", {})
         return project
@@ -96,13 +117,28 @@ class Project:
     def can_undo(self):
         return bool(self._undo)
 
+    def group_of(self, model):
+        return next((g for g in self.groups if any(m is model for m in g.members)), None)
+
+    def _targets(self):
+        """The models a transform acts on: the selection, widened to whole groups when transform_groups is on."""
+        if not self.transform_groups:
+            return list(self.selection)
+        wanted = set()
+        for model in self.selection:
+            group = self.group_of(model)
+            wanted.update(id(m) for m in (group.members if group else [model]))
+        return [m for m in self.models if id(m) in wanted]
+
     def _selection_center(self):
-        pts = np.vstack([m.mesh.vertices for m in self.selection])
+        pts = np.vstack([m.mesh.vertices for m in self._targets()])
         return (pts.max(axis=0) + pts.min(axis=0)) / 2
 
     def _snapshot(self):
         return {
             "pairs": [(m, m.mesh) for m in self.models],
+            "names": [(m, m.name) for m in self.models],
+            "groups": [(g, g.name, list(g.members)) for g in self.groups],
             "selection": list(self.selection),
         }
 
@@ -110,6 +146,12 @@ class Project:
         self.models = [m for m, _ in snap["pairs"]]
         for model, mesh in snap["pairs"]:
             model.mesh = mesh
+        for model, name in snap["names"]:
+            model.name = name
+        self.groups = [g for g, _, _ in snap["groups"]]
+        for group, name, members in snap["groups"]:
+            group.name = name
+            group.members = list(members)
         self.selection = list(snap["selection"])
 
     def _commit(self, before):
@@ -121,7 +163,7 @@ class Project:
             raise ValueError("nothing selected to transform")
         center = self._selection_center()
         before = self._snapshot()
-        for model in self.selection:
+        for model in self._targets():
             model.mesh = Mesh(change(model.mesh.vertices, center), model.mesh.triangles)
         self._commit(before)
 
@@ -142,8 +184,7 @@ class Project:
         before = self._snapshot()
         new = Model(result, load_unit=self.unit)
         if not keep_originals:
-            chosen = self.selection
-            self.models = [m for m in self.models if not any(m is c for c in chosen)]
+            self._remove_models(self.selection)
         self.models.append(new)
         self.selection = [new]
         self._commit(before)
@@ -259,9 +300,13 @@ class Project:
                         "geometry_kept": True})
         snapshots[str(version)] = current
         selection = [i for i, m in enumerate(self.models) if any(m is x for x in self.selection)]
+        index = {id(m): i for i, m in enumerate(self.models)}
+        groups = [{"name": g.name, "members": [index[id(m)] for m in g.members if id(m) in index]}
+                  for g in self.groups]
         data = {"version": version, "unit": self.unit, "history": history,
                 "snapshots": snapshots, "current": current, "selection": selection,
-                "scripts": self.scripts}
+                "scripts": self.scripts, "groups": groups,
+                "transform_groups": self.transform_groups}
         return version, history, snapshots, data
 
     def projected_save_size(self, keep_previous_geometry=True, note=""):
@@ -319,13 +364,93 @@ class Project:
             raise ValueError(f"unknown shape: {kind}")
         vertices, triangles = builders[kind](**sizes)
         label = kind.capitalize()
-        number = sum(1 for m in self.models if m.name.startswith(label + " ")) + 1
         before = self._snapshot()
-        model = Model(Mesh(vertices, triangles), load_unit=self.unit, name=f"{label} {number}")
+        model = Model(Mesh(vertices, triangles), load_unit=self.unit,
+                      name=f"{label} {_next_number(label, self.models)}")
         self.models.append(model)
         self.selection = [model]
         self._commit(before)
         return model
+
+    def _remove_models(self, doomed):
+        ids = {id(m) for m in doomed}
+        self.models = [m for m in self.models if id(m) not in ids]
+        for group in self.groups:
+            group.members = [m for m in group.members if id(m) not in ids]
+        self.groups = [g for g in self.groups if g.members]
+        self.selection = [m for m in self.selection if id(m) not in ids]
+
+    def _copy_model(self, model):
+        return Model(Mesh(model.mesh.vertices.copy(), model.mesh.triangles.copy()),
+                     load_unit=model.load_unit, hidden=model.hidden, name=f"{model.name} copy")
+
+    def group(self, models=None, name=None):
+        models = list(self.selection if models is None else models)
+        if not models:
+            raise ValueError("nothing selected to group")
+        before = self._snapshot()
+        for model in models:
+            old = self.group_of(model)
+            if old is not None:
+                old.members = [m for m in old.members if m is not model]
+        self.groups = [g for g in self.groups if g.members]
+        group = Group(name or f"Group {_next_number('Group', self.groups)}", models)
+        self.groups.append(group)
+        self._commit(before)
+        return group
+
+    def ungroup(self, group):
+        before = self._snapshot()
+        self.groups = [g for g in self.groups if g is not group]
+        self._commit(before)
+
+    def rename_model(self, model, name):
+        if not name.strip():
+            raise ValueError("a name cannot be empty")
+        before = self._snapshot()
+        model.name = name.strip()
+        self._commit(before)
+
+    def rename_group(self, group, name):
+        if not name.strip():
+            raise ValueError("a name cannot be empty")
+        before = self._snapshot()
+        group.name = name.strip()
+        self._commit(before)
+
+    def delete(self, models=None):
+        models = list(self.selection if models is None else models)
+        if not models:
+            raise ValueError("nothing selected to delete")
+        before = self._snapshot()
+        self._remove_models(models)
+        self._commit(before)
+
+    def delete_group(self, group):
+        before = self._snapshot()
+        self._remove_models(list(group.members))
+        self._commit(before)
+
+    def duplicate(self, models=None):
+        models = list(self.selection if models is None else models)
+        if not models:
+            raise ValueError("nothing selected to duplicate")
+        before = self._snapshot()
+        copies = [self._copy_model(m) for m in models]
+        self.models.extend(copies)
+        self.selection = copies
+        self._commit(before)
+        return copies
+
+    def duplicate_group(self, group):
+        before = self._snapshot()
+        copies = [self._copy_model(m) for m in group.members]
+        self.models.extend(copies)
+        new_group = Group(f"Group {_next_number('Group', self.groups)}", copies)
+        self.groups.append(new_group)
+        self.selection = copies
+        self._commit(before)
+        return new_group
 
     def export_stl(self, path, binary=True):
         if not self.selection:
