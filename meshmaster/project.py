@@ -53,6 +53,7 @@ class Project:
         self._snapshots = {}
         self._undo = []
         self._redo = []
+        self.scripts = {}
 
     @classmethod
     def new(cls):
@@ -68,7 +69,17 @@ class Project:
         project._snapshots = data["snapshots"]
         project.models = _decode_models(data["current"])
         project.selection = [project.models[i] for i in data["selection"]]
+        project.scripts = data.get("scripts", {})
         return project
+
+    def add_script(self, name, source):
+        self.scripts[name] = source
+
+    def run_script(self, name):
+        exec(compile(self.scripts[name], name, "exec"), {"project": self})
+
+    def export_script(self, name, path):
+        Path(path).write_text(self.scripts[name])
 
     def select(self, models):
         self.selection = [m for m in self.models if any(m is x for x in models)]
@@ -246,7 +257,8 @@ class Project:
         snapshots[str(version)] = current
         selection = [i for i, m in enumerate(self.models) if any(m is x for x in self.selection)]
         data = {"version": version, "unit": self.unit, "history": history,
-                "snapshots": snapshots, "current": current, "selection": selection}
+                "snapshots": snapshots, "current": current, "selection": selection,
+                "scripts": self.scripts}
         return version, history, snapshots, data
 
     def projected_save_size(self, keep_previous_geometry=True, note=""):
@@ -302,9 +314,11 @@ class Project:
         if kind not in builders:
             raise ValueError(f"unknown shape: {kind}")
         vertices, triangles = builders[kind](**sizes)
+        before = self._snapshot()
         model = Model(Mesh(vertices, triangles), load_unit=self.unit)
         self.models.append(model)
         self.selection = [model]
+        self._commit(before)
         return model
 
     def export_stl(self, path, binary=True):
