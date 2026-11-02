@@ -156,6 +156,29 @@ class Project:
                           z if z is not None else 1.0], dtype=float)
         self._transform(lambda v, c: (v - c) * f + c)
 
+    def array(self, count=(1, 1, 1), gap=(0.0, 0.0, 0.0)):
+        if not self.selection:
+            raise ValueError("nothing selected to array")
+        pts = np.vstack([m.mesh.vertices for m in self.selection])
+        extent = pts.max(axis=0) - pts.min(axis=0)
+        step = extent + np.array(gap, dtype=float)
+        before = self._snapshot()
+        originals = list(self.selection)
+        copies = []
+        for i in range(count[0]):
+            for j in range(count[1]):
+                for k in range(count[2]):
+                    if (i, j, k) == (0, 0, 0):
+                        continue
+                    offset = np.array([i, j, k], dtype=float) * step
+                    for model in originals:
+                        new = Model(Mesh(model.mesh.vertices + offset, model.mesh.triangles),
+                                    load_unit=model.load_unit)
+                        copies.append(new)
+        self.models.extend(copies)
+        self.selection = originals + copies
+        self._commit(before)
+
     def undo(self):
         if not self._undo:
             return
