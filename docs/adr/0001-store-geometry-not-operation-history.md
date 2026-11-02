@@ -1,0 +1,3 @@
+# Projects store resulting geometry and transforms, not the operations that produced them
+
+A project file holds each model's resulting geometry and transforms, and not a replayable script of the operations that made them. The alternative, saving operations and rebuilding models on load, would let editing the script act as undo, but a rebuild is only as reliable as the library version that runs it, so a changed library could silently produce different models. Undo lasts only while a project is open, and scripts are never used to rebuild a project on load. The trade-off is that a deleted step cannot be replayed, so earlier states come from the project's saved versions.

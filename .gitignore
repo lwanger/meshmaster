@@ -1,0 +1,11 @@
+# Virtual environments: each machine creates its own
+.venv/
+venv/
+
+# Python caches and test output
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# IDE settings are per machine
+.idea/
