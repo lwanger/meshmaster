@@ -14,10 +14,11 @@ UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
 
 
 class Model:
-    def __init__(self, mesh, load_unit="centimeter", hidden=False):
+    def __init__(self, mesh, load_unit="centimeter", hidden=False, name="Model"):
         self.mesh = mesh
         self.load_unit = load_unit
         self.hidden = hidden
+        self.name = name
 
     @property
     def triangles(self):
@@ -29,17 +30,19 @@ def _encode_models(models):
     for model in models:
         buf = io.BytesIO()
         np.savez(buf, vertices=model.mesh.vertices, triangles=model.mesh.triangles,
-                 load_unit=np.array(model.load_unit), hidden=np.array(model.hidden))
+                 load_unit=np.array(model.load_unit), hidden=np.array(model.hidden),
+                 name=np.array(model.name))
         encoded.append(base64.b64encode(buf.getvalue()).decode("ascii"))
     return encoded
 
 
 def _decode_models(encoded):
     models = []
-    for text in encoded:
+    for index, text in enumerate(encoded):
         data = np.load(io.BytesIO(base64.b64decode(text)))
+        name = str(data["name"]) if "name" in data.files else f"Model {index + 1}"
         models.append(Model(Mesh(data["vertices"], data["triangles"]), str(data["load_unit"]),
-                            bool(data["hidden"])))
+                            bool(data["hidden"]), name))
     return models
 
 
@@ -290,7 +293,7 @@ class Project:
     def load_stl(self, path, unit):
         mesh = import_stl(path)
         factor = UNIT_TO_CM[unit] / UNIT_TO_CM[self.unit]
-        model = Model(mesh.scale(factor), load_unit=unit)
+        model = Model(mesh.scale(factor), load_unit=unit, name=Path(path).stem)
         self.models.append(model)
         return model
 
@@ -315,8 +318,10 @@ class Project:
         if kind not in builders:
             raise ValueError(f"unknown shape: {kind}")
         vertices, triangles = builders[kind](**sizes)
+        label = kind.capitalize()
+        number = sum(1 for m in self.models if m.name.startswith(label + " ")) + 1
         before = self._snapshot()
-        model = Model(Mesh(vertices, triangles), load_unit=self.unit)
+        model = Model(Mesh(vertices, triangles), load_unit=self.unit, name=f"{label} {number}")
         self.models.append(model)
         self.selection = [model]
         self._commit(before)
