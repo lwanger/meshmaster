@@ -1,3 +1,5 @@
+import base64
+import io
 import json
 from datetime import date
 from pathlib import Path
@@ -17,12 +19,30 @@ class Model:
         return self.mesh.vertices[self.mesh.triangles]
 
 
+def _encode_models(models):
+    encoded = []
+    for model in models:
+        buf = io.BytesIO()
+        np.savez(buf, vertices=model.mesh.vertices, triangles=model.mesh.triangles)
+        encoded.append(base64.b64encode(buf.getvalue()).decode("ascii"))
+    return encoded
+
+
+def _decode_models(encoded):
+    models = []
+    for text in encoded:
+        data = np.load(io.BytesIO(base64.b64decode(text)))
+        models.append(Model(Mesh(data["vertices"], data["triangles"])))
+    return models
+
+
 class Project:
     def __init__(self):
         self.version = 1
         self.unit = "centimeter"
         self.models = []
         self.history = []
+        self._snapshots = {}
 
     @classmethod
     def new(cls):
@@ -33,13 +53,42 @@ class Project:
         data = json.loads(Path(path).read_text())
         project = cls()
         project.version = data["version"]
+        project.unit = data["unit"]
         project.history = data["history"]
+        project._snapshots = data["snapshots"]
+        project.models = _decode_models(data["current"])
         return project
 
-    def save(self, path, note=""):
-        self.version += 1
-        self.history.append({"version": self.version, "note": note, "date": date.today().isoformat()})
-        Path(path).write_text(json.dumps({"version": self.version, "history": self.history}))
+    def version_geometry(self, version):
+        encoded = self._snapshots.get(str(version))
+        return None if encoded is None else _decode_models(encoded)
+
+    def _plan_save(self, keep_previous_geometry, note=""):
+        version = self.version + 1
+        history = [dict(entry) for entry in self.history]
+        snapshots = dict(self._snapshots)
+        if not keep_previous_geometry:
+            for entry in history:
+                entry["geometry_kept"] = False
+                snapshots.pop(str(entry["version"]), None)
+        current = _encode_models(self.models)
+        history.append({"version": version, "note": note, "date": date.today().isoformat(),
+                        "geometry_kept": True})
+        snapshots[str(version)] = current
+        data = {"version": version, "unit": self.unit, "history": history,
+                "snapshots": snapshots, "current": current}
+        return version, history, snapshots, data
+
+    def projected_save_size(self, keep_previous_geometry=True, note=""):
+        *_, data = self._plan_save(keep_previous_geometry, note)
+        return len(json.dumps(data).encode("utf-8"))
+
+    def save(self, path, note="", keep_previous_geometry=True):
+        version, history, snapshots, data = self._plan_save(keep_previous_geometry, note)
+        Path(path).write_text(json.dumps(data))
+        self.version = version
+        self.history = history
+        self._snapshots = snapshots
 
     def load_stl(self, path, unit):
         mesh = import_stl(path)
