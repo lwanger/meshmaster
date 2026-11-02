@@ -9,9 +9,10 @@ from meshmaster.project import Project
 def demo_project():
     """A project with a few shapes, so the window has something to show before shapes can be added from the GUI."""
     project = Project.new()
-    project.add_shape("box")
-    project.add_shape("sphere")
-    project.add_shape("teapot")
+    for kind, x in (("box", -4.0), ("sphere", 0.0), ("teapot", 4.0)):
+        model = project.add_shape(kind)
+        project.select([model])
+        project.translate(x=x)
     project.select([])
     return project
 

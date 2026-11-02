@@ -112,10 +112,14 @@ class MainWindow(QMainWindow):
 
         self.viewport = Viewport()
 
-        splitter = QSplitter()
-        splitter.addWidget(side)
-        splitter.addWidget(self.viewport)
-        self.setCentralWidget(splitter)
+        side.setMaximumWidth(260)
+        self.splitter = QSplitter()
+        self.splitter.addWidget(side)
+        self.splitter.addWidget(self.viewport)
+        self.splitter.setStretchFactor(0, 0)
+        self.splitter.setStretchFactor(1, 1)
+        self.splitter.setSizes([220, 1060])
+        self.setCentralWidget(self.splitter)
 
         self._build_menus()
         self.refresh()

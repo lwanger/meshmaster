@@ -240,3 +240,13 @@ def test_ctrl_shift_a_selects_none(window):
 
     assert window.project.selection == []
     assert dict(window.keyboard_shortcuts())["Select none"] == "Ctrl+Shift+A"
+
+
+def test_the_model_panel_is_narrow_and_the_viewport_is_wide(window):
+    window.resize(1280, 800)
+    window.show()
+
+    side, view = window.splitter.sizes()
+
+    assert side <= 260
+    assert view > side * 3

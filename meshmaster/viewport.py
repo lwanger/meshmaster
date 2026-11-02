@@ -27,9 +27,12 @@ class Viewport(QtInteractor):
         super().__init__(parent)
         self._actors = {}
         self._colours = {}
+        self._shaded = {}
+        self.enable_lightkit()
 
     def show_project(self, project):
         self.clear()
+        self.enable_lightkit()
         self._actors = {}
         self._colours = {}
         selected = {id(m) for m in project.selection}
@@ -38,8 +41,12 @@ class Viewport(QtInteractor):
                 continue
             colour = SELECTED_COLOR if id(model) in selected else DEFAULT_COLOR
             mesh = to_polydata(model.mesh.vertices, model.mesh.triangles)
-            self._actors[id(model)] = self.add_mesh(mesh, color=colour, show_edges=False)
+            # Normals split at sharp edges (30 degrees) so flat faces and rounded parts both shade well.
+            mesh = mesh.compute_normals(cell_normals=False, feature_angle=30, split_vertices=True)
+            self._actors[id(model)] = self.add_mesh(mesh, color=colour, smooth_shading=True,
+                                                    specular=0.3, show_edges=False)
             self._colours[id(model)] = colour
+            self._shaded[id(model)] = "Normals" in mesh.point_data
         self.render()
 
     def drawn_model_count(self):
@@ -47,6 +54,12 @@ class Viewport(QtInteractor):
 
     def colour_of(self, model):
         return self._colours.get(id(model))
+
+    def is_shaded(self, model):
+        return self._shaded.get(id(model), False)
+
+    def light_count(self):
+        return len(self.renderer.lights)
 
     def view_direction(self):
         position, focus, _ = self.camera_position

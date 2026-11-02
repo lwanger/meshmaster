@@ -62,3 +62,12 @@ def test_the_view_actions_have_letter_shortcuts(window):
     assert shortcuts["Top view"] == "T"
     assert shortcuts["Front view"] == "F"
     assert shortcuts["Right view"] == "R"
+
+
+def test_the_viewport_has_lights_so_shapes_are_shaded(window):
+    assert window.viewport.light_count() >= 2
+
+
+def test_each_drawn_model_has_normals_for_shading(window):
+    for model in window.project.models:
+        assert window.viewport.is_shaded(model)
