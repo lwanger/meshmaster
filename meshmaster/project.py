@@ -11,9 +11,10 @@ UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
 
 
 class Model:
-    def __init__(self, mesh, load_unit="centimeter"):
+    def __init__(self, mesh, load_unit="centimeter", hidden=False):
         self.mesh = mesh
         self.load_unit = load_unit
+        self.hidden = hidden
 
     @property
     def triangles(self):
@@ -25,7 +26,7 @@ def _encode_models(models):
     for model in models:
         buf = io.BytesIO()
         np.savez(buf, vertices=model.mesh.vertices, triangles=model.mesh.triangles,
-                 load_unit=np.array(model.load_unit))
+                 load_unit=np.array(model.load_unit), hidden=np.array(model.hidden))
         encoded.append(base64.b64encode(buf.getvalue()).decode("ascii"))
     return encoded
 
@@ -34,7 +35,8 @@ def _decode_models(encoded):
     models = []
     for text in encoded:
         data = np.load(io.BytesIO(base64.b64decode(text)))
-        models.append(Model(Mesh(data["vertices"], data["triangles"]), str(data["load_unit"])))
+        models.append(Model(Mesh(data["vertices"], data["triangles"]), str(data["load_unit"]),
+                            bool(data["hidden"])))
     return models
 
 
@@ -43,6 +45,7 @@ class Project:
         self.version = 1
         self.unit = "centimeter"
         self.models = []
+        self.selection = []
         self.history = []
         self._snapshots = {}
 
@@ -59,7 +62,26 @@ class Project:
         project.history = data["history"]
         project._snapshots = data["snapshots"]
         project.models = _decode_models(data["current"])
+        project.selection = [project.models[i] for i in data["selection"]]
         return project
+
+    def select(self, models):
+        self.selection = [m for m in self.models if any(m is x for x in models)]
+
+    def select_all(self):
+        self.selection = list(self.models)
+
+    def invert_selection(self):
+        self.selection = [m for m in self.models if not any(m is x for x in self.selection)]
+
+    def can_operate(self):
+        return len(self.selection) > 0
+
+    def hide(self, model):
+        model.hidden = True
+
+    def show(self, model):
+        model.hidden = False
 
     def version_geometry(self, version):
         encoded = self._snapshots.get(str(version))
@@ -77,8 +99,9 @@ class Project:
         history.append({"version": version, "note": note, "date": date.today().isoformat(),
                         "geometry_kept": True})
         snapshots[str(version)] = current
+        selection = [i for i, m in enumerate(self.models) if any(m is x for x in self.selection)]
         data = {"version": version, "unit": self.unit, "history": history,
-                "snapshots": snapshots, "current": current}
+                "snapshots": snapshots, "current": current, "selection": selection}
         return version, history, snapshots, data
 
     def projected_save_size(self, keep_previous_geometry=True, note=""):

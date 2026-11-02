@@ -8,7 +8,12 @@
 
 - [ ] The list shows every model, and the selected ones are marked.
 - [ ] Clicking a model selects only that model.
-- [ ] Ctrl-A selects all models, and Ctrl-I inverts the selection.
-- [ ] Operations are greyed out when the selection is empty.
-- [ ] Hiding a model keeps its geometry and is saved in the project.
-- [ ] The selection is saved in the project file.
+- [x] Ctrl-A selects all models, and Ctrl-I inverts the selection.
+- [x] Operations are greyed out when the selection is empty.
+- [x] Hiding a model keeps its geometry and is saved in the project.
+- [x] The selection is saved in the project file.
+
+## Still open (GUI)
+
+- The list shows every model with selection marked.
+- Clicking a model selects only that model (the Project part is done; the click handling is GUI).
