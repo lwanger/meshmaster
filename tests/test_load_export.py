@@ -42,6 +42,7 @@ def test_export_writes_binary_stl_of_the_project(tmp_path):
     project.load_stl(stl, unit="centimeter")
     out = tmp_path / "out.stl"
 
+    project.select_all()
     project.export_stl(out)
 
     data = out.read_bytes()
@@ -55,6 +56,7 @@ def test_export_round_trip_keeps_geometry(tmp_path):
     project = Project.new()
     project.load_stl(stl, unit="centimeter")
     out = tmp_path / "out.stl"
+    project.select_all()
     project.export_stl(out)
 
     reloaded = Project.new()
@@ -70,6 +72,7 @@ def test_text_export_option(tmp_path):
     project.load_stl(stl, unit="centimeter")
     out = tmp_path / "out_text.stl"
 
+    project.select_all()
     project.export_stl(out, binary=False)
 
     assert out.read_bytes().startswith(b"solid")

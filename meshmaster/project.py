@@ -137,13 +137,26 @@ class Project:
         self.models.append(model)
         return model
 
-    def export_stl(self, path, binary=True):
-        if not self.models:
-            raise ValueError("nothing to export")
+    def _write_stl(self, models, path, binary):
         vertices, triangles, offset = [], [], 0
-        for model in self.models:
+        for model in models:
             vertices.append(model.mesh.vertices)
             triangles.append(model.mesh.triangles + offset)
             offset += len(model.mesh.vertices)
         combined = Mesh(np.vstack(vertices), np.vstack(triangles))
         export_stl(combined, path, ascii=not binary)
+
+    def export_stl(self, path, binary=True):
+        if not self.selection:
+            raise ValueError("nothing selected to export")
+        self._write_stl(self.selection, path, binary)
+
+    def export_selection_separately(self, folder, binary=True):
+        if not self.selection:
+            raise ValueError("nothing selected to export")
+        paths = []
+        for index, model in enumerate(self.selection, start=1):
+            path = Path(folder) / f"model-{index}.stl"
+            self._write_stl([model], path, binary)
+            paths.append(path)
+        return paths
