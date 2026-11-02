@@ -1,4 +1,5 @@
 import json
+from datetime import date
 from pathlib import Path
 
 
@@ -22,5 +23,5 @@ class Project:
 
     def save(self, path, note=""):
         self.version += 1
-        self.history.append({"version": self.version, "note": note})
+        self.history.append({"version": self.version, "note": note, "date": date.today().isoformat()})
         Path(path).write_text(json.dumps({"version": self.version, "history": self.history}))
