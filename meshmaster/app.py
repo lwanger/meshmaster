@@ -123,13 +123,14 @@ class MainWindow(QMainWindow):
         self.undo_action = QAction("Undo", self, shortcut=QKeySequence.Undo, triggered=self._undo)
         self.redo_action = QAction("Redo", self, shortcut=QKeySequence.Redo, triggered=self._redo)
         self.select_all_action = QAction("Select all", self, shortcut="Ctrl+A", triggered=self._select_all)
-        self.select_none_action = QAction("Select none", self, triggered=self._select_none)
+        self.select_none_action = QAction("Select none", self, shortcut="Ctrl+Shift+A", triggered=self._select_none)
+        self.invert_action = QAction("Invert selection", self, shortcut="Ctrl+I", triggered=self._invert)
         self.duplicate_action = QAction("Duplicate", self, shortcut="Ctrl+D", triggered=self._duplicate)
         self.delete_action = QAction("Delete", self, shortcut=QKeySequence.Delete, triggered=self._delete)
         self.group_action = QAction("Group", self, shortcut="Ctrl+G", triggered=self._group)
         self.ungroup_action = QAction("Ungroup", self, shortcut="Ctrl+Shift+G", triggered=self._ungroup)
         actions = (self.undo_action, self.redo_action, self.select_all_action, self.select_none_action,
-                   self.duplicate_action, self.delete_action, self.group_action, self.ungroup_action)
+                   self.invert_action, self.duplicate_action, self.delete_action, self.group_action, self.ungroup_action)
         for action in actions:
             edit.addAction(action)
             self.addAction(action)
@@ -181,6 +182,11 @@ class MainWindow(QMainWindow):
 
     def _select_none(self):
         self.project.select([])
+        self._active_group = None
+        self.refresh()
+
+    def _invert(self):
+        self.project.invert_selection()
         self._active_group = None
         self.refresh()
 

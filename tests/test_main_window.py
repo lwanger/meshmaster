@@ -221,3 +221,22 @@ def test_the_help_menu_has_the_shortcuts_entry():
 
     assert "Help" in menus
     win.close()
+
+
+def test_ctrl_i_inverts_the_selection(window):
+    window.set_row_checked(0, True)
+
+    window.invert_action.trigger()
+
+    assert [m.name for m in window.project.selection] == ["Sphere 1", "Teapot 1"]
+    assert dict(window.keyboard_shortcuts())["Invert selection"] == "Ctrl+I"
+
+
+def test_ctrl_shift_a_selects_none(window):
+    window.project.select_all()
+    window.refresh()
+
+    window.select_none_action.trigger()
+
+    assert window.project.selection == []
+    assert dict(window.keyboard_shortcuts())["Select none"] == "Ctrl+Shift+A"
