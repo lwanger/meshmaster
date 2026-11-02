@@ -310,6 +310,7 @@ class Project:
             "cone": lambda diameter=1, height=1: shapes.cone(diameter, height),
             "sphere": lambda diameter=1: shapes.sphere(diameter),
             "pyramid": lambda sides=4, base=1, height=1: shapes.pyramid(sides, base, height),
+            "teapot": lambda size=1: shapes.teapot(size),
         }
         if kind not in builders:
             raise ValueError(f"unknown shape: {kind}")

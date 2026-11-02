@@ -10,8 +10,9 @@
 - [x] Sizes are typed numbers in the project's unit.
 - [x] A new box defaults to 1 by 1 by 1.
 - [x] The new shape becomes the selection.
+- [x] The teapot is added from the bundled Utah teapot STL (`assets/teapot.stl`), scaled so its largest dimension equals the typed size.
 
 ## Open
 
-- Teapot: not built yet. The Utah teapot is 32 Bezier patches, so the data needs a source or a decision on a simplified teapot.
-- Box, cylinder, cone, pyramid, and sphere are built; each sits on the build plate and is centred on x and y.
+- Teapot: built from `assets/teapot.stl` (binary, 17,382 triangles, from https://users.cs.utah.edu/~dejohnso/models/teapot.stl). The source page states no license; resolve before publishing the repo publicly.
+- Box, cylinder, cone, pyramid, sphere, and teapot are built; each sits on the build plate and is centred on x and y.

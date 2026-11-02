@@ -1,4 +1,6 @@
 """Built-in shapes. Each shape sits on the build plate (z = 0) and is centred on x and y."""
+from pathlib import Path
+
 import numpy as np
 
 SEGMENTS = 32
@@ -94,3 +96,20 @@ def sphere(diameter):
             if lat != bands - 1:
                 faces.append((a, d, c))
     return vertices, _orient_outward(vertices, np.array(faces))
+
+
+TEAPOT_PATH = Path(__file__).resolve().parents[1] / "assets" / "teapot.stl"
+
+
+def teapot(size=1.0):
+    """The Utah teapot, scaled so its largest dimension is `size`."""
+    from smlibpy import import_stl
+
+    mesh = import_stl(str(TEAPOT_PATH))
+    vertices = np.asarray(mesh.vertices, dtype=float).copy()
+    triangles = np.asarray(mesh.triangles, dtype=int).copy()
+    low, high = vertices.min(axis=0), vertices.max(axis=0)
+    vertices *= size / (high - low).max()
+    low, high = vertices.min(axis=0), vertices.max(axis=0)
+    vertices -= [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2]]
+    return vertices, triangles

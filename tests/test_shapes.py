@@ -66,3 +66,30 @@ def test_unknown_shape_is_an_error():
 
     with pytest.raises(ValueError):
         project.add_shape("dodecahedron")
+
+
+def test_teapot_is_scaled_so_its_largest_dimension_is_the_size():
+    project = Project.new()
+
+    model = project.add_shape("teapot", size=10)
+
+    assert np.isclose(extent(model.triangles).max(), 10.0, atol=1e-6)
+
+
+def test_teapot_sits_on_the_build_plate_and_is_centred():
+    project = Project.new()
+
+    model = project.add_shape("teapot", size=10)
+
+    pts = model.triangles.reshape(-1, 3)
+    assert np.isclose(pts[:, 2].min(), 0.0, atol=1e-6)
+    assert np.isclose((pts[:, 0].max() + pts[:, 0].min()) / 2, 0.0, atol=1e-6)
+    assert np.isclose((pts[:, 1].max() + pts[:, 1].min()) / 2, 0.0, atol=1e-6)
+
+
+def test_teapot_has_the_full_triangle_count():
+    project = Project.new()
+
+    model = project.add_shape("teapot")
+
+    assert len(model.triangles) == 17382
