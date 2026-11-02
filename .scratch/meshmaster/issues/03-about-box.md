@@ -6,5 +6,5 @@
 
 **Status:** ready-for-agent
 
-- [ ] The About box opens from the menu.
-- [ ] It shows the app name, app version, and license.
+- [ ] The About box opens from the menu. (Deferred until the main window exists, in ticket 07.)
+- [x] It shows the app name, app version, and license.
