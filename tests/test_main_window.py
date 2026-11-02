@@ -110,3 +110,87 @@ def test_hidden_models_show_their_name_without_a_marker(window):
     window.row_eye(2).click()
 
     assert window.model_rows() == ["Box 1", "Sphere 1", "Teapot 1"]
+
+
+def test_groups_show_as_a_parent_row_with_members_below(window):
+    project = window.project
+    project.group([project.models[0], project.models[1]], name="Pair")
+    window.refresh()
+
+    assert window.model_rows() == ["Pair", "Box 1", "Sphere 1", "Teapot 1"]
+    assert window.row_kinds() == ["group", "model", "model", "model"]
+
+
+def test_checking_a_group_row_selects_its_members(window):
+    project = window.project
+    project.group([project.models[0], project.models[1]], name="Pair")
+    window.refresh()
+
+    window.set_row_checked(0, True)
+
+    assert [m.name for m in project.selection] == ["Box 1", "Sphere 1"]
+
+
+def test_renaming_a_group_or_a_model_from_its_row(window):
+    project = window.project
+    project.group([project.models[0], project.models[1]], name="Pair")
+    window.refresh()
+
+    window.rename_row(0, "Left pair")
+    window.rename_row(1, "Left box")
+
+    assert window.model_rows()[:2] == ["Left pair", "Left box"]
+    assert project.groups[0].name == "Left pair"
+    assert project.models[0].name == "Left box"
+
+
+def test_delete_removes_only_the_selected_models(window):
+    window.set_row_checked(0, True)
+
+    window.delete_action.trigger()
+
+    assert window.model_rows() == ["Sphere 1", "Teapot 1"]
+
+
+def test_delete_on_a_selected_group_row_removes_the_group_and_its_members(window):
+    project = window.project
+    project.group([project.models[0], project.models[1]], name="Pair")
+    window.refresh()
+    window.set_row_checked(0, True)
+
+    window.delete_action.trigger()
+
+    assert window.model_rows() == ["Teapot 1"]
+
+
+def test_group_action_groups_the_selection(window):
+    window.set_row_checked(0, True)
+    window.set_row_checked(1, True)
+
+    window.group_action.trigger()
+
+    assert window.model_rows() == ["Group 1", "Box 1", "Sphere 1", "Teapot 1"]
+
+
+def test_ungroup_action_removes_the_group_row_and_keeps_its_models(window):
+    project = window.project
+    project.group([project.models[0], project.models[1]], name="Pair")
+    window.refresh()
+    window.set_row_checked(0, True)
+
+    window.ungroup_action.trigger()
+
+    assert window.model_rows() == ["Box 1", "Sphere 1", "Teapot 1"]
+
+
+def test_duplicate_on_a_selected_group_row_copies_the_whole_group(window):
+    project = window.project
+    project.group([project.models[0], project.models[1]], name="Pair")
+    window.refresh()
+    window.set_row_checked(0, True)
+
+    window.duplicate_action.trigger()
+
+    assert window.model_rows() == [
+        "Pair", "Box 1", "Sphere 1", "Group 1", "Box 1 copy", "Sphere 1 copy", "Teapot 1",
+    ]
