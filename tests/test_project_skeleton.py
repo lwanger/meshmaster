@@ -17,3 +17,13 @@ def test_each_save_increases_version_by_one(tmp_path):
 
     project.save(path)
     assert project.version == 3
+
+
+def test_save_note_is_kept_with_its_version(tmp_path):
+    project = Project.new()
+    path = tmp_path / "skeleton.meshproj"
+
+    project.save(path, note="roughed in base")
+    reopened = Project.open(path)
+
+    assert reopened.history[-1]["note"] == "roughed in base"

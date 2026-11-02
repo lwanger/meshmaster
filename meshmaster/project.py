@@ -6,11 +6,21 @@ class Project:
     def __init__(self):
         self.version = 1
         self.models = []
+        self.history = []
 
     @classmethod
     def new(cls):
         return cls()
 
-    def save(self, path):
+    @classmethod
+    def open(cls, path):
+        data = json.loads(Path(path).read_text())
+        project = cls()
+        project.version = data["version"]
+        project.history = data["history"]
+        return project
+
+    def save(self, path, note=""):
         self.version += 1
-        Path(path).write_text(json.dumps({"version": self.version}))
+        self.history.append({"version": self.version, "note": note})
+        Path(path).write_text(json.dumps({"version": self.version, "history": self.history}))
