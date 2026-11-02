@@ -11,8 +11,9 @@ UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
 
 
 class Model:
-    def __init__(self, mesh):
+    def __init__(self, mesh, load_unit="centimeter"):
         self.mesh = mesh
+        self.load_unit = load_unit
 
     @property
     def triangles(self):
@@ -23,7 +24,8 @@ def _encode_models(models):
     encoded = []
     for model in models:
         buf = io.BytesIO()
-        np.savez(buf, vertices=model.mesh.vertices, triangles=model.mesh.triangles)
+        np.savez(buf, vertices=model.mesh.vertices, triangles=model.mesh.triangles,
+                 load_unit=np.array(model.load_unit))
         encoded.append(base64.b64encode(buf.getvalue()).decode("ascii"))
     return encoded
 
@@ -32,7 +34,7 @@ def _decode_models(encoded):
     models = []
     for text in encoded:
         data = np.load(io.BytesIO(base64.b64decode(text)))
-        models.append(Model(Mesh(data["vertices"], data["triangles"])))
+        models.append(Model(Mesh(data["vertices"], data["triangles"]), str(data["load_unit"])))
     return models
 
 
@@ -90,10 +92,25 @@ class Project:
         self.history = history
         self._snapshots = snapshots
 
+    def set_unit(self, unit):
+        if unit not in UNIT_TO_CM:
+            raise ValueError(f"unknown unit: {unit}")
+        factor = UNIT_TO_CM[self.unit] / UNIT_TO_CM[unit]
+        for model in self.models:
+            model.mesh = model.mesh.scale(factor)
+        self.unit = unit
+
+    def set_load_unit(self, model, unit):
+        if unit not in UNIT_TO_CM:
+            raise ValueError(f"unknown unit: {unit}")
+        factor = UNIT_TO_CM[unit] / UNIT_TO_CM[model.load_unit]
+        model.mesh = model.mesh.scale(factor)
+        model.load_unit = unit
+
     def load_stl(self, path, unit):
         mesh = import_stl(path)
         factor = UNIT_TO_CM[unit] / UNIT_TO_CM[self.unit]
-        model = Model(mesh.scale(factor))
+        model = Model(mesh.scale(factor), load_unit=unit)
         self.models.append(model)
         return model
 

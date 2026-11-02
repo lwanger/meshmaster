@@ -6,6 +6,6 @@
 
 **Status:** ready-for-agent
 
-- [ ] The project's unit can be set to centimeter, millimeter, or inch.
-- [ ] A model's load unit can be changed after import, and the model is rescaled to match.
-- [ ] Changing the project's unit rescales every model so its physical size is kept.
+- [x] The project's unit can be set to centimeter, millimeter, or inch.
+- [x] A model's load unit can be changed after import, and the model is rescaled to match.
+- [x] Changing the project's unit rescales every model so its physical size is kept.
