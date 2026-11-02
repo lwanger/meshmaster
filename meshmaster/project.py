@@ -179,6 +179,32 @@ class Project:
         self.selection = originals + copies
         self._commit(before)
 
+    def is_watertight(self, model):
+        tris = model.mesh.triangles
+        edges = np.sort(np.vstack([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), axis=1)
+        _, counts = np.unique(edges, axis=0, return_counts=True)
+        return bool(np.all(counts == 2))
+
+    def polygon_count(self, model):
+        return len(model.mesh.triangles)
+
+    def project_polygon_count(self):
+        return sum(self.polygon_count(m) for m in self.models)
+
+    def touches_or_overlaps(self, a, b, tolerance=1e-6):
+        pa = a.mesh.vertices
+        pb = b.mesh.vertices
+        separated = np.maximum(pb.min(axis=0) - pa.max(axis=0), pa.min(axis=0) - pb.max(axis=0))
+        return bool(np.all(separated <= tolerance))
+
+    def overlaps(self, a, b, tolerance=1e-6):
+        shared = (a.mesh & b.mesh)
+        if len(shared.triangles) == 0:
+            return False
+        tris = shared.vertices[shared.triangles]
+        volume = float(np.einsum("ij,ij->i", tris[:, 0], np.cross(tris[:, 1], tris[:, 2])).sum() / 6.0)
+        return abs(volume) > tolerance
+
     def undo(self):
         if not self._undo:
             return
