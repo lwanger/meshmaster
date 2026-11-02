@@ -38,6 +38,9 @@ def eye_icon(visible, color=QColor("#3d4450")):
     return QIcon(pixmap)
 
 
+from meshmaster.viewport import Viewport
+
+
 class NameLabel(QLabel):
     double_clicked = Signal()
 
@@ -107,12 +110,11 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.model_list)
         layout.addWidget(QLabel("Click a row to select it. Ctrl-click adds to the selection. Double-click a name to rename it."))
 
-        viewport = QLabel("3D viewport (next slice)")
-        viewport.setAlignment(Qt.AlignCenter)
+        self.viewport = Viewport()
 
         splitter = QSplitter()
         splitter.addWidget(side)
-        splitter.addWidget(viewport)
+        splitter.addWidget(self.viewport)
         self.setCentralWidget(splitter)
 
         self._build_menus()
@@ -134,6 +136,18 @@ class MainWindow(QMainWindow):
         for action in actions:
             edit.addAction(action)
             self.addAction(action)
+        view = self.menuBar().addMenu("View")
+        self.view_actions = {}
+        for name, label, key in (("top", "Top view", "T"), ("bottom", "Bottom view", "B"),
+                                 ("front", "Front view", "F"), ("back", "Back view", "K"),
+                                 ("left", "Left view", "L"), ("right", "Right view", "R")):
+            action = QAction(label, self, shortcut=key,
+                             triggered=lambda checked=False, n=name: self.viewport.standard_view(n))
+            view.addAction(action)
+            self.addAction(action)
+            self.view_actions[name] = action
+        self.view_top_action = self.view_actions["top"]
+        self.view_front_action = self.view_actions["front"]
         help_menu = self.menuBar().addMenu("Help")
         help_menu.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
 
@@ -285,6 +299,7 @@ class MainWindow(QMainWindow):
                 if id(model) not in grouped:
                     self._add_row(("model", model), model.name, id(model) in selected, not model.hidden)
             self._sync_headers()
+            self.viewport.show_project(self.project)
         finally:
             self._syncing = False
 
