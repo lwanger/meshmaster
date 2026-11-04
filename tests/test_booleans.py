@@ -194,4 +194,5 @@ def test_boolean_results_are_named_after_their_operation_and_numbered():
     assert union.name == "Union 1"
     assert subtraction.name == "Subtraction 1"
     assert intersection.name == "Intersection 1"
-    assert union_two.name == "Union 2"
+    # The first union was consumed by the subtraction, so its number is free again (as with shapes).
+    assert union_two.name == "Union 1"
