@@ -6,6 +6,8 @@ from pyvistaqt import QtInteractor
 
 DEFAULT_COLOR = "#b8c4d6"
 SELECTED_COLOR = "#f0a040"
+KEPT_COLOUR = "#5fb97a"
+CUT_COLOUR = "#e0605a"
 
 # Direction the camera sits in (from the focus point) and the screen-up direction, for each standard view.
 STANDARD_VIEWS = {
@@ -31,6 +33,7 @@ class Viewport(QtInteractor):
         self._shaded = {}
         self._pan_from = None
         self._fitted = False
+        self._home = None
         self.enable_lightkit()
         # Orientation marker in the corner. It follows the camera, so it stays correct after rotation.
         self.add_axes(xlabel="X", ylabel="Y", zlabel="Z",
@@ -100,10 +103,29 @@ class Viewport(QtInteractor):
         camera.SetPosition(*(focus + (position - focus) * factor))
         self.render()
 
-    def show_project(self, project):
-        # Redrawing resets the camera in PyVista, so keep the user's view and put it back afterwards.
+    def _camera_state(self):
         camera = self.renderer.GetActiveCamera()
-        saved = (camera.GetPosition(), camera.GetFocalPoint(), camera.GetViewUp(), camera.GetViewAngle())
+        return (camera.GetPosition(), camera.GetFocalPoint(), camera.GetViewUp(), camera.GetViewAngle())
+
+    def _set_camera_state(self, state):
+        camera = self.renderer.GetActiveCamera()
+        camera.SetPosition(*state[0])
+        camera.SetFocalPoint(*state[1])
+        camera.SetViewUp(*state[2])
+        camera.SetViewAngle(state[3])
+        self.renderer.ResetCameraClippingRange()
+
+    def reset_view(self):
+        """Go back to the view the project was first fitted to, undoing any pan, zoom or turn."""
+        if self._home is not None:
+            self._set_camera_state(self._home)
+            self.render()
+
+    def show_project(self, project, kept=(), cut=()):
+        # Redrawing resets the camera in PyVista, so keep the user's view and put it back afterwards.
+        saved = self._camera_state()
+        kept_ids = {id(m) for m in kept}
+        cut_ids = {id(m) for m in cut}
         self.clear()
         self.enable_lightkit()
         self._actors = {}
@@ -112,7 +134,12 @@ class Viewport(QtInteractor):
         for model in project.models:
             if model.hidden or len(model.mesh.triangles) == 0:
                 continue
-            colour = SELECTED_COLOR if id(model) in selected else DEFAULT_COLOR
+            if id(model) in kept_ids:
+                colour = KEPT_COLOUR
+            elif id(model) in cut_ids:
+                colour = CUT_COLOUR
+            else:
+                colour = SELECTED_COLOR if id(model) in selected else DEFAULT_COLOR
             mesh = to_polydata(model.mesh.vertices, model.mesh.triangles)
             # Normals split at sharp edges (30 degrees) so flat faces and rounded parts both shade well.
             mesh = mesh.compute_normals(cell_normals=False, feature_angle=30, split_vertices=True)
@@ -121,15 +148,11 @@ class Viewport(QtInteractor):
             self._colours[id(model)] = colour
             self._shaded[id(model)] = "Normals" in mesh.point_data
         if self._fitted:
-            camera = self.renderer.GetActiveCamera()
-            camera.SetPosition(*saved[0])
-            camera.SetFocalPoint(*saved[1])
-            camera.SetViewUp(*saved[2])
-            camera.SetViewAngle(saved[3])
-            self.renderer.ResetCameraClippingRange()
+            self._set_camera_state(saved)
         elif self._actors:
             self.reset_camera()
             self._fitted = True
+            self._home = self._camera_state()
         self.render()
 
     def drawn_model_count(self):

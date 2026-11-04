@@ -250,3 +250,21 @@ def test_a_view_key_turns_the_camera_but_keeps_the_pan_and_zoom(window):
     assert np.allclose(focus_before, focus_after)
     assert np.isclose(distance_before, distance_after)
     assert np.allclose(window.viewport.view_direction(), [0, 0, 1], atol=1e-6)
+
+
+def test_reset_view_returns_to_the_first_fitted_view(window):
+    home = window.viewport.camera_position
+
+    window.viewport.pan_by(120, -60)
+    window.viewport.zoom_by(0.3)
+    window.view_top_action.trigger()
+    window.reset_view_action.trigger()
+
+    after = window.viewport.camera_position
+    assert np.allclose(home[0], after[0])
+    assert np.allclose(home[1], after[1])
+    assert np.allclose(home[2], after[2])
+
+
+def test_reset_view_has_the_home_key(window):
+    assert dict(window.keyboard_shortcuts())["Reset view"] == "Home"

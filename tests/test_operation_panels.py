@@ -275,3 +275,42 @@ def test_the_base_picker_offers_a_fully_selected_group(window):
 
     assert labels[0] == f"{group.name} (group)"
     assert panel.base_combo.itemData(0) is group
+
+
+def test_subtract_roles_keep_the_base_and_cut_the_rest(window):
+    project = window.project
+    project.select_all()
+    window.refresh()
+    panel = window.boolean_panel
+    panel.set_operation("difference")
+    panel.set_base(project.models[0])
+
+    base, kept, cut = panel.subtract_roles()
+
+    assert base is project.models[0]
+    assert [m is project.models[0] for m in kept] == [True]
+    assert [m is project.models[1] for m in cut] == [True]
+
+
+def test_there_are_no_subtract_roles_unless_subtract_is_chosen(window):
+    window.project.select_all()
+    window.refresh()
+
+    base, kept, cut = window.boolean_panel.subtract_roles()
+
+    assert base is None and kept == [] and cut == []
+
+
+def test_a_group_base_keeps_every_member(window):
+    project = window.project
+    project.select_all()
+    project.group(name="Pair")
+    window.refresh()
+    panel = window.boolean_panel
+    panel.set_operation("difference")
+    panel.set_base(project.groups[0])
+
+    base, kept, cut = panel.subtract_roles()
+
+    assert base is project.groups[0]
+    assert len(kept) == 2 and cut == []

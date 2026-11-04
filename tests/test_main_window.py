@@ -251,3 +251,39 @@ def test_the_model_panel_is_narrow_and_the_viewport_is_wide(window):
     assert side <= 260
     assert view > side
     assert view > panel
+
+
+def test_subtract_tags_the_kept_and_cut_rows(window):
+    window.project.select_all()
+    window.refresh()
+    window.boolean_panel.set_operation("difference")
+
+    assert [row.tag.text() for row in window._rows] == ["[kept]", "[cut]", "[cut]"]
+
+
+def test_rows_have_no_subtract_tags_for_union(window):
+    window.project.select_all()
+    window.refresh()
+
+    assert [row.tag.text() for row in window._rows] == ["", "", ""]
+
+
+def test_changing_the_base_moves_the_tags(window):
+    window.project.select_all()
+    window.refresh()
+    window.boolean_panel.set_operation("difference")
+    window.boolean_panel.set_base(window.project.models[1])
+
+    assert [row.tag.text() for row in window._rows] == ["[cut]", "[kept]", "[cut]"]
+
+
+def test_kept_and_cut_models_are_coloured_in_the_viewport(window):
+    from meshmaster.viewport import CUT_COLOUR, KEPT_COLOUR
+
+    window.project.select_all()
+    window.refresh()
+    window.boolean_panel.set_operation("difference")
+    window.boolean_panel.set_base(window.project.models[0])
+
+    assert window.viewport.colour_of(window.project.models[0]) == KEPT_COLOUR
+    assert window.viewport.colour_of(window.project.models[1]) == CUT_COLOUR

@@ -174,8 +174,8 @@ class BooleanPanel(_Panel):
         self.layout_.addWidget(self.apply_button, alignment=Qt.AlignLeft)
 
         for radio in self._radios.values():
-            radio.toggled.connect(self._sync)
-        self.base_combo.currentIndexChanged.connect(self._sync)
+            radio.toggled.connect(self._on_operation_toggled)
+        self.base_combo.currentIndexChanged.connect(self._on_base_changed)
         self.update_enabled()
 
     # ---- state -------------------------------------------------------------
@@ -195,6 +195,25 @@ class BooleanPanel(_Panel):
 
     def rule_text(self):
         return self.rule_label.text()
+
+    def subtract_roles(self):
+        """(base, kept, cut) for the Subtract setup on screen, or (None, [], []) when Subtract is not chosen."""
+        selection = list(self.project.selection)
+        if self.operation() != "difference" or len(selection) < 2:
+            return None, [], []
+        base = self.base_model() or selection[0]
+        kept = list(base.members) if isinstance(base, Group) else [base]
+        cut = [m for m in selection if not any(m is k for k in kept)]
+        return base, kept, cut
+
+    def _on_operation_toggled(self, checked):
+        if checked:
+            self._sync()
+            self._on_change()
+
+    def _on_base_changed(self, *_):
+        self._sync()
+        self._on_change()
 
     def _base_choices(self):
         """Fully selected groups first, then selected models that are not inside one of those groups."""

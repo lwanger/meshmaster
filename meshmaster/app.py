@@ -57,7 +57,7 @@ class NameLabel(QLabel):
 class ModelRow(QWidget):
     """One line of the model list: selection checkbox, name, and eye. Group rows are bold and not indented."""
 
-    def __init__(self, name, selected, visible, indented=False, is_group=False):
+    def __init__(self, name, selected, visible, indented=False, is_group=False, tag=""):
         super().__init__()
         self.check = QCheckBox()
         self.check.setChecked(selected)
@@ -66,6 +66,8 @@ class ModelRow(QWidget):
             font = self.label.font()
             font.setBold(True)
             self.label.setFont(font)
+        self.tag = QLabel(f"[{tag}]" if tag else "")
+        self.tag.setStyleSheet("color: #55554f; font-size: 12px;")
         self.eye = QToolButton()
         self.eye.setCheckable(True)
         self.eye.setAutoRaise(True)
@@ -76,6 +78,7 @@ class ModelRow(QWidget):
         layout.setContentsMargins(4 + (18 if indented else 0), 2, 4, 2)
         layout.addWidget(self.check)
         layout.addWidget(self.label, 1)
+        layout.addWidget(self.tag)
         layout.addWidget(self.eye)
 
     def set_visible(self, visible):
@@ -173,6 +176,11 @@ class MainWindow(QMainWindow):
             edit.addAction(action)
             self.addAction(action)
         view = self.menuBar().addMenu("View")
+        self.reset_view_action = QAction("Reset view", self, shortcut="Home",
+                                         triggered=lambda checked=False: self.viewport.reset_view())
+        view.addAction(self.reset_view_action)
+        self.addAction(self.reset_view_action)
+        view.addSeparator()
         self.view_actions = {}
         for name, label, key in (("top", "Top view", "T"), ("bottom", "Bottom view", "B"),
                                  ("front", "Front view", "F"), ("back", "Back view", "K"),
@@ -320,6 +328,12 @@ class MainWindow(QMainWindow):
             self.model_list.clear()
             self._rows = []
             self._entries = []
+            base, kept, cut = self.boolean_panel.subtract_roles()
+            self._subtract_tags = {}
+            if base is not None:
+                self._subtract_tags[id(base)] = "kept"
+            for model in cut:
+                self._subtract_tags[id(model)] = "cut"
             selected = {id(m) for m in self.project.selection}
             grouped = set()
             for group in self.project.groups:
@@ -339,12 +353,13 @@ class MainWindow(QMainWindow):
             self.boolean_panel.update_enabled()
             self.array_panel.update_enabled()
             self._update_status()
-            self.viewport.show_project(self.project)
+            self.viewport.show_project(self.project, kept=kept, cut=cut)
         finally:
             self._syncing = False
 
     def _add_row(self, entry, name, selected, visible, indented=False, is_group=False):
-        row = ModelRow(name, selected, visible, indented=indented, is_group=is_group)
+        tag = self._subtract_tags.get(id(entry[1]), "")
+        row = ModelRow(name, selected, visible, indented=indented, is_group=is_group, tag=tag)
         row.check.toggled.connect(lambda checked, e=entry: self._on_row_toggled(e, checked))
         row.eye.clicked.connect(lambda checked, e=entry: self._on_row_eye(e, checked))
         row.label.double_clicked.connect(lambda i=len(self._rows): self._begin_rename(i))
