@@ -150,7 +150,7 @@ class MainWindow(QMainWindow):
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setStretchFactor(2, 0)
-        self.splitter.setSizes([220, 760, 320])
+        self.splitter.setSizes([220, 670, 390])
         self.setCentralWidget(self.splitter)
 
         self._status_label = QLabel("")
@@ -333,7 +333,7 @@ class MainWindow(QMainWindow):
             if base is not None:
                 self._subtract_tags[id(base)] = "kept"
             for model in cut:
-                self._subtract_tags[id(model)] = "cut"
+                self._subtract_tags[id(model)] = "subtracted"
             selected = {id(m) for m in self.project.selection}
             grouped = set()
             for group in self.project.groups:

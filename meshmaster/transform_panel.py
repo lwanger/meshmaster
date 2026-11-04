@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
 from meshmaster.widgets import field_with_reset
 
 
-def _field(text, width=64):
+def _field(text, width=52):
     edit = QLineEdit(text)
     edit.setFixedWidth(width)
     return edit
@@ -53,7 +53,7 @@ class TransformPanel(QWidget):
         self.scale_wrapped, self.scale_reset = field_with_reset(self.scale_factor, "1")
         self.scale_uniform = QCheckBox("Uniform")
         self.scale_uniform.setChecked(True)
-        self.scale_axes = [_field("1", 56) for _ in range(3)]
+        self.scale_axes = [_field("1", 48) for _ in range(3)]
         self._scale_axis_wrapped = []
         self.scale_axis_resets = []
         for edit in self.scale_axes:

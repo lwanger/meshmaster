@@ -75,7 +75,7 @@ class ShapePanel(_Panel):
         for key in FIELD_LABELS:
             self.labels[key] = QLabel(FIELD_LABELS[key])
             self.fields[key] = QLineEdit("1")
-            self.fields[key].setFixedWidth(64)
+            self.fields[key].setFixedWidth(52)
 
         self.button = QPushButton("Add")
         self.button.clicked.connect(self.add)
@@ -301,7 +301,7 @@ class ArrayPanel(_Panel):
             row = QHBoxLayout()
             row.addWidget(QLabel(label))
             for axis, edit in zip("XYZ", edits):
-                edit.setFixedWidth(56)
+                edit.setFixedWidth(48)
                 wrapped, button = field_with_reset(edit, default)
                 resets.append(button)
                 row.addWidget(QLabel(axis))

@@ -258,7 +258,7 @@ def test_subtract_tags_the_kept_and_cut_rows(window):
     window.refresh()
     window.boolean_panel.set_operation("difference")
 
-    assert [row.tag.text() for row in window._rows] == ["[kept]", "[cut]", "[cut]"]
+    assert [row.tag.text() for row in window._rows] == ["[kept]", "[subtracted]", "[subtracted]"]
 
 
 def test_rows_have_no_subtract_tags_for_union(window):
@@ -274,7 +274,7 @@ def test_changing_the_base_moves_the_tags(window):
     window.boolean_panel.set_operation("difference")
     window.boolean_panel.set_base(window.project.models[1])
 
-    assert [row.tag.text() for row in window._rows] == ["[cut]", "[kept]", "[cut]"]
+    assert [row.tag.text() for row in window._rows] == ["[subtracted]", "[kept]", "[subtracted]"]
 
 
 def test_kept_and_cut_models_are_coloured_in_the_viewport(window):
@@ -287,3 +287,12 @@ def test_kept_and_cut_models_are_coloured_in_the_viewport(window):
 
     assert window.viewport.colour_of(window.project.models[0]) == KEPT_COLOUR
     assert window.viewport.colour_of(window.project.models[1]) == CUT_COLOUR
+
+
+def test_the_right_panel_fits_its_contents_without_clipping(window):
+    window.resize(1280, 800)
+    window.show()
+    QApplication.processEvents()
+
+    assert window.right_panel.widget().minimumSizeHint().width() <= window.right_panel.viewport().width()
+    window.close()
