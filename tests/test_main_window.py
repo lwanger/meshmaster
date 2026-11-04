@@ -296,3 +296,26 @@ def test_the_right_panel_fits_its_contents_without_clipping(window):
 
     assert window.right_panel.widget().minimumSizeHint().width() <= window.right_panel.viewport().width()
     window.close()
+
+
+def test_undoing_a_subtract_restores_the_kept_and_subtracted_tags(qapp):
+    from meshmaster.viewport import CUT_COLOUR, KEPT_COLOUR
+
+    project = Project.new()
+    project.add_shape("box")
+    second = project.add_shape("box")
+    project.select([second])
+    project.translate(x=10)
+    project.select([])
+    win = MainWindow(project)
+    win.project.select_all()
+    win.refresh()
+    win.boolean_panel.set_operation("difference")
+    win.boolean_panel.apply()
+
+    win._undo()
+
+    assert [row.tag.text() for row in win._rows] == ["[kept]", "[subtracted]"]
+    assert win.viewport.colour_of(win.project.models[0]) == KEPT_COLOUR
+    assert win.viewport.colour_of(win.project.models[1]) == CUT_COLOUR
+    win.close()

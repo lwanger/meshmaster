@@ -328,6 +328,8 @@ class MainWindow(QMainWindow):
             self.model_list.clear()
             self._rows = []
             self._entries = []
+            # Rebuild the base picker first, so it never points at a model from before an undo.
+            self.boolean_panel.update_enabled()
             base, kept, cut = self.boolean_panel.subtract_roles()
             self._subtract_tags = {}
             if base is not None:
@@ -350,7 +352,6 @@ class MainWindow(QMainWindow):
                     self._add_row(("model", model), model.name, id(model) in selected, not model.hidden)
             self._sync_headers()
             self.transform_panel.update_enabled()
-            self.boolean_panel.update_enabled()
             self.array_panel.update_enabled()
             self._update_status()
             self.viewport.show_project(self.project, kept=kept, cut=cut)

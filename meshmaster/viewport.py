@@ -6,8 +6,9 @@ from pyvistaqt import QtInteractor
 
 DEFAULT_COLOR = "#b8c4d6"
 SELECTED_COLOR = "#f0a040"
-KEPT_COLOUR = "#7cc98f"
-CUT_COLOUR = "#2f5fb3"
+# Subtract: kept models use the selected colour, cut models are red.
+KEPT_COLOUR = SELECTED_COLOR
+CUT_COLOUR = "#d7301f"
 
 # Direction the camera sits in (from the focus point) and the screen-up direction, for each standard view.
 STANDARD_VIEWS = {
