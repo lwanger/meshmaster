@@ -192,7 +192,7 @@ def test_duplicate_on_a_selected_group_row_copies_the_whole_group(window):
     window.duplicate_action.trigger()
 
     assert window.model_rows() == [
-        "Pair", "Box 1", "Sphere 1", "Group 1", "Box 1 copy", "Sphere 1 copy", "Teapot 1",
+        "Pair", "Box 1", "Sphere 1", "Group 1", "Box 2", "Sphere 2", "Teapot 1",
     ]
 
 

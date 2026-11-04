@@ -144,7 +144,7 @@ def test_duplicate_copies_the_selected_models_and_selects_the_copies():
     assert len(project.models) == 3
     assert copies[0] is not a
     assert np.allclose(copies[0].mesh.vertices, a.mesh.vertices)
-    assert copies[0].name == "Box 1 copy"
+    assert copies[0].name == "Box 3"
     assert project.selection == copies
 
 
@@ -186,3 +186,15 @@ def test_groups_and_the_transform_group_setting_survive_save_and_reopen(tmp_path
     assert [g.name for g in reopened.groups] == ["Pair"]
     assert [m.name for m in reopened.groups[0].members] == ["Box 1", "Box 2"]
     assert reopened.transform_groups is False
+
+
+def test_duplicating_a_copy_numbers_it_instead_of_adding_copy_copy():
+    project = Project.new()
+    sphere = project.add_shape("sphere")
+    project.select([sphere])
+    project.duplicate()
+    project.select([project.models[-1]])
+
+    project.duplicate()
+
+    assert [m.name for m in project.models] == ["Sphere 1", "Sphere 2", "Sphere 3"]

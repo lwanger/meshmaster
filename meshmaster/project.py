@@ -53,6 +53,20 @@ class Group:
         self.members = list(members or [])
 
 
+def _copy_name(name, taken):
+    """A numbered name ("Sphere 1") gets the next number for its prefix; any other name gets " copy", then " copy 2" etc."""
+    base = re.sub(r"( copy( \d+)?)+$", "", name)
+    match = re.fullmatch(r"(.+) (\d+)", base)
+    if match:
+        return f"{match.group(1)} {_next_number(match.group(1), taken)}"
+    names = {m.name for m in taken}
+    candidate, k = f"{base} copy", 2
+    while candidate in names:
+        candidate = f"{base} copy {k}"
+        k += 1
+    return candidate
+
+
 def _next_number(prefix, items):
     numbers = []
     for item in items:
@@ -405,9 +419,10 @@ class Project:
         self.groups = [g for g in self.groups if g.members]
         self.selection = [m for m in self.selection if id(m) not in ids]
 
-    def _copy_model(self, model):
+    def _copy_model(self, model, taken=None):
+        taken = self.models if taken is None else taken
         return Model(Mesh(model.mesh.vertices.copy(), model.mesh.triangles.copy()),
-                     load_unit=model.load_unit, hidden=model.hidden, name=f"{model.name} copy")
+                     load_unit=model.load_unit, hidden=model.hidden, name=_copy_name(model.name, taken))
 
     def group(self, models=None, name=None):
         models = list(self.selection if models is None else models)
@@ -461,7 +476,9 @@ class Project:
         if not models:
             raise ValueError("nothing selected to duplicate")
         before = self._snapshot()
-        copies = [self._copy_model(m) for m in models]
+        copies = []
+        for m in models:
+            copies.append(self._copy_model(m, taken=self.models + copies))
         self.models.extend(copies)
         self.selection = copies
         self._commit(before)
@@ -469,7 +486,9 @@ class Project:
 
     def duplicate_group(self, group):
         before = self._snapshot()
-        copies = [self._copy_model(m) for m in group.members]
+        copies = []
+        for m in group.members:
+            copies.append(self._copy_model(m, taken=self.models + copies))
         self.models.extend(copies)
         new_group = Group(f"Group {_next_number('Group', self.groups)}", copies)
         self.groups.append(new_group)
