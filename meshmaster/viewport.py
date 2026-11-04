@@ -1,7 +1,7 @@
 """The 3D view. It only draws what the Project holds; it never changes geometry."""
 import numpy as np
 import pyvista as pv
-import vtk
+from PySide6.QtCore import Qt
 from pyvistaqt import QtInteractor
 
 DEFAULT_COLOR = "#b8c4d6"
@@ -18,16 +18,6 @@ STANDARD_VIEWS = {
 }
 
 
-class MeshMasterStyle(vtk.vtkInteractorStyleTrackballCamera):
-    """Left drag rotates, right drag pans, wheel zooms (VTK's default has right drag zoom)."""
-
-    def OnRightButtonDown(self):
-        self.StartPan()
-
-    def OnRightButtonUp(self):
-        self.EndPan()
-
-
 def to_polydata(vertices, triangles):
     faces = np.hstack([np.full((len(triangles), 1), 3), triangles]).ravel()
     return pv.PolyData(np.asarray(vertices, dtype=float), faces)
@@ -39,12 +29,63 @@ class Viewport(QtInteractor):
         self._actors = {}
         self._colours = {}
         self._shaded = {}
-        self._style = MeshMasterStyle()
-        self.iren.interactor.SetInteractorStyle(self._style)
+        self._pan_from = None
         self.enable_lightkit()
 
-    def interaction_style(self):
-        return self._style
+    # Left drag rotates (VTK default). Right drag pans and the wheel zooms, handled here
+    # so they do not depend on VTK's own button mapping.
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.RightButton:
+            self._pan_from = event.position()
+            return
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if self._pan_from is not None and event.buttons() & Qt.RightButton:
+            here = event.position()
+            self.pan_by(here.x() - self._pan_from.x(), here.y() - self._pan_from.y())
+            self._pan_from = here
+            return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.RightButton and self._pan_from is not None:
+            self._pan_from = None
+            return
+        super().mouseReleaseEvent(event)
+
+    def wheelEvent(self, event):
+        steps = event.angleDelta().y()
+        if steps:
+            self.zoom_by(0.9 if steps > 0 else 1 / 0.9)
+        event.accept()
+
+    def pan_by(self, dx, dy):
+        """Move the camera and its focus together, so the scene slides with the mouse (pixels in, world units out)."""
+        camera = self.renderer.GetActiveCamera()
+        position = np.array(camera.GetPosition(), dtype=float)
+        focus = np.array(camera.GetFocalPoint(), dtype=float)
+        up = np.array(camera.GetViewUp(), dtype=float)
+        direction = focus - position
+        distance = np.linalg.norm(direction)
+        direction /= distance
+        right = np.cross(direction, up)
+        right /= np.linalg.norm(right)
+        up /= np.linalg.norm(up)
+        visible_height = 2 * distance * np.tan(np.radians(camera.GetViewAngle()) / 2)
+        scale = visible_height / max(self.height(), 1)
+        move = (-dx * right + dy * up) * scale
+        camera.SetPosition(*(position + move))
+        camera.SetFocalPoint(*(focus + move))
+        self.render()
+
+    def zoom_by(self, factor):
+        camera = self.renderer.GetActiveCamera()
+        position = np.array(camera.GetPosition(), dtype=float)
+        focus = np.array(camera.GetFocalPoint(), dtype=float)
+        camera.SetPosition(*(focus + (position - focus) * factor))
+        self.render()
 
     def show_project(self, project):
         self.clear()

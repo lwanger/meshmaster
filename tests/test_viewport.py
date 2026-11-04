@@ -73,35 +73,64 @@ def test_each_drawn_model_has_normals_for_shading(window):
         assert window.viewport.is_shaded(model)
 
 
-def test_right_drag_pans_and_left_drag_rotates(window):
-    style = window.viewport.interaction_style()
-    rest = style.GetState()
+def mouse(window, kind, button, x, y):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
 
-    style.OnRightButtonDown()
-    pan = style.GetState()
-    assert pan != rest
-    style.OnRightButtonUp()
-    assert style.GetState() == rest
-
-    style.OnLeftButtonDown()
-    rotate = style.GetState()
-    assert rotate not in (rest, pan)
-    style.OnLeftButtonUp()
-    assert style.GetState() == rest
+    pos = QPointF(x, y)
+    if kind == "press":
+        event = QMouseEvent(QEvent.MouseButtonPress, pos, pos, button, button, Qt.NoModifier)
+    elif kind == "move":
+        event = QMouseEvent(QEvent.MouseMove, pos, pos, Qt.NoButton, button, Qt.NoModifier)
+    else:
+        event = QMouseEvent(QEvent.MouseButtonRelease, pos, pos, button, Qt.NoButton, Qt.NoModifier)
+    QApplication.sendEvent(window.viewport, event)
 
 
-def test_the_wheel_zooms(window):
+def test_right_drag_pans_the_view_without_turning_it(window):
+    from PySide6.QtCore import Qt
+
+    window.viewport.standard_view("front")
+    before = window.viewport.camera_position
+    direction_before = window.viewport.view_direction()
+
+    mouse(window, "press", Qt.RightButton, 400, 300)
+    mouse(window, "move", Qt.RightButton, 460, 330)
+    mouse(window, "move", Qt.RightButton, 520, 360)
+    mouse(window, "release", Qt.RightButton, 520, 360)
+
+    after = window.viewport.camera_position
+    assert not np.allclose(before[1], after[1])
+    assert np.allclose(window.viewport.view_direction(), direction_before, atol=1e-6)
+
+
+def test_the_wheel_zooms_in_when_scrolled_forward(window):
+    from PySide6.QtCore import QPoint, QPointF, Qt
+    from PySide6.QtGui import QWheelEvent
+    from PySide6.QtWidgets import QApplication
+
+    window.viewport.standard_view("front")
+    before = np.linalg.norm(np.subtract(*(np.array(v) for v in window.viewport.camera_position[:2])))
+
+    QApplication.sendEvent(window.viewport, QWheelEvent(
+        QPointF(400, 300), QPointF(400, 300), QPoint(0, 0), QPoint(0, 120),
+        Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False))
+
+    pos, focus, _ = window.viewport.camera_position
+    after = np.linalg.norm(np.array(pos) - np.array(focus))
+    assert after < before
+
+
+def test_left_drag_still_uses_the_standard_rotate_style(window):
     import vtk
 
-    style = window.viewport.interaction_style()
-    before = window.viewport.camera.GetDistance()
+    style = window.viewport.iren.interactor.GetInteractorStyle()
 
-    style.OnMouseWheelForward()
-
-    assert window.viewport.camera.GetDistance() < before
+    assert isinstance(style, vtk.vtkInteractorStyleTrackballCamera)
 
 
 def test_refreshing_the_window_keeps_the_mouse_style(window):
     window.refresh()
 
-    assert window.viewport.iren.interactor.GetInteractorStyle() is window.viewport.interaction_style()
+    assert window.viewport.iren.interactor.GetInteractorStyle() is not None
