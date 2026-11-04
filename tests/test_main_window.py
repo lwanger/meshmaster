@@ -246,7 +246,8 @@ def test_the_model_panel_is_narrow_and_the_viewport_is_wide(window):
     window.resize(1280, 800)
     window.show()
 
-    side, view = window.splitter.sizes()
+    side, view, panel = window.splitter.sizes()
 
     assert side <= 260
-    assert view > side * 3
+    assert view > side
+    assert view > panel

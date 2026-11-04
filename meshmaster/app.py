@@ -38,6 +38,7 @@ def eye_icon(visible, color=QColor("#3d4450")):
     return QIcon(pixmap)
 
 
+from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import Viewport
 
 
@@ -116,9 +117,12 @@ class MainWindow(QMainWindow):
         self.splitter = QSplitter()
         self.splitter.addWidget(side)
         self.splitter.addWidget(self.viewport)
+        self.transform_panel = TransformPanel(self.project, on_change=self.refresh)
+        self.splitter.addWidget(self.transform_panel)
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
-        self.splitter.setSizes([220, 1060])
+        self.splitter.setStretchFactor(2, 0)
+        self.splitter.setSizes([220, 760, 300])
         self.setCentralWidget(self.splitter)
 
         self._build_menus()
@@ -303,6 +307,7 @@ class MainWindow(QMainWindow):
                 if id(model) not in grouped:
                     self._add_row(("model", model), model.name, id(model) in selected, not model.hidden)
             self._sync_headers()
+            self.transform_panel.update_enabled()
             self.viewport.show_project(self.project)
         finally:
             self._syncing = False
