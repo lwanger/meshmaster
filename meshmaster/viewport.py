@@ -150,11 +150,11 @@ class Viewport(QtInteractor):
         return offset / np.linalg.norm(offset)
 
     def standard_view(self, name):
+        # Only the direction changes. The focus point (pan) and the distance (zoom) stay as the user left them.
         direction, up = STANDARD_VIEWS[name]
-        bounds = self.bounds if self._actors else (-1, 1, -1, 1, -1, 1)
-        centre = np.array([(bounds[0] + bounds[1]) / 2, (bounds[2] + bounds[3]) / 2,
-                           (bounds[4] + bounds[5]) / 2])
-        radius = max(bounds[1] - bounds[0], bounds[3] - bounds[2], bounds[5] - bounds[4], 1.0)
-        position = centre + np.array(direction, dtype=float) * radius * 3
-        self.camera_position = [tuple(position), tuple(centre), up]
+        camera = self.renderer.GetActiveCamera()
+        focus = np.array(camera.GetFocalPoint(), dtype=float)
+        distance = np.linalg.norm(np.array(camera.GetPosition(), dtype=float) - focus)
+        position = focus + np.array(direction, dtype=float) * distance
+        self.camera_position = [tuple(position), tuple(focus), up]
         self.render()

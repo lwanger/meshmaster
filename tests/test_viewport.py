@@ -234,3 +234,19 @@ def test_selecting_and_deselecting_models_does_not_move_the_camera(qapp):
     assert np.allclose(before[0], after[0])
     assert np.allclose(before[1], after[1])
     window.close()
+
+
+def test_a_view_key_turns_the_camera_but_keeps_the_pan_and_zoom(window):
+    window.viewport.standard_view("front")
+    window.viewport.pan_by(80, 40)
+    window.viewport.zoom_by(0.5)
+    _, focus_before, _ = window.viewport.camera_position
+    distance_before = np.linalg.norm(np.subtract(*(np.array(v) for v in window.viewport.camera_position[:2])))
+
+    window.view_top_action.trigger()
+
+    _, focus_after, _ = window.viewport.camera_position
+    distance_after = np.linalg.norm(np.subtract(*(np.array(v) for v in window.viewport.camera_position[:2])))
+    assert np.allclose(focus_before, focus_after)
+    assert np.isclose(distance_before, distance_after)
+    assert np.allclose(window.viewport.view_direction(), [0, 0, 1], atol=1e-6)

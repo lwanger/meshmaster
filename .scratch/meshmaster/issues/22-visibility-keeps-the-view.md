@@ -14,4 +14,4 @@
 
 ## Open
 
-- Whether a standard view command (T, B, F, K, L, R) counts as a view command that may move the camera. It should.
+- Decided: a standard view command (T, B, F, K, L, R) may turn the camera, but keeps the current pan and zoom (focus point and distance).
