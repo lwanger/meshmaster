@@ -162,3 +162,36 @@ def test_a_base_group_must_be_fully_selected():
 
     with pytest.raises(ValueError, match="every model in the base group"):
         project.boolean("difference", base=group)
+
+
+def test_boolean_results_are_named_after_their_operation_and_numbered():
+    from meshmaster.project import Project
+
+    project = Project.new()
+    a = project.add_shape("box")
+    b = project.add_shape("box")
+    project.select([b])
+    project.translate(x=10)
+    project.select([a, b])
+    union = project.boolean("union")
+
+    c = project.add_shape("box")
+    project.select([union, c])
+    subtraction = project.boolean("difference")
+
+    d = project.add_shape("box")
+    e = project.add_shape("box")
+    project.select([d])
+    project.translate(x=0.5)
+    project.select([d, e])
+    intersection = project.boolean("intersection")
+
+    f = project.add_shape("box")
+    g = project.add_shape("box")
+    project.select([f, g])
+    union_two = project.boolean("union")
+
+    assert union.name == "Union 1"
+    assert subtraction.name == "Subtraction 1"
+    assert intersection.name == "Intersection 1"
+    assert union_two.name == "Union 2"

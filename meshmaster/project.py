@@ -201,7 +201,8 @@ class Project:
                 raise ValueError("The models do not overlap, so the intersection is empty.")
             raise ValueError("The result is empty, so nothing was made.")
         before = self._snapshot()
-        new = Model(result, load_unit=self.unit)
+        label = {"union": "Union", "intersection": "Intersection", "difference": "Subtraction"}[operation]
+        new = Model(result, load_unit=self.unit, name=f"{label} {_next_number(label, self.models)}")
         if not keep_originals:
             self._remove_models(self.selection)
         self.models.append(new)
