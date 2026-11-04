@@ -53,6 +53,20 @@ class Group:
         self.members = list(members or [])
 
 
+def _unique_name(name, taken):
+    """The name itself if no model has it, else "name 2", "name 3" and so on."""
+    names = {m.name for m in taken}
+    candidate, k = name, 2
+    while candidate in names:
+        candidate = f"{name} {k}"
+        k += 1
+    return candidate
+
+
+def _safe_filename(name):
+    return re.sub(r'[\\/:*?"<>|]', "_", name)
+
+
 def _copy_name(name, taken):
     """A numbered name ("Sphere 1") gets the next number for its prefix; any other name gets " copy", then " copy 2" etc."""
     base = re.sub(r"( copy( \d+)?)+$", "", name)
@@ -89,6 +103,7 @@ class Project:
         self._undo = []
         self._redo = []
         self.scripts = {}
+        self.dirty = False  # True once the project has changed since it was last saved or opened
 
     @classmethod
     def new(cls):
@@ -171,6 +186,7 @@ class Project:
     def _commit(self, before):
         self._undo.append((before, self._snapshot()))
         self._redo.clear()
+        self.dirty = True
 
     def _transform(self, change):
         if not self.selection:
@@ -304,6 +320,7 @@ class Project:
             return
         before, after = self._undo.pop()
         self._restore(before)
+        self.dirty = True
         self._redo.append((before, after))
 
     def redo(self):
@@ -311,6 +328,7 @@ class Project:
             return
         before, after = self._redo.pop()
         self._restore(after)
+        self.dirty = True
         self._undo.append((before, after))
 
     def can_operate(self):
@@ -318,9 +336,11 @@ class Project:
 
     def hide(self, model):
         model.hidden = True
+        self.dirty = True
 
     def show(self, model):
         model.hidden = False
+        self.dirty = True
 
     def version_geometry(self, version):
         encoded = self._snapshots.get(str(version))
@@ -358,6 +378,7 @@ class Project:
         self.version = version
         self.history = history
         self._snapshots = snapshots
+        self.dirty = False
 
     def set_unit(self, unit):
         if unit not in UNIT_TO_CM:
@@ -366,6 +387,7 @@ class Project:
         for model in self.models:
             model.mesh = model.mesh.scale(factor)
         self.unit = unit
+        self.dirty = True
 
     def set_load_unit(self, model, unit):
         if unit not in UNIT_TO_CM:
@@ -373,12 +395,13 @@ class Project:
         factor = UNIT_TO_CM[unit] / UNIT_TO_CM[model.load_unit]
         model.mesh = model.mesh.scale(factor)
         model.load_unit = unit
+        self.dirty = True
 
     def load_stl(self, path, unit):
         mesh = import_stl(path)
         factor = UNIT_TO_CM[unit] / UNIT_TO_CM[self.unit]
         before = self._snapshot()
-        model = Model(mesh.scale(factor), load_unit=unit, name=Path(path).stem)
+        model = Model(mesh.scale(factor), load_unit=unit, name=_unique_name(Path(path).stem, self.models))
         self.models.append(model)
         self._commit(before)
         return model
@@ -503,12 +526,28 @@ class Project:
             raise ValueError("nothing selected to export")
         self._write_stl(self.selection, path, binary)
 
-    def export_selection_separately(self, folder, binary=True):
+    def export_selection_separately(self, folder, binary=True, keep_groups=True):
+        """One STL per selected model, named after it. With keep_groups, a group whose members are all
+        selected is written as one STL named after the group."""
         if not self.selection:
             raise ValueError("nothing selected to export")
-        paths = []
-        for index, model in enumerate(self.selection, start=1):
-            path = Path(folder) / f"model-{index}.stl"
-            self._write_stl([model], path, binary)
+        units = []
+        handled = set()
+        if keep_groups:
+            for group in self.groups:
+                members = group.members
+                if members and all(any(m is s for s in self.selection) for m in members):
+                    units.append((group.name, list(members)))
+                    handled.update(id(m) for m in members)
+        units += [(m.name, [m]) for m in self.selection if id(m) not in handled]
+        paths, used = [], set()
+        for name, models in units:
+            stem, k = _safe_filename(name), 2
+            while stem in used:
+                stem = f"{_safe_filename(name)} {k}"
+                k += 1
+            used.add(stem)
+            path = Path(folder) / f"{stem}.stl"
+            self._write_stl(models, path, binary)
             paths.append(path)
         return paths

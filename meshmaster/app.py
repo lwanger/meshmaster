@@ -45,6 +45,7 @@ def eye_icon(visible, color=QColor("#3d4450")):
 
 
 from meshmaster.operation_panels import ArrayPanel, BooleanPanel, ShapePanel
+from meshmaster import __version__
 from meshmaster.preferences import Preferences
 from meshmaster.project import Project
 from meshmaster.status import format_status, summarize
@@ -186,6 +187,10 @@ class MainWindow(QMainWindow):
         for action in (self.import_action, self.export_action, self.export_each_action):
             file_menu.addAction(action)
             self.addAction(action)
+        file_menu.addSeparator()
+        self.quit_action = QAction("Quit", self, shortcut="Ctrl+Q", triggered=lambda c=False: self.close())
+        file_menu.addAction(self.quit_action)
+        self.addAction(self.quit_action)
         edit = self.menuBar().addMenu("Edit")
         self.undo_action = QAction("Undo", self, shortcut=QKeySequence.Undo, triggered=self._undo)
         self.redo_action = QAction("Redo", self, shortcut=QKeySequence.Redo, triggered=self._redo)
@@ -220,6 +225,8 @@ class MainWindow(QMainWindow):
         self.view_front_action = self.view_actions["front"]
         help_menu = self.menuBar().addMenu("Help")
         help_menu.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
+        self.about_action = QAction("About MeshMaster", self, triggered=lambda c=False: self._show_about())
+        help_menu.addAction(self.about_action)
 
     def keyboard_shortcuts(self):
         """(action name, shortcut) for every action that has a shortcut, in menu order."""
@@ -263,7 +270,48 @@ class MainWindow(QMainWindow):
         self._active_group = None
         self.refresh()
 
+    def _choose_unsaved(self):
+        """Ask what to do about unsaved changes: "save", "discard" or "cancel"."""
+        box = QMessageBox(self)
+        box.setWindowTitle("MeshMaster")
+        box.setText("The project has unsaved changes.")
+        box.setInformativeText("Save them before continuing?")
+        save = box.addButton("Save", QMessageBox.AcceptRole)
+        discard = box.addButton("Discard", QMessageBox.DestructiveRole)
+        box.addButton("Cancel", QMessageBox.RejectRole)
+        box.setDefaultButton(save)
+        box.exec()
+        clicked = box.clickedButton()
+        return "save" if clicked is save else "discard" if clicked is discard else "cancel"
+
+    def _resolve_unsaved(self):
+        """True when it is fine to throw the current project away (saved, or the user discarded it)."""
+        if not self.project.dirty:
+            return True
+        choice = self._choose_unsaved()
+        if choice == "save":
+            self.save_project()
+            return not self.project.dirty
+        return choice == "discard"
+
+    def closeEvent(self, event):
+        if self._resolve_unsaved():
+            event.accept()
+        else:
+            event.ignore()
+
+    def about_text(self):
+        return (f"MeshMaster {__version__}\n\n"
+                "A personal STL mesh editor.\n\n"
+                "MIT License\n"
+                "Copyright (c) 2026 Len Wanger")
+
+    def _show_about(self):
+        QMessageBox.about(self, "About MeshMaster", self.about_text())
+
     def new_project(self):
+        if not self._resolve_unsaved():
+            return
         self._replace_project(Project.new())
         self._path = None
         self._set_title()
@@ -294,8 +342,8 @@ class MainWindow(QMainWindow):
     def export_selection_to(self, path):
         self.project.export_stl(path)
 
-    def export_each_to(self, folder):
-        self.project.export_selection_separately(folder)
+    def export_each_to(self, folder, keep_groups=True):
+        self.project.export_selection_separately(folder, keep_groups=keep_groups)
 
     def _run_file_action(self, action):
         try:
@@ -304,6 +352,8 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "MeshMaster", str(error))
 
     def _open_project_dialog(self):
+        if not self._resolve_unsaved():
+            return
         path, _ = QFileDialog.getOpenFileName(self, "Open project", "", f"MeshMaster project (*{self.PROJECT_SUFFIX})")
         if path:
             self._run_file_action(lambda: self.open_project_from(path))
@@ -330,8 +380,14 @@ class MainWindow(QMainWindow):
 
     def _export_each_dialog(self):
         folder = QFileDialog.getExistingDirectory(self, "Export each selected model to a folder")
-        if folder:
-            self._run_file_action(lambda: self.export_each_to(folder))
+        if not folder:
+            return
+        answer = QMessageBox.question(self, "Export each selected separately",
+                                      "Keep each group as one STL file?\n\n"
+                                      "Yes: a group with all its members selected is one file.\n"
+                                      "No: every model is its own file.",
+                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+        self._run_file_action(lambda: self.export_each_to(folder, keep_groups=answer == QMessageBox.Yes))
 
     def _undo(self):
         self.project.undo()
