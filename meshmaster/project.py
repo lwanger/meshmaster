@@ -53,6 +53,15 @@ class Group:
         self.members = list(members or [])
 
 
+def _outward(model):
+    """The model's mesh with its surface pointing outward. A mesh that was mirrored or turned inside out has a
+    negative volume, and the kernel's booleans refuse it, so its triangles are reversed here."""
+    mesh = model.mesh
+    if mesh.volume >= 0:
+        return mesh
+    return Mesh(mesh.vertices, mesh.triangles[:, [0, 2, 1]])
+
+
 def _unique_name(name, taken):
     """The name itself if no model has it, else "name 2", "name 3" and so on."""
     names = {m.name for m in taken}
@@ -188,13 +197,14 @@ class Project:
         self._redo.clear()
         self.dirty = True
 
-    def _transform(self, change):
+    def _transform(self, change, reflects=False):
         if not self.selection:
             raise ValueError("nothing selected to transform")
         center = self._selection_center()
         before = self._snapshot()
         for model in self._targets():
-            model.mesh = Mesh(change(model.mesh.vertices, center), model.mesh.triangles)
+            triangles = model.mesh.triangles[:, [0, 2, 1]] if reflects else model.mesh.triangles
+            model.mesh = Mesh(change(model.mesh.vertices, center), triangles)
         self._commit(before)
 
     def boolean(self, operation, keep_originals=False, base=None):
@@ -206,7 +216,7 @@ class Project:
             raise ValueError("a boolean needs at least two selected models")
         if isinstance(base, Model) and not any(base is m for m in self.selection):
             raise ValueError("the base model must be one of the selected models")
-        meshes = [m.mesh for m in self.selection]
+        meshes = [_outward(m) for m in self.selection]
         try:
             if operation == "union":
                 result = reduce(lambda a, b: a + b, meshes)
@@ -217,12 +227,12 @@ class Project:
                     kept = list(base.members)
                     if not all(any(m is s for s in self.selection) for m in kept):
                         raise ValueError("every model in the base group must be selected")
-                    result = reduce(lambda a, b: a + b, [m.mesh for m in kept])
+                    result = reduce(lambda a, b: a + b, [_outward(m) for m in kept])
                 else:
                     base = base if base is not None else self.selection[0]
                     kept = [base]
-                    result = base.mesh
-                cutters = [m.mesh for m in self.selection if not any(m is k for k in kept)]
+                    result = _outward(base)
+                cutters = [_outward(m) for m in self.selection if not any(m is k for k in kept)]
                 for other in cutters:
                     result = result - other
             else:
@@ -264,7 +274,8 @@ class Project:
             f = np.array([x if x is not None else 1.0,
                           y if y is not None else 1.0,
                           z if z is not None else 1.0], dtype=float)
-        self._transform(lambda v, c: (v - c) * f + c)
+        # A negative factor mirrors the shape, which turns its surface inside out unless the triangles are reversed.
+        self._transform(lambda v, c: (v - c) * f + c, reflects=bool(np.prod(f) < 0))
 
     def array(self, count=(1, 1, 1), gap=(0.0, 0.0, 0.0)):
         if not self.selection:
