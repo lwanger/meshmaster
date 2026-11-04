@@ -6,7 +6,6 @@ from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QPushButton,
     QRadioButton,
     QVBoxLayout,
@@ -14,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from meshmaster.project import Group
-from meshmaster.widgets import field_with_reset
+from meshmaster.widgets import FieldEdit, field_with_reset
 
 SHAPE_KINDS = {
     "Box": ("box", ["size_x", "size_y", "size_z"]),
@@ -74,7 +73,7 @@ class ShapePanel(_Panel):
         self.labels = {}
         for key in FIELD_LABELS:
             self.labels[key] = QLabel(FIELD_LABELS[key])
-            self.fields[key] = QLineEdit("1")
+            self.fields[key] = FieldEdit("1")
             self.fields[key].setFixedWidth(52)
 
         self.button = QPushButton("Add")
@@ -245,6 +244,18 @@ class BooleanPanel(_Panel):
         self.base_combo.blockSignals(False)
         self._sync()
 
+    def _names_of(self, models):
+        """Names for a set of models, with a group named by its group name when all its members are in the set."""
+        names = []
+        covered = set()
+        for group in self.project.groups:
+            members = group.members
+            if members and all(any(m is x for x in models) for m in members):
+                names.append(group.name)
+                covered.update(id(m) for m in members)
+        names += [m.name for m in models if id(m) not in covered]
+        return names
+
     def _sync(self, *_):
         selection = list(self.project.selection)
         is_difference = self.operation() == "difference"
@@ -255,15 +266,9 @@ class BooleanPanel(_Panel):
             return
         names = [m.name for m in selection]
         if is_difference:
-            base = self.base_model() or selection[0]
-            if isinstance(base, Group):
-                kept_names = [m.name for m in base.members]
-                others = [m.name for m in selection if not any(m is k for k in base.members)]
-                base_label = base.name
-            else:
-                kept_names = [base.name]
-                others = [m.name for m in selection if m is not base]
-                base_label = base.name
+            base, _, cut = self.subtract_roles()
+            base_label = base.name
+            others = self._names_of(cut)
             if not others:
                 self.rule_label.setText(f"Result: {base_label} (nothing to subtract).")
             else:
@@ -292,8 +297,8 @@ class ArrayPanel(_Panel):
         super().__init__("Array", parent)
         self.project = project
         self._on_change = on_change
-        self.count = [QLineEdit("1") for _ in range(3)]
-        self.gap = [QLineEdit("0") for _ in range(3)]
+        self.count = [FieldEdit("1") for _ in range(3)]
+        self.gap = [FieldEdit("0") for _ in range(3)]
         self.count_resets = []
         self.gap_resets = []
         for label, edits, resets, default in (("Count", self.count, self.count_resets, "1"),

@@ -314,3 +314,19 @@ def test_a_group_base_keeps_every_member(window):
 
     assert base is project.groups[0]
     assert len(kept) == 2 and cut == []
+
+
+def test_a_group_cutter_is_named_by_its_group_in_the_result_text(window):
+    project = window.project
+    a = project.models[0]
+    b = project.add_shape("box")
+    c = project.add_shape("box")
+    project.select([b, c])
+    project.group()
+    project.select([a, *project.groups[0].members])
+    window.refresh()
+    panel = window.boolean_panel
+    panel.set_operation("difference")
+    panel.set_base(a)
+
+    assert panel.rule_text() == f"Result: {a.name} minus {project.groups[0].name}."

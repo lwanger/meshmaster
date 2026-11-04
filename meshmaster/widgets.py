@@ -1,5 +1,18 @@
 """Small shared widgets for the right panel."""
-from PySide6.QtWidgets import QHBoxLayout, QToolButton, QWidget
+from PySide6.QtCore import QEvent
+from PySide6.QtGui import QKeySequence
+from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QToolButton, QWidget
+
+
+class FieldEdit(QLineEdit):
+    """A number input. Ctrl+Z undoes the project unless the field has typing of its own to undo."""
+
+    def event(self, event):
+        if (event.type() == QEvent.ShortcutOverride and event.matches(QKeySequence.Undo)
+                and not self.isUndoAvailable()):
+            event.ignore()
+            return True
+        return super().event(event)
 
 
 def field_with_reset(edit, default):

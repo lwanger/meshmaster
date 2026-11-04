@@ -87,9 +87,18 @@ def test_teapot_sits_on_the_build_plate_and_is_centred():
     assert np.isclose((pts[:, 1].max() + pts[:, 1].min()) / 2, 0.0, atol=1e-6)
 
 
-def test_teapot_has_the_full_triangle_count():
+def test_teapot_keeps_every_triangle_of_the_file_and_is_closed():
     project = Project.new()
 
     model = project.add_shape("teapot")
 
-    assert len(model.triangles) == 17382
+    # The file has 17382 triangles. The open base is closed with 32 more, so booleans see a closed surface.
+    assert len(model.triangles) == 17382 + 32
+    assert project.is_watertight(model)
+
+
+def test_every_built_in_shape_is_closed():
+    project = Project.new()
+
+    for kind in ("box", "sphere", "cylinder", "cone", "pyramid", "teapot"):
+        assert project.is_watertight(project.add_shape(kind)), kind

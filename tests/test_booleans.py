@@ -196,3 +196,22 @@ def test_boolean_results_are_named_after_their_operation_and_numbered():
     assert intersection.name == "Intersection 1"
     # The first union was consumed by the subtraction, so its number is free again (as with shapes).
     assert union_two.name == "Union 1"
+
+
+def test_a_boolean_the_kernel_refuses_becomes_a_clear_message(monkeypatch):
+    from smlibpy import Mesh, ModelingError
+
+    from meshmaster.project import Project
+
+    project = Project.new()
+    project.add_shape("box")
+    project.add_shape("box")
+    project.select(project.models)
+
+    def refuse(self, other):
+        raise ModelingError("mesh difference: the kernel's mesh Boolean returned an open mesh")
+
+    monkeypatch.setattr(Mesh, "__sub__", refuse)
+    with pytest.raises(ValueError, match="could not be combined cleanly"):
+        project.boolean("difference", base=project.models[0])
+    assert len(project.models) == 2

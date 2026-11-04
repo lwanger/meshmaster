@@ -73,29 +73,69 @@ def cone(diameter, height):
 
 
 def sphere(diameter):
+    """A closed sphere. Each pole is a single vertex, so the faces around it meet exactly."""
     r = diameter / 2
     bands = 16
-    vertices = []
-    for lat in range(bands + 1):
+    rings = []
+    for lat in range(1, bands):
         phi = -np.pi / 2 + lat * np.pi / bands
         ring_radius = r * np.cos(phi)
         z = r + r * np.sin(phi)
         for lon in range(SEGMENTS):
             theta = lon * 2 * np.pi / SEGMENTS
-            vertices.append([ring_radius * np.cos(theta), ring_radius * np.sin(theta), z])
-    vertices = np.array(vertices)
+            rings.append([ring_radius * np.cos(theta), ring_radius * np.sin(theta), z])
+    vertices = np.array([[0.0, 0.0, 0.0]] + rings + [[0.0, 0.0, 2 * r]])
+    bottom, top = 0, len(vertices) - 1
+
+    def ring(k, j):
+        return 1 + (k - 1) * SEGMENTS + (j % SEGMENTS)
+
     faces = []
-    for lat in range(bands):
-        for lon in range(SEGMENTS):
-            a = lat * SEGMENTS + lon
-            b = lat * SEGMENTS + (lon + 1) % SEGMENTS
-            c = a + SEGMENTS
-            d = b + SEGMENTS
-            if lat != 0:
-                faces.append((a, b, d))
-            if lat != bands - 1:
-                faces.append((a, d, c))
+    for j in range(SEGMENTS):
+        faces.append((bottom, ring(1, j + 1), ring(1, j)))
+        faces.append((top, ring(bands - 1, j), ring(bands - 1, j + 1)))
+    for k in range(1, bands - 1):
+        for j in range(SEGMENTS):
+            a, b = ring(k, j), ring(k, j + 1)
+            c, d = ring(k + 1, j), ring(k + 1, j + 1)
+            faces.append((a, b, d))
+            faces.append((a, d, c))
     return vertices, _orient_outward(vertices, np.array(faces))
+
+
+def close_holes(vertices, triangles):
+    """Cap every open boundary loop with a fan of triangles around the loop's centre, so booleans see a closed surface."""
+    triangles = np.asarray(triangles, dtype=int)
+    directed = np.vstack([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]])
+    _, inverse, counts = np.unique(np.sort(directed, axis=1), axis=0, return_inverse=True, return_counts=True)
+    boundary = directed[counts[inverse.ravel()] == 1]
+    if len(boundary) == 0:
+        return vertices, triangles
+    # The cap runs the opposite way to the open edge, so each edge ends up used once in each direction.
+    cap_next = {int(b): int(a) for a, b in boundary}
+    vertices = np.asarray(vertices, dtype=float)
+    new_vertices, new_triangles = [], []
+    next_index = len(vertices)
+    seen = set()
+    for start in cap_next:
+        if start in seen:
+            continue
+        loop = [start]
+        seen.add(start)
+        cur = cap_next[start]
+        while cur != start:
+            loop.append(cur)
+            seen.add(cur)
+            cur = cap_next[cur]
+        new_vertices.append(vertices[loop].mean(axis=0))
+        centre = next_index
+        next_index += 1
+        n = len(loop)
+        new_triangles += [(loop[i], loop[(i + 1) % n], centre) for i in range(n)]
+    if new_vertices:
+        vertices = np.vstack([vertices, np.array(new_vertices)])
+        triangles = np.vstack([triangles, np.array(new_triangles, dtype=int)])
+    return vertices, triangles
 
 
 TEAPOT_PATH = Path(__file__).resolve().parents[1] / "assets" / "teapot.stl"
@@ -112,4 +152,4 @@ def teapot(size=1.0):
     vertices *= size / (high - low).max()
     low, high = vertices.min(axis=0), vertices.max(axis=0)
     vertices -= [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, low[2]]
-    return vertices, triangles
+    return close_holes(vertices, triangles)

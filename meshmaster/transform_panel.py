@@ -6,18 +6,17 @@ from PySide6.QtWidgets import (
     QComboBox,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
     QPushButton,
     QRadioButton,
     QVBoxLayout,
     QWidget,
 )
 
-from meshmaster.widgets import field_with_reset
+from meshmaster.widgets import FieldEdit, field_with_reset
 
 
 def _field(text, width=52):
-    edit = QLineEdit(text)
+    edit = FieldEdit(text)
     edit.setFixedWidth(width)
     return edit
 

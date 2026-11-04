@@ -319,3 +319,50 @@ def test_undoing_a_subtract_restores_the_kept_and_subtracted_tags(qapp):
     assert win.viewport.colour_of(win.project.models[0]) == KEPT_COLOUR
     assert win.viewport.colour_of(win.project.models[1]) == CUT_COLOUR
     win.close()
+
+
+def test_ctrl_z_undoes_the_project_from_a_number_field(qapp):
+    from PySide6.QtTest import QTest
+
+    project = Project.new()
+    project.add_shape("box")
+    project.add_shape("sphere")
+    project.select([])
+    win = MainWindow(project)
+    win.show()
+    QApplication.processEvents()
+    project.select([project.models[0]])
+    project.translate(x=3)
+    project.select([])
+    win.refresh()
+    field = win.transform_panel.move_fields[0]
+    field.setFocus()
+    QApplication.processEvents()
+
+    QTest.keyClick(field, Qt.Key_Z, Qt.ControlModifier)
+
+    assert project.models[0].mesh.vertices[:, 0].min() < 0.5
+    win.close()
+
+
+def test_ctrl_z_still_undoes_typing_inside_a_number_field(qapp):
+    from PySide6.QtTest import QTest
+
+    project = Project.new()
+    project.add_shape("box")
+    project.add_shape("sphere")
+    project.select([])
+    win = MainWindow(project)
+    win.show()
+    QApplication.processEvents()
+    field = win.transform_panel.move_fields[0]
+    field.setFocus()
+    QApplication.processEvents()
+    QTest.keyClicks(field, "9")
+    before = len(project._undo)
+
+    QTest.keyClick(field, Qt.Key_Z, Qt.ControlModifier)
+
+    assert field.text() == "0"
+    assert len(project._undo) == before
+    win.close()

@@ -7,7 +7,7 @@ from datetime import date
 from pathlib import Path
 
 import numpy as np
-from smlibpy import Mesh, export_stl, import_stl
+from smlibpy import Mesh, ModelingError, export_stl, import_stl
 
 from meshmaster import shapes
 
@@ -177,25 +177,30 @@ class Project:
         if isinstance(base, Model) and not any(base is m for m in self.selection):
             raise ValueError("the base model must be one of the selected models")
         meshes = [m.mesh for m in self.selection]
-        if operation == "union":
-            result = reduce(lambda a, b: a + b, meshes)
-        elif operation == "intersection":
-            result = reduce(lambda a, b: a & b, meshes)
-        elif operation == "difference":
-            if isinstance(base, Group):
-                kept = list(base.members)
-                if not all(any(m is s for s in self.selection) for m in kept):
-                    raise ValueError("every model in the base group must be selected")
-                result = reduce(lambda a, b: a + b, [m.mesh for m in kept])
+        try:
+            if operation == "union":
+                result = reduce(lambda a, b: a + b, meshes)
+            elif operation == "intersection":
+                result = reduce(lambda a, b: a & b, meshes)
+            elif operation == "difference":
+                if isinstance(base, Group):
+                    kept = list(base.members)
+                    if not all(any(m is s for s in self.selection) for m in kept):
+                        raise ValueError("every model in the base group must be selected")
+                    result = reduce(lambda a, b: a + b, [m.mesh for m in kept])
+                else:
+                    base = base if base is not None else self.selection[0]
+                    kept = [base]
+                    result = base.mesh
+                cutters = [m.mesh for m in self.selection if not any(m is k for k in kept)]
+                for other in cutters:
+                    result = result - other
             else:
-                base = base if base is not None else self.selection[0]
-                kept = [base]
-                result = base.mesh
-            cutters = [m.mesh for m in self.selection if not any(m is k for k in kept)]
-            for other in cutters:
-                result = result - other
-        else:
-            raise ValueError(f"unknown boolean: {operation}")
+                raise ValueError(f"unknown boolean: {operation}")
+        except ModelingError as error:
+            # The kernel refuses results it cannot check, for example when two surfaces almost touch.
+            raise ValueError("These models could not be combined cleanly, often because their surfaces "
+                             "almost touch. Move them slightly apart and try again.") from error
         if len(result.triangles) == 0:
             if operation == "intersection":
                 raise ValueError("The models do not overlap, so the intersection is empty.")
