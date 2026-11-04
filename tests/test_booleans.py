@@ -84,3 +84,32 @@ def test_boolean_needs_at_least_two_models():
 
     with pytest.raises(ValueError):
         project.boolean("union")
+
+
+def test_difference_takes_an_explicit_base_model():
+    from meshmaster.project import Project
+
+    project = Project.new()
+    a = project.add_shape("box")
+    b = project.add_shape("box")
+    project.select([b])
+    project.translate(x=10)
+    project.select([a, b])
+
+    result = project.boolean("difference", base=b)
+
+    pts = result.mesh.vertices
+    assert np.isclose((pts[:, 0].max() + pts[:, 0].min()) / 2, 10)
+
+
+def test_difference_with_a_base_outside_the_selection_is_refused():
+    import pytest
+    from meshmaster.project import Project
+
+    project = Project.new()
+    a = project.add_shape("box")
+    b = project.add_shape("box")
+    project.select([a])
+
+    with pytest.raises(ValueError):
+        project.boolean("difference", base=b)

@@ -174,3 +174,64 @@ def test_the_status_bar_shows_the_selection_facts(window):
     assert "Selected: 1" in text
     assert "Watertight: yes" in text
     assert "Est. file size:" in text
+
+
+def test_black_separator_lines_sit_between_the_sections(window):
+    from PySide6.QtWidgets import QFrame
+
+    separators = window.separators
+
+    assert len(separators) == 3
+    for line in separators:
+        assert line.frameShape() == QFrame.HLine
+        assert "black" in line.styleSheet()
+
+
+def test_the_shape_section_is_titled_add_shape(window):
+    assert window.shape_panel.title.text() == "Add shape"
+
+
+def test_difference_defaults_the_base_to_the_first_selected_model(window):
+    window.project.select_all()
+    window.refresh()
+    window.boolean_panel.set_operation("difference")
+
+    assert window.boolean_panel.base_model() is window.project.models[0]
+
+
+def test_difference_base_can_be_chosen_from_the_selection(window):
+    project = window.project
+    project.select_all()
+    window.refresh()
+    panel = window.boolean_panel
+    panel.set_operation("difference")
+    panel.set_base(project.models[1])
+
+    panel.apply()
+
+    result = project.models[-1]
+    centre_x = (result.mesh.vertices[:, 0].max() + result.mesh.vertices[:, 0].min()) / 2
+    assert np.isclose(centre_x, 10)
+
+
+def test_difference_explains_what_is_kept_and_what_is_cut(window):
+    window.project.select_all()
+    window.refresh()
+    panel = window.boolean_panel
+    panel.set_operation("difference")
+
+    assert "minus" in panel.rule_text()
+    assert window.project.models[0].name in panel.rule_text()
+    assert window.project.models[1].name in panel.rule_text()
+
+
+def test_the_base_picker_is_only_shown_for_difference(window):
+    window.project.select_all()
+    window.refresh()
+    panel = window.boolean_panel
+
+    panel.set_operation("union")
+    assert panel.base_combo.isHidden()
+
+    panel.set_operation("difference")
+    assert not panel.base_combo.isHidden()

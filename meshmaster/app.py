@@ -3,6 +3,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
+    QFrame,
     QScrollArea,
     QDialog,
     QDialogButtonBox,
@@ -127,8 +128,16 @@ class MainWindow(QMainWindow):
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         column = QWidget()
         column_layout = QVBoxLayout(column)
-        for section in (self.transform_panel, self.shape_panel, self.boolean_panel, self.array_panel):
+        sections = (self.transform_panel, self.shape_panel, self.boolean_panel, self.array_panel)
+        self.separators = []
+        for i, section in enumerate(sections):
             column_layout.addWidget(section)
+            if i < len(sections) - 1:
+                line = QFrame()
+                line.setFrameShape(QFrame.HLine)
+                line.setStyleSheet("background: black; min-height: 2px; max-height: 2px; border: none;")
+                self.separators.append(line)
+                column_layout.addWidget(line)
         column_layout.addStretch(1)
         self.right_panel = QScrollArea()
         self.right_panel.setWidgetResizable(True)

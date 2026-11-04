@@ -167,17 +167,25 @@ class Project:
             model.mesh = Mesh(change(model.mesh.vertices, center), model.mesh.triangles)
         self._commit(before)
 
-    def boolean(self, operation, keep_originals=False):
+    def boolean(self, operation, keep_originals=False, base=None):
+        """Combine the selection. For difference, the base is kept and every other selected model is cut away.
+
+        With no base given, the first selected model in project order is the base.
+        """
         if len(self.selection) < 2:
             raise ValueError("a boolean needs at least two selected models")
+        if base is not None and not any(base is m for m in self.selection):
+            raise ValueError("the base model must be one of the selected models")
         meshes = [m.mesh for m in self.selection]
         if operation == "union":
             result = reduce(lambda a, b: a + b, meshes)
         elif operation == "intersection":
             result = reduce(lambda a, b: a & b, meshes)
         elif operation == "difference":
-            result = meshes[0]
-            for other in meshes[1:]:
+            base = base if base is not None else self.selection[0]
+            cutters = [m.mesh for m in self.selection if m is not base]
+            result = base.mesh
+            for other in cutters:
                 result = result - other
         else:
             raise ValueError(f"unknown boolean: {operation}")

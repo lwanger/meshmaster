@@ -138,3 +138,33 @@ def test_the_panel_has_one_apply_button(window):
     buttons = [b for b in window.transform_panel.findChildren(QPushButton) if b.text() == "Apply"]
 
     assert len(buttons) == 1
+
+
+def test_each_transform_input_has_a_reset_button(window):
+    panel = window.transform_panel
+    panel.move_fields[0].setText("5")
+    panel.move_resets[0].click()
+
+    assert panel.move_fields[0].text() == "0"
+
+
+def test_rotate_and_scale_inputs_reset_to_their_neutral_values(window):
+    panel = window.transform_panel
+    panel.rotate_degrees.setText("45")
+    panel.rotate_reset.click()
+    panel.scale_factor.setText("3")
+    panel.scale_reset.click()
+
+    assert panel.rotate_degrees.text() == "0"
+    assert panel.scale_factor.text() == "1"
+
+
+def test_array_inputs_have_reset_buttons(window):
+    panel = window.array_panel
+    panel.count[0].setText("5")
+    panel.count_resets[0].click()
+    panel.gap[1].setText("2")
+    panel.gap_resets[1].click()
+
+    assert panel.count[0].text() == "1"
+    assert panel.gap[1].text() == "0"

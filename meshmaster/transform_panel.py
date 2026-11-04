@@ -13,8 +13,10 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from meshmaster.widgets import field_with_reset
 
-def _field(text="0", width=64):
+
+def _field(text, width=64):
     edit = QLineEdit(text)
     edit.setFixedWidth(width)
     return edit
@@ -33,28 +35,47 @@ class TransformPanel(QWidget):
         self.mode_buttons = QButtonGroup(self)
         self._radios = {}
 
-        self.move_fields = [_field() for _ in range(3)]
+        self.move_fields = [_field("0") for _ in range(3)]
+        self.move_resets = []
+        move_wrapped = []
+        for edit in self.move_fields:
+            wrapped, button = field_with_reset(edit, "0")
+            move_wrapped.append(wrapped)
+            self.move_resets.append(button)
+
         self.rotate_axis = QComboBox()
         self.rotate_axis.addItems(["X", "Y", "Z"])
         self.rotate_axis.setCurrentText("Z")
         self.rotate_degrees = _field("0")
+        self.rotate_wrapped, self.rotate_reset = field_with_reset(self.rotate_degrees, "0")
+
         self.scale_factor = _field("1")
+        self.scale_wrapped, self.scale_reset = field_with_reset(self.scale_factor, "1")
         self.scale_uniform = QCheckBox("Uniform")
         self.scale_uniform.setChecked(True)
         self.scale_axes = [_field("1", 56) for _ in range(3)]
+        self._scale_axis_wrapped = []
+        self.scale_axis_resets = []
+        for edit in self.scale_axes:
+            wrapped, button = field_with_reset(edit, "1")
+            self._scale_axis_wrapped.append(wrapped)
+            self.scale_axis_resets.append(button)
         self.scale_uniform.toggled.connect(self._sync_scale_fields)
 
         layout = QVBoxLayout(self)
         layout.addWidget(title)
-        layout.addLayout(self._row("move", "Move", self.move_fields, label_axes=True))
-        layout.addLayout(self._row("rotate", "Rotate", [self.rotate_axis, self.rotate_degrees, QLabel("deg")]))
-        layout.addLayout(self._row("scale", "Scale", [self.scale_factor, self.scale_uniform]))
+        layout.addLayout(self._move_row(move_wrapped))
+        layout.addLayout(self._row("rotate", "Rotate", [self.rotate_axis, self.rotate_wrapped, QLabel("deg")]))
+        layout.addLayout(self._row("scale", "Scale", [self.scale_wrapped, self.scale_uniform]))
         self._scale_axis_row = QHBoxLayout()
-        for label, edit in zip("XYZ", self.scale_axes):
-            self._scale_axis_row.addWidget(QLabel(label))
-            self._scale_axis_row.addWidget(edit)
+        self._scale_axis_row.addSpacing(60)
+        self._scale_axis_labels = []
+        for label, wrapped in zip("XYZ", self._scale_axis_wrapped):
+            axis_label = QLabel(label)
+            self._scale_axis_labels.append(axis_label)
+            self._scale_axis_row.addWidget(axis_label)
+            self._scale_axis_row.addWidget(wrapped)
         self._scale_axis_row.addStretch(1)
-        self._scale_axis_widgets = [self._scale_axis_row]
         layout.addLayout(self._scale_axis_row)
 
         self.transform_group = QCheckBox("Transform group")
@@ -69,25 +90,31 @@ class TransformPanel(QWidget):
         self.apply_button = QPushButton("Apply")
         self.apply_button.clicked.connect(self.apply)
         layout.addWidget(self.apply_button, alignment=Qt.AlignLeft)
-        layout.addStretch(1)
 
         self.set_mode("move")
         self._sync_scale_fields(self.scale_uniform.isChecked())
         self.update_enabled()
 
-    def _row(self, mode, label, widgets, label_axes=False):
+    def _move_row(self, wrapped):
+        radio = QRadioButton("Move")
+        self.mode_buttons.addButton(radio)
+        self._radios["move"] = radio
+        row = QHBoxLayout()
+        row.addWidget(radio)
+        for axis, widget in zip("XYZ", wrapped):
+            row.addWidget(QLabel(axis))
+            row.addWidget(widget)
+        row.addStretch(1)
+        return row
+
+    def _row(self, mode, label, widgets):
         radio = QRadioButton(label)
         self.mode_buttons.addButton(radio)
         self._radios[mode] = radio
         row = QHBoxLayout()
         row.addWidget(radio)
-        if label_axes:
-            for axis, edit in zip("XYZ", widgets):
-                row.addWidget(QLabel(axis))
-                row.addWidget(edit)
-        else:
-            for widget in widgets:
-                row.addWidget(widget)
+        for widget in widgets:
+            row.addWidget(widget)
         row.addStretch(1)
         return row
 
@@ -103,12 +130,8 @@ class TransformPanel(QWidget):
         self._radios[mode].setChecked(True)
 
     def _sync_scale_fields(self, uniform):
-        for edit in self.scale_axes:
-            edit.setVisible(not uniform)
-        for i in range(self._scale_axis_row.count()):
-            item = self._scale_axis_row.itemAt(i)
-            if item.widget() is not None and item.widget() not in self.scale_axes:
-                item.widget().setVisible(not uniform)
+        for widget in self._scale_axis_wrapped + self._scale_axis_labels:
+            widget.setVisible(not uniform)
 
     def _set_transform_groups(self, checked):
         self.project.transform_groups = checked

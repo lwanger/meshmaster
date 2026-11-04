@@ -1,4 +1,4 @@
-"""Shape, Boolean and Array sections of the right panel. Each one calls the Project and nothing else."""
+"""Add shape, Boolean and Array sections of the right panel. Each one calls the Project and nothing else."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -12,6 +12,8 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+
+from meshmaster.widgets import field_with_reset
 
 SHAPE_KINDS = {
     "Box": ("box", ["size_x", "size_y", "size_z"]),
@@ -58,7 +60,7 @@ class _Panel(QWidget):
 
 class ShapePanel(_Panel):
     def __init__(self, project, on_change, parent=None):
-        super().__init__("Shape", parent)
+        super().__init__("Add shape", parent)
         self.project = project
         self._on_change = on_change
 
@@ -74,17 +76,14 @@ class ShapePanel(_Panel):
             self.fields[key] = QLineEdit("1")
             self.fields[key].setFixedWidth(64)
 
-        self.button = QPushButton("Add shape")
+        self.button = QPushButton("Add")
         self.button.clicked.connect(self.add)
 
-        self.kind_row = QHBoxLayout()
-        self.kind_row.addWidget(QLabel("Kind"))
-        self.kind_row.addWidget(self.kind, 1)
-        self.uniform_row = QHBoxLayout()
-        self.uniform_row.addWidget(self.uniform)
-        self.uniform_row.addStretch(1)
-        self.layout_.addLayout(self.kind_row)
-        self.layout_.addLayout(self.uniform_row)
+        kind_row = QHBoxLayout()
+        kind_row.addWidget(QLabel("Kind"))
+        kind_row.addWidget(self.kind, 1)
+        self.layout_.addLayout(kind_row)
+        self.layout_.addWidget(self.uniform)
         for key in FIELD_LABELS:
             row = QHBoxLayout()
             row.addWidget(self.labels[key])
@@ -153,23 +152,89 @@ class BooleanPanel(_Panel):
             self._radios[value] = radio
             self.layout_.addWidget(radio)
         self._radios["union"].setChecked(True)
+
+        self.base_label = QLabel("Base (kept)")
+        self.base_combo = QComboBox()
+        self.base_combo.setMinimumWidth(140)
+        base_row = QHBoxLayout()
+        base_row.addWidget(self.base_label)
+        base_row.addWidget(self.base_combo, 1)
+        self.layout_.addLayout(base_row)
+
+        self.rule_label = QLabel("")
+        self.rule_label.setWordWrap(True)
+        self.layout_.addWidget(self.rule_label)
+
         self.keep_originals = QCheckBox("Keep originals")
         self.layout_.addWidget(self.keep_originals)
         self.layout_.addWidget(self.status)
         self.apply_button = QPushButton("Apply")
         self.apply_button.clicked.connect(self.apply)
         self.layout_.addWidget(self.apply_button, alignment=Qt.AlignLeft)
+
+        for radio in self._radios.values():
+            radio.toggled.connect(self._sync)
+        self.base_combo.currentIndexChanged.connect(self._sync)
         self.update_enabled()
+
+    # ---- state -------------------------------------------------------------
 
     def operation(self):
         return next(value for value, radio in self._radios.items() if radio.isChecked())
 
+    def set_operation(self, value):
+        self._radios[value].setChecked(True)
+
+    def base_model(self):
+        return self.base_combo.currentData()
+
+    def set_base(self, model):
+        index = next(i for i in range(self.base_combo.count()) if self.base_combo.itemData(i) is model)
+        self.base_combo.setCurrentIndex(index)
+
+    def rule_text(self):
+        return self.rule_label.text()
+
     def update_enabled(self):
-        self.apply_button.setEnabled(len(self.project.selection) >= 2)
+        selection = list(self.project.selection)
+        self.apply_button.setEnabled(len(selection) >= 2)
+        previous = self.base_model()
+        self.base_combo.blockSignals(True)
+        self.base_combo.clear()
+        for model in selection:
+            self.base_combo.addItem(model.name, model)
+        if previous is not None:
+            for i in range(self.base_combo.count()):
+                if self.base_combo.itemData(i) is previous:
+                    self.base_combo.setCurrentIndex(i)
+        self.base_combo.blockSignals(False)
+        self._sync()
+
+    def _sync(self, *_):
+        selection = list(self.project.selection)
+        is_difference = self.operation() == "difference"
+        self.base_label.setVisible(is_difference)
+        self.base_combo.setVisible(is_difference)
+        if len(selection) < 2:
+            self.rule_label.setText("Select two or more models.")
+            return
+        names = [m.name for m in selection]
+        if is_difference:
+            base = self.base_model() or selection[0]
+            others = [m.name for m in selection if m is not base]
+            self.rule_label.setText(f"Result: {base.name} minus {', '.join(others)}.")
+        elif self.operation() == "union":
+            self.rule_label.setText(f"Result: {', '.join(names)} combined.")
+        else:
+            self.rule_label.setText(f"Result: the part where {', '.join(names)} all overlap.")
+
+    # ---- apply -------------------------------------------------------------
 
     def apply(self):
         try:
-            self.project.boolean(self.operation(), keep_originals=self.keep_originals.isChecked())
+            operation = self.operation()
+            base = self.base_model() if operation == "difference" else None
+            self.project.boolean(operation, keep_originals=self.keep_originals.isChecked(), base=base)
         except ValueError as error:
             self._show_error(error)
             return
@@ -184,13 +249,18 @@ class ArrayPanel(_Panel):
         self._on_change = on_change
         self.count = [QLineEdit("1") for _ in range(3)]
         self.gap = [QLineEdit("0") for _ in range(3)]
-        for label, edits in (("Count", self.count), ("Gap (cm)", self.gap)):
+        self.count_resets = []
+        self.gap_resets = []
+        for label, edits, resets, default in (("Count", self.count, self.count_resets, "1"),
+                                              ("Gap (cm)", self.gap, self.gap_resets, "0")):
             row = QHBoxLayout()
             row.addWidget(QLabel(label))
             for axis, edit in zip("XYZ", edits):
                 edit.setFixedWidth(56)
+                wrapped, button = field_with_reset(edit, default)
+                resets.append(button)
                 row.addWidget(QLabel(axis))
-                row.addWidget(edit)
+                row.addWidget(wrapped)
             row.addStretch(1)
             self.layout_.addLayout(row)
         self.layout_.addWidget(self.status)
