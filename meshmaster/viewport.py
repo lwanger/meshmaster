@@ -32,6 +32,18 @@ class Viewport(QtInteractor):
         self._pan_from = None
         self._fitted = False
         self.enable_lightkit()
+        # Orientation marker in the corner. It follows the camera, so it stays correct after rotation.
+        self.add_axes(xlabel="X", ylabel="Y", zlabel="Z",
+                      x_color="red", y_color="green", z_color="blue",
+                      line_width=3, interactive=False)
+
+    def axis_labels(self):
+        actor = self.renderer.axes_actor
+        return (actor.GetXAxisLabelText(), actor.GetYAxisLabelText(), actor.GetZAxisLabelText())
+
+    def axis_marker_enabled(self):
+        widget = self.renderer.axes_widget
+        return widget is not None and bool(widget.GetEnabled())
 
     # Left drag rotates (VTK default). Right drag pans and the wheel zooms, handled here
     # so they do not depend on VTK's own button mapping.

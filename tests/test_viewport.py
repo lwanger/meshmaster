@@ -182,3 +182,14 @@ def test_a_model_with_no_triangles_is_skipped_without_error(window):
     window.refresh()
 
     assert window.viewport.drawn_model_count() == 3
+
+
+def test_the_viewport_shows_labelled_x_y_z_axes(window):
+    assert window.viewport.axis_labels() == ("X", "Y", "Z")
+    assert window.viewport.axis_marker_enabled()
+
+
+def test_the_axes_stay_after_the_scene_is_redrawn(window):
+    window.refresh()
+
+    assert window.viewport.axis_marker_enabled()
