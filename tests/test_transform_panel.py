@@ -41,7 +41,8 @@ def extent(model):
 
 def test_the_transform_panel_is_on_the_right_of_the_viewport(window):
     assert window.splitter.count() == 3
-    assert window.splitter.widget(2) is window.transform_panel
+    assert window.splitter.widget(2) is window.right_panel
+    assert window.right_panel.isAncestorOf(window.transform_panel)
 
 
 def test_move_applies_the_typed_offset_to_the_selection(window):

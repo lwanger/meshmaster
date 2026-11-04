@@ -3,6 +3,7 @@ from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
+    QScrollArea,
     QDialog,
     QDialogButtonBox,
     QTableWidget,
@@ -38,6 +39,9 @@ def eye_icon(visible, color=QColor("#3d4450")):
     return QIcon(pixmap)
 
 
+from meshmaster.operation_panels import ArrayPanel, BooleanPanel, ShapePanel
+from meshmaster.preferences import Preferences
+from meshmaster.status import format_status, summarize
 from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import Viewport
 
@@ -118,12 +122,27 @@ class MainWindow(QMainWindow):
         self.splitter.addWidget(side)
         self.splitter.addWidget(self.viewport)
         self.transform_panel = TransformPanel(self.project, on_change=self.refresh)
-        self.splitter.addWidget(self.transform_panel)
+        self.shape_panel = ShapePanel(self.project, on_change=self.refresh)
+        self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh)
+        self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
+        column = QWidget()
+        column_layout = QVBoxLayout(column)
+        for section in (self.transform_panel, self.shape_panel, self.boolean_panel, self.array_panel):
+            column_layout.addWidget(section)
+        column_layout.addStretch(1)
+        self.right_panel = QScrollArea()
+        self.right_panel.setWidgetResizable(True)
+        self.right_panel.setWidget(column)
+        self.right_panel.setMinimumWidth(300)
+        self.splitter.addWidget(self.right_panel)
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setStretchFactor(2, 0)
-        self.splitter.setSizes([220, 760, 300])
+        self.splitter.setSizes([220, 760, 320])
         self.setCentralWidget(self.splitter)
+
+        self._status_label = QLabel("")
+        self.statusBar().addWidget(self._status_label, 1)
 
         self._build_menus()
         self.refresh()
@@ -308,6 +327,9 @@ class MainWindow(QMainWindow):
                     self._add_row(("model", model), model.name, id(model) in selected, not model.hidden)
             self._sync_headers()
             self.transform_panel.update_enabled()
+            self.boolean_panel.update_enabled()
+            self.array_panel.update_enabled()
+            self._update_status()
             self.viewport.show_project(self.project)
         finally:
             self._syncing = False
@@ -323,6 +345,15 @@ class MainWindow(QMainWindow):
         self.model_list.setItemWidget(item, row)
         self._rows.append(row)
         self._entries.append(entry)
+
+    def status_text(self):
+        return self._status_label.text()
+
+    def _update_status(self):
+        summary = summarize(self.project, warn_mb=Preferences.defaults().size_warning_mb)
+        self._status_label.setText(format_status(summary))
+        colour = "#a03030" if summary["over_warning"] else "#1d1d1b"
+        self._status_label.setStyleSheet(f"color: {colour};")
 
     def _sync_headers(self):
         models = self.project.models
