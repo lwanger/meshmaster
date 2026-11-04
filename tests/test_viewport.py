@@ -134,3 +134,39 @@ def test_refreshing_the_window_keeps_the_mouse_style(window):
     window.refresh()
 
     assert window.viewport.iren.interactor.GetInteractorStyle() is not None
+
+
+def test_hiding_and_showing_models_does_not_move_the_camera(qapp):
+    from meshmaster.__main__ import demo_project
+
+    window = MainWindow(demo_project())
+    window.resize(1280, 800)
+    window.show()
+    QApplication.processEvents()
+    before = window.viewport.camera_position
+
+    window.project.hide(window.project.models[0])
+    window.refresh()
+    hidden = window.viewport.camera_position
+    assert np.allclose(before[0], hidden[0])
+    assert np.allclose(before[1], hidden[1])
+
+    window.project.show(window.project.models[0])
+    window.refresh()
+    shown = window.viewport.camera_position
+    assert np.allclose(before[0], shown[0])
+    assert np.allclose(before[1], shown[1])
+    window.close()
+
+
+def test_the_camera_is_fitted_once_on_first_load_only(window):
+    window.resize(1280, 800)
+    window.show()
+    QApplication.processEvents()
+    window.viewport.standard_view("front")
+    before = window.viewport.camera_position
+
+    window.project.add_shape("cone")
+    window.refresh()
+
+    assert np.allclose(before[0], window.viewport.camera_position[0])

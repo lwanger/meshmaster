@@ -30,6 +30,7 @@ class Viewport(QtInteractor):
         self._colours = {}
         self._shaded = {}
         self._pan_from = None
+        self._fitted = False
         self.enable_lightkit()
 
     # Left drag rotates (VTK default). Right drag pans and the wheel zooms, handled here
@@ -88,6 +89,9 @@ class Viewport(QtInteractor):
         self.render()
 
     def show_project(self, project):
+        # Redrawing resets the camera in PyVista, so keep the user's view and put it back afterwards.
+        camera = self.renderer.GetActiveCamera()
+        saved = (camera.GetPosition(), camera.GetFocalPoint(), camera.GetViewUp(), camera.GetViewAngle())
         self.clear()
         self.enable_lightkit()
         self._actors = {}
@@ -104,6 +108,16 @@ class Viewport(QtInteractor):
                                                     specular=0.3, show_edges=False)
             self._colours[id(model)] = colour
             self._shaded[id(model)] = "Normals" in mesh.point_data
+        if self._fitted:
+            camera = self.renderer.GetActiveCamera()
+            camera.SetPosition(*saved[0])
+            camera.SetFocalPoint(*saved[1])
+            camera.SetViewUp(*saved[2])
+            camera.SetViewAngle(saved[3])
+            self.renderer.ResetCameraClippingRange()
+        elif self._actors:
+            self.reset_camera()
+            self._fitted = True
         self.render()
 
     def drawn_model_count(self):
