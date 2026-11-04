@@ -377,8 +377,10 @@ class Project:
     def load_stl(self, path, unit):
         mesh = import_stl(path)
         factor = UNIT_TO_CM[unit] / UNIT_TO_CM[self.unit]
+        before = self._snapshot()
         model = Model(mesh.scale(factor), load_unit=unit, name=Path(path).stem)
         self.models.append(model)
+        self._commit(before)
         return model
 
     def _write_stl(self, models, path, binary):

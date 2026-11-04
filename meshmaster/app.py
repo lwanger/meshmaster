@@ -1,4 +1,6 @@
 """The MeshMaster window. All operations go through the Project; this file only shows state and forwards clicks."""
+from pathlib import Path
+
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
@@ -7,6 +9,8 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QDialog,
     QDialogButtonBox,
+    QFileDialog,
+    QMessageBox,
     QTableWidget,
     QTableWidgetItem,
     QHBoxLayout,
@@ -42,6 +46,7 @@ def eye_icon(visible, color=QColor("#3d4450")):
 
 from meshmaster.operation_panels import ArrayPanel, BooleanPanel, ShapePanel
 from meshmaster.preferences import Preferences
+from meshmaster.project import Project
 from meshmaster.status import format_status, summarize
 from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import Viewport
@@ -130,6 +135,7 @@ class MainWindow(QMainWindow):
         self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh)
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.viewport.model_picked.connect(self._on_viewport_pick)
+        self._path = None
         column = QWidget()
         column_layout = QVBoxLayout(column)
         sections = (self.transform_panel, self.shape_panel, self.boolean_panel, self.array_panel)
@@ -161,6 +167,25 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def _build_menus(self):
+        file_menu = self.menuBar().addMenu("File")
+        self.new_action = QAction("New", self, shortcut=QKeySequence.New, triggered=lambda c=False: self.new_project())
+        self.open_action = QAction("Open...", self, shortcut=QKeySequence.Open,
+                                   triggered=lambda c=False: self._open_project_dialog())
+        self.save_action = QAction("Save", self, shortcut=QKeySequence.Save, triggered=lambda c=False: self.save_project())
+        self.save_as_action = QAction("Save as...", self, shortcut="Ctrl+Shift+S",
+                                      triggered=lambda c=False: self._save_project_dialog())
+        self.import_action = QAction("Import STL...", self, triggered=lambda c=False: self._import_stl_dialog())
+        self.export_action = QAction("Export selection as STL...", self,
+                                     triggered=lambda c=False: self._export_selection_dialog())
+        self.export_each_action = QAction("Export each selected separately...", self,
+                                          triggered=lambda c=False: self._export_each_dialog())
+        for action in (self.new_action, self.open_action, self.save_action, self.save_as_action):
+            file_menu.addAction(action)
+            self.addAction(action)
+        file_menu.addSeparator()
+        for action in (self.import_action, self.export_action, self.export_each_action):
+            file_menu.addAction(action)
+            self.addAction(action)
         edit = self.menuBar().addMenu("Edit")
         self.undo_action = QAction("Undo", self, shortcut=QKeySequence.Undo, triggered=self._undo)
         self.redo_action = QAction("Redo", self, shortcut=QKeySequence.Redo, triggered=self._redo)
@@ -223,6 +248,90 @@ class MainWindow(QMainWindow):
         self.build_shortcuts_dialog().exec()
 
     # ---- actions -------------------------------------------------------
+
+    # ---- files ---------------------------------------------------------
+
+    PROJECT_SUFFIX = ".meshmaster"
+
+    def _set_title(self):
+        self.setWindowTitle(f"MeshMaster - {Path(self._path).name}" if self._path else "MeshMaster")
+
+    def _replace_project(self, new):
+        # Panels and the viewport keep their reference to self.project, so its contents are swapped in place.
+        self.project.__dict__.clear()
+        self.project.__dict__.update(new.__dict__)
+        self._active_group = None
+        self.refresh()
+
+    def new_project(self):
+        self._replace_project(Project.new())
+        self._path = None
+        self._set_title()
+
+    def save_project_to(self, path):
+        if not path.endswith(self.PROJECT_SUFFIX):
+            path += self.PROJECT_SUFFIX
+        self.project.save(path)
+        self._path = path
+        self._set_title()
+
+    def save_project(self):
+        if self._path:
+            self.save_project_to(self._path)
+        else:
+            self._save_project_dialog()
+
+    def open_project_from(self, path):
+        self._replace_project(Project.open(path))
+        self._path = path
+        self._set_title()
+
+    def import_stl_from(self, path, unit):
+        model = self.project.load_stl(path, unit)
+        self.project.select([model])
+        self.refresh()
+
+    def export_selection_to(self, path):
+        self.project.export_stl(path)
+
+    def export_each_to(self, folder):
+        self.project.export_selection_separately(folder)
+
+    def _run_file_action(self, action):
+        try:
+            action()
+        except (ValueError, OSError) as error:
+            QMessageBox.warning(self, "MeshMaster", str(error))
+
+    def _open_project_dialog(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Open project", "", f"MeshMaster project (*{self.PROJECT_SUFFIX})")
+        if path:
+            self._run_file_action(lambda: self.open_project_from(path))
+
+    def _save_project_dialog(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Save project", self._path or "",
+                                              f"MeshMaster project (*{self.PROJECT_SUFFIX})")
+        if path:
+            self._run_file_action(lambda: self.save_project_to(path))
+
+    def _import_stl_dialog(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Import STL", "", "STL files (*.stl)")
+        if not path:
+            return
+        unit, ok = QInputDialog.getItem(self, "Import STL", "Unit the STL file was made in:",
+                                        ["centimeter", "millimeter", "inch"], 0, False)
+        if ok:
+            self._run_file_action(lambda: self.import_stl_from(path, unit))
+
+    def _export_selection_dialog(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Export selection as STL", "", "STL files (*.stl)")
+        if path:
+            self._run_file_action(lambda: self.export_selection_to(path))
+
+    def _export_each_dialog(self):
+        folder = QFileDialog.getExistingDirectory(self, "Export each selected model to a folder")
+        if folder:
+            self._run_file_action(lambda: self.export_each_to(folder))
 
     def _undo(self):
         self.project.undo()
