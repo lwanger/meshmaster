@@ -71,3 +71,37 @@ def test_the_viewport_has_lights_so_shapes_are_shaded(window):
 def test_each_drawn_model_has_normals_for_shading(window):
     for model in window.project.models:
         assert window.viewport.is_shaded(model)
+
+
+def test_right_drag_pans_and_left_drag_rotates(window):
+    style = window.viewport.interaction_style()
+    rest = style.GetState()
+
+    style.OnRightButtonDown()
+    pan = style.GetState()
+    assert pan != rest
+    style.OnRightButtonUp()
+    assert style.GetState() == rest
+
+    style.OnLeftButtonDown()
+    rotate = style.GetState()
+    assert rotate not in (rest, pan)
+    style.OnLeftButtonUp()
+    assert style.GetState() == rest
+
+
+def test_the_wheel_zooms(window):
+    import vtk
+
+    style = window.viewport.interaction_style()
+    before = window.viewport.camera.GetDistance()
+
+    style.OnMouseWheelForward()
+
+    assert window.viewport.camera.GetDistance() < before
+
+
+def test_refreshing_the_window_keeps_the_mouse_style(window):
+    window.refresh()
+
+    assert window.viewport.iren.interactor.GetInteractorStyle() is window.viewport.interaction_style()

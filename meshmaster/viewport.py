@@ -1,6 +1,7 @@
 """The 3D view. It only draws what the Project holds; it never changes geometry."""
 import numpy as np
 import pyvista as pv
+import vtk
 from pyvistaqt import QtInteractor
 
 DEFAULT_COLOR = "#b8c4d6"
@@ -17,6 +18,16 @@ STANDARD_VIEWS = {
 }
 
 
+class MeshMasterStyle(vtk.vtkInteractorStyleTrackballCamera):
+    """Left drag rotates, right drag pans, wheel zooms (VTK's default has right drag zoom)."""
+
+    def OnRightButtonDown(self):
+        self.StartPan()
+
+    def OnRightButtonUp(self):
+        self.EndPan()
+
+
 def to_polydata(vertices, triangles):
     faces = np.hstack([np.full((len(triangles), 1), 3), triangles]).ravel()
     return pv.PolyData(np.asarray(vertices, dtype=float), faces)
@@ -28,7 +39,12 @@ class Viewport(QtInteractor):
         self._actors = {}
         self._colours = {}
         self._shaded = {}
+        self._style = MeshMasterStyle()
+        self.iren.interactor.SetInteractorStyle(self._style)
         self.enable_lightkit()
+
+    def interaction_style(self):
+        return self._style
 
     def show_project(self, project):
         self.clear()
