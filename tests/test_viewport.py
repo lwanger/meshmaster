@@ -268,3 +268,88 @@ def test_reset_view_returns_to_the_first_fitted_view(window):
 
 def test_reset_view_has_the_home_key(window):
     assert dict(window.keyboard_shortcuts())["Reset view"] == "Home"
+
+
+def click(window, x, y, modifiers=None, drag_to=None):
+    from PySide6.QtCore import QEvent, QPointF, Qt
+    from PySide6.QtGui import QMouseEvent
+    from PySide6.QtWidgets import QApplication
+
+    modifiers = Qt.NoModifier if modifiers is None else modifiers
+    start = QPointF(x, y)
+    end = QPointF(*drag_to) if drag_to else start
+    QApplication.sendEvent(window.viewport, QMouseEvent(
+        QEvent.MouseButtonPress, start, start, Qt.LeftButton, Qt.LeftButton, modifiers))
+    QApplication.sendEvent(window.viewport, QMouseEvent(
+        QEvent.MouseButtonRelease, end, end, Qt.LeftButton, Qt.NoButton, modifiers))
+    QApplication.processEvents()
+
+
+def screen_point(window, model):
+    viewport = window.viewport
+    centre = model.mesh.vertices.mean(axis=0)
+    viewport.renderer.SetWorldPoint(*centre, 1.0)
+    viewport.renderer.WorldToDisplay()
+    x, y, _ = viewport.renderer.GetDisplayPoint()
+    ratio = viewport.devicePixelRatioF()
+    return x / ratio, viewport.height() - y / ratio
+
+
+@pytest.fixture
+def spaced_window(qapp):
+    from PySide6.QtCore import Qt
+
+    project = Project.new()
+    project.add_shape("box")
+    second = project.add_shape("box")
+    project.select([second])
+    project.translate(x=10)
+    project.select([])
+    win = MainWindow(project)
+    win.resize(1280, 800)
+    win.show()
+    QApplication.processEvents()
+    # Without a GL context (as in tests) the render window has no size yet; give it the widget's size so picking works.
+    win.viewport.render_window.SetSize(win.viewport.width(), win.viewport.height())
+    yield win
+    win.close()
+
+
+def test_clicking_a_model_in_the_viewport_selects_it(spaced_window):
+    x, y = screen_point(spaced_window, spaced_window.project.models[1])
+
+    click(spaced_window, x, y)
+
+    assert spaced_window.project.selection == [spaced_window.project.models[1]]
+    assert spaced_window._rows[1].check.isChecked()
+
+
+def test_ctrl_click_adds_a_model_to_the_selection(spaced_window):
+    from PySide6.QtCore import Qt
+
+    first = spaced_window.project.models[0]
+    second = spaced_window.project.models[1]
+    click(spaced_window, *screen_point(spaced_window, first))
+
+    click(spaced_window, *screen_point(spaced_window, second), modifiers=Qt.ControlModifier)
+
+    assert spaced_window.project.selection == [first, second]
+
+
+def test_clicking_empty_space_clears_the_selection(spaced_window):
+    spaced_window.project.select(spaced_window.project.models)
+    spaced_window.refresh()
+
+    click(spaced_window, 5, 5)
+
+    assert spaced_window.project.selection == []
+
+
+def test_a_drag_to_rotate_does_not_change_the_selection(spaced_window):
+    spaced_window.project.select([])
+    spaced_window.refresh()
+    x, y = screen_point(spaced_window, spaced_window.project.models[0])
+
+    click(spaced_window, x, y, drag_to=(x + 60, y + 30))
+
+    assert spaced_window.project.selection == []

@@ -129,6 +129,7 @@ class MainWindow(QMainWindow):
         self.shape_panel = ShapePanel(self.project, on_change=self.refresh)
         self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh)
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
+        self.viewport.model_picked.connect(self._on_viewport_pick)
         column = QWidget()
         column_layout = QVBoxLayout(column)
         sections = (self.transform_panel, self.shape_panel, self.boolean_panel, self.array_panel)
@@ -231,6 +232,20 @@ class MainWindow(QMainWindow):
     def _redo(self):
         self.project.redo()
         self._active_group = None
+        self.refresh()
+
+    def _on_viewport_pick(self, model, additive):
+        """A click in the 3D view selects that model; Ctrl adds it. Clicking empty space clears the selection."""
+        if model is None:
+            if not additive:
+                self.project.select([])
+        elif additive:
+            current = list(self.project.selection)
+            if not any(model is m for m in current):
+                current.append(model)
+            self.project.select(current)
+        else:
+            self.project.select([model])
         self.refresh()
 
     def _select_all(self):

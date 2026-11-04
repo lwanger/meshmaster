@@ -1,8 +1,9 @@
 """The 3D view. It only draws what the Project holds; it never changes geometry."""
 import numpy as np
 import pyvista as pv
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from pyvistaqt import QtInteractor
+from vtkmodules.vtkRenderingCore import vtkCellPicker
 
 DEFAULT_COLOR = "#b8c4d6"
 SELECTED_COLOR = "#f0a040"
@@ -27,9 +28,14 @@ def to_polydata(vertices, triangles):
 
 
 class Viewport(QtInteractor):
+    # Emitted after a click that did not drag: the model under the mouse (or None), and whether Ctrl was held.
+    model_picked = Signal(object, bool)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self._actors = {}
+        self._models = {}
+        self._press_at = None
         self._colours = {}
         self._shaded = {}
         self._pan_from = None
@@ -56,6 +62,8 @@ class Viewport(QtInteractor):
         if event.button() == Qt.RightButton:
             self._pan_from = event.position()
             return
+        if event.button() == Qt.LeftButton:
+            self._press_at = event.position()
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
@@ -70,7 +78,26 @@ class Viewport(QtInteractor):
         if event.button() == Qt.RightButton and self._pan_from is not None:
             self._pan_from = None
             return
+        if event.button() == Qt.LeftButton and self._press_at is not None:
+            press, self._press_at = self._press_at, None
+            if (event.position() - press).manhattanLength() < 4:
+                ctrl = bool(event.modifiers() & Qt.ControlModifier)
+                self.model_picked.emit(self.pick_model_at(event.position().x(), event.position().y()), ctrl)
         super().mouseReleaseEvent(event)
+
+    def pick_model_at(self, x, y):
+        """The model drawn under the point (Qt widget coordinates), or None for empty space."""
+        ratio = self.devicePixelRatioF()
+        picker = vtkCellPicker()
+        picker.SetTolerance(0.005)
+        picker.Pick(x * ratio, (self.height() - y) * ratio, 0, self.renderer)
+        actor = picker.GetActor()
+        if actor is None:
+            return None
+        for key, drawn in self._actors.items():
+            if drawn is actor:
+                return self._models[key]
+        return None
 
     def wheelEvent(self, event):
         steps = event.angleDelta().y()
@@ -131,6 +158,7 @@ class Viewport(QtInteractor):
         self.enable_lightkit()
         self._actors = {}
         self._colours = {}
+        self._models = {}
         selected = {id(m) for m in project.selection}
         for model in project.models:
             if model.hidden or len(model.mesh.triangles) == 0:
@@ -146,6 +174,7 @@ class Viewport(QtInteractor):
             mesh = mesh.compute_normals(cell_normals=False, feature_angle=30, split_vertices=True)
             self._actors[id(model)] = self.add_mesh(mesh, color=colour, smooth_shading=True,
                                                     specular=0.3, show_edges=False)
+            self._models[id(model)] = model
             self._colours[id(model)] = colour
             self._shaded[id(model)] = "Normals" in mesh.point_data
         if self._fitted:
