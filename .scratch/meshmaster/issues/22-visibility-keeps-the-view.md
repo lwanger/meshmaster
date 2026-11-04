@@ -4,13 +4,13 @@
 
 **Blocked by:** 05
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Opening a project sets the camera once, to fit the visible models.
-- [ ] Hiding or showing a model leaves the camera where it is.
-- [ ] Selecting or deselecting models leaves the camera where it is.
-- [ ] Pan, rotate and zoom (mouse or keyboard) are the only things that move the camera after load.
-- [ ] A test covers hiding every model, then showing one, and checks the camera is unchanged.
+- [x] Opening a project sets the camera once, to fit the visible models.
+- [x] Hiding or showing a model leaves the camera where it is.
+- [x] Selecting or deselecting models leaves the camera where it is.
+- [x] Pan, rotate and zoom (mouse or keyboard) are the only things that move the camera after load.
+- [x] A test covers hiding every model, then showing one, and checks the camera is unchanged.
 
 ## Open
 

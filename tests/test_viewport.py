@@ -193,3 +193,44 @@ def test_the_axes_stay_after_the_scene_is_redrawn(window):
     window.refresh()
 
     assert window.viewport.axis_marker_enabled()
+
+
+def test_hiding_every_model_then_showing_one_does_not_move_the_camera(qapp):
+    from meshmaster.__main__ import demo_project
+
+    window = MainWindow(demo_project())
+    window.resize(1280, 800)
+    window.show()
+    QApplication.processEvents()
+    before = window.viewport.camera_position
+
+    for model in list(window.project.models):
+        window.project.hide(model)
+    window.refresh()
+    window.project.show(window.project.models[0])
+    window.refresh()
+
+    after = window.viewport.camera_position
+    assert np.allclose(before[0], after[0])
+    assert np.allclose(before[1], after[1])
+    window.close()
+
+
+def test_selecting_and_deselecting_models_does_not_move_the_camera(qapp):
+    from meshmaster.__main__ import demo_project
+
+    window = MainWindow(demo_project())
+    window.resize(1280, 800)
+    window.show()
+    QApplication.processEvents()
+    before = window.viewport.camera_position
+
+    window.project.select([window.project.models[0]])
+    window.refresh()
+    window.project.select([])
+    window.refresh()
+
+    after = window.viewport.camera_position
+    assert np.allclose(before[0], after[0])
+    assert np.allclose(before[1], after[1])
+    window.close()
