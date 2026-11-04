@@ -353,3 +353,16 @@ def test_a_drag_to_rotate_does_not_change_the_selection(spaced_window):
     click(spaced_window, x, y, drag_to=(x + 60, y + 30))
 
     assert spaced_window.project.selection == []
+
+
+def test_ctrl_click_on_a_selected_model_removes_it(spaced_window):
+    from PySide6.QtCore import Qt
+
+    first = spaced_window.project.models[0]
+    second = spaced_window.project.models[1]
+    click(spaced_window, *screen_point(spaced_window, first))
+    click(spaced_window, *screen_point(spaced_window, second), modifiers=Qt.ControlModifier)
+
+    click(spaced_window, *screen_point(spaced_window, second), modifiers=Qt.ControlModifier)
+
+    assert spaced_window.project.selection == [first]

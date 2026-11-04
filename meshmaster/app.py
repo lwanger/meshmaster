@@ -235,13 +235,15 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def _on_viewport_pick(self, model, additive):
-        """A click in the 3D view selects that model; Ctrl adds it. Clicking empty space clears the selection."""
+        """A click in the 3D view selects that model. Ctrl toggles it in the selection. Clicking empty space clears it."""
         if model is None:
             if not additive:
                 self.project.select([])
         elif additive:
             current = list(self.project.selection)
-            if not any(model is m for m in current):
+            if any(model is m for m in current):
+                current = [m for m in current if m is not model]
+            else:
                 current.append(model)
             self.project.select(current)
         else:
