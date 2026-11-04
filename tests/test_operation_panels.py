@@ -259,3 +259,19 @@ def test_an_empty_intersection_shows_a_message_and_adds_no_model(window):
 
     assert len(project.models) == count
     assert "do not overlap" in window.boolean_panel.status.text()
+
+
+def test_the_base_picker_offers_a_fully_selected_group(window):
+    project = window.project
+    a, b = project.models[0], project.models[1]
+    group = project.group([a, b])
+    window.refresh()
+    project.select_all()
+    window.refresh()
+    panel = window.boolean_panel
+    panel.set_operation("difference")
+
+    labels = [panel.base_combo.itemText(i) for i in range(panel.base_combo.count())]
+
+    assert labels[0] == f"{group.name} (group)"
+    assert panel.base_combo.itemData(0) is group

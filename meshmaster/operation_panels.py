@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from meshmaster.project import Group
 from meshmaster.widgets import field_with_reset
 
 SHAPE_KINDS = {
@@ -195,14 +196,29 @@ class BooleanPanel(_Panel):
     def rule_text(self):
         return self.rule_label.text()
 
+    def _base_choices(self):
+        """Fully selected groups first, then selected models that are not inside one of those groups."""
+        selected = list(self.project.selection)
+        chosen = []
+        covered = set()
+        for group in self.project.groups:
+            members = group.members
+            if members and all(any(m is s for s in selected) for m in members):
+                chosen.append((f"{group.name} (group)", group))
+                covered.update(id(m) for m in members)
+        for model in selected:
+            if id(model) not in covered:
+                chosen.append((model.name, model))
+        return chosen
+
     def update_enabled(self):
         selection = list(self.project.selection)
         self.apply_button.setEnabled(len(selection) >= 2)
         previous = self.base_model()
         self.base_combo.blockSignals(True)
         self.base_combo.clear()
-        for model in selection:
-            self.base_combo.addItem(model.name, model)
+        for label, item in self._base_choices():
+            self.base_combo.addItem(label, item)
         if previous is not None:
             for i in range(self.base_combo.count()):
                 if self.base_combo.itemData(i) is previous:
@@ -221,8 +237,18 @@ class BooleanPanel(_Panel):
         names = [m.name for m in selection]
         if is_difference:
             base = self.base_model() or selection[0]
-            others = [m.name for m in selection if m is not base]
-            self.rule_label.setText(f"Result: {base.name} minus {', '.join(others)}.")
+            if isinstance(base, Group):
+                kept_names = [m.name for m in base.members]
+                others = [m.name for m in selection if not any(m is k for k in base.members)]
+                base_label = base.name
+            else:
+                kept_names = [base.name]
+                others = [m.name for m in selection if m is not base]
+                base_label = base.name
+            if not others:
+                self.rule_label.setText(f"Result: {base_label} (nothing to subtract).")
+            else:
+                self.rule_label.setText(f"Result: {base_label} minus {', '.join(others)}.")
         elif self.operation() == "union":
             self.rule_label.setText(f"Result: {', '.join(names)} combined.")
         else:

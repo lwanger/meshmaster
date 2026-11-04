@@ -174,7 +174,7 @@ class Project:
         """
         if len(self.selection) < 2:
             raise ValueError("a boolean needs at least two selected models")
-        if base is not None and not any(base is m for m in self.selection):
+        if isinstance(base, Model) and not any(base is m for m in self.selection):
             raise ValueError("the base model must be one of the selected models")
         meshes = [m.mesh for m in self.selection]
         if operation == "union":
@@ -182,9 +182,16 @@ class Project:
         elif operation == "intersection":
             result = reduce(lambda a, b: a & b, meshes)
         elif operation == "difference":
-            base = base if base is not None else self.selection[0]
-            cutters = [m.mesh for m in self.selection if m is not base]
-            result = base.mesh
+            if isinstance(base, Group):
+                kept = list(base.members)
+                if not all(any(m is s for s in self.selection) for m in kept):
+                    raise ValueError("every model in the base group must be selected")
+                result = reduce(lambda a, b: a + b, [m.mesh for m in kept])
+            else:
+                base = base if base is not None else self.selection[0]
+                kept = [base]
+                result = base.mesh
+            cutters = [m.mesh for m in self.selection if not any(m is k for k in kept)]
             for other in cutters:
                 result = result - other
         else:

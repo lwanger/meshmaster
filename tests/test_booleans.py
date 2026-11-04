@@ -127,3 +127,38 @@ def test_an_intersection_of_models_that_do_not_overlap_is_refused_and_changes_no
         project.boolean("intersection")
 
     assert project.models == [a, b]
+
+
+def test_subtract_can_keep_a_whole_group_as_the_base():
+    from meshmaster.project import Project
+
+    project = Project.new()
+    a = project.add_shape("box")
+    b = project.add_shape("box")
+    project.select([b])
+    project.translate(x=10)
+    group = project.group([a, b])
+    cutter = project.add_shape("box")
+    project.select([a, b, cutter])
+    project.translate(x=0.25)  # cutter now overlaps part of box A only
+    project.select([a, b, cutter])
+
+    result = project.boolean("difference", base=group)
+
+    xs = result.mesh.vertices[:, 0]
+    assert xs.max() > 10  # box B survives, so the group was kept whole
+
+
+def test_a_base_group_must_be_fully_selected():
+    import pytest
+    from meshmaster.project import Project
+
+    project = Project.new()
+    a = project.add_shape("box")
+    b = project.add_shape("box")
+    group = project.group([a, b])
+    cutter = project.add_shape("box")
+    project.select([a, cutter])
+
+    with pytest.raises(ValueError, match="every model in the base group"):
+        project.boolean("difference", base=group)
