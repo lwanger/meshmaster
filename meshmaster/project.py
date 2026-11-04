@@ -189,6 +189,10 @@ class Project:
                 result = result - other
         else:
             raise ValueError(f"unknown boolean: {operation}")
+        if len(result.triangles) == 0:
+            if operation == "intersection":
+                raise ValueError("The models do not overlap, so the intersection is empty.")
+            raise ValueError("The result is empty, so nothing was made.")
         before = self._snapshot()
         new = Model(result, load_unit=self.unit)
         if not keep_originals:

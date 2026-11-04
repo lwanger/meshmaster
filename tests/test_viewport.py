@@ -170,3 +170,15 @@ def test_the_camera_is_fitted_once_on_first_load_only(window):
     window.refresh()
 
     assert np.allclose(before[0], window.viewport.camera_position[0])
+
+
+def test_a_model_with_no_triangles_is_skipped_without_error(window):
+    import numpy as np
+    from meshmaster.project import Model
+    from smlibpy import Mesh
+
+    empty = Model(Mesh(np.zeros((0, 3)), np.zeros((0, 3), dtype=int)), name="Empty")
+    window.project.models.append(empty)
+    window.refresh()
+
+    assert window.viewport.drawn_model_count() == 3

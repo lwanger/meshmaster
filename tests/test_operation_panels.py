@@ -246,3 +246,16 @@ def test_the_array_section_explains_count_and_gap(window):
 
     assert "including the original" in hint
     assert "touch" in hint
+
+
+def test_an_empty_intersection_shows_a_message_and_adds_no_model(window):
+    project = window.project
+    project.select_all()
+    window.refresh()
+    window.boolean_panel.set_operation("intersection")
+    count = len(project.models)
+
+    window.boolean_panel.apply()
+
+    assert len(project.models) == count
+    assert "do not overlap" in window.boolean_panel.status.text()

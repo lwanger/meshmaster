@@ -113,3 +113,17 @@ def test_difference_with_a_base_outside_the_selection_is_refused():
 
     with pytest.raises(ValueError):
         project.boolean("difference", base=b)
+
+
+def test_an_intersection_of_models_that_do_not_overlap_is_refused_and_changes_nothing():
+    project = Project.new()
+    a = project.add_shape("box")
+    b = project.add_shape("box")
+    project.select([b])
+    project.translate(x=10)
+    project.select([a, b])
+
+    with pytest.raises(ValueError, match="do not overlap"):
+        project.boolean("intersection")
+
+    assert project.models == [a, b]

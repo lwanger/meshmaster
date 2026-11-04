@@ -98,7 +98,7 @@ class Viewport(QtInteractor):
         self._colours = {}
         selected = {id(m) for m in project.selection}
         for model in project.models:
-            if model.hidden:
+            if model.hidden or len(model.mesh.triangles) == 0:
                 continue
             colour = SELECTED_COLOR if id(model) in selected else DEFAULT_COLOR
             mesh = to_polydata(model.mesh.vertices, model.mesh.triangles)
