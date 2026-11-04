@@ -138,7 +138,7 @@ class ShapePanel(_Panel):
 
 
 class BooleanPanel(_Panel):
-    OPERATIONS = [("Union", "union"), ("Intersection", "intersection"), ("Difference", "difference")]
+    OPERATIONS = [("Union", "union"), ("Intersection", "intersection"), ("Subtract", "difference")]
 
     def __init__(self, project, on_change, parent=None):
         super().__init__("Boolean", parent)
@@ -263,11 +263,22 @@ class ArrayPanel(_Panel):
                 row.addWidget(wrapped)
             row.addStretch(1)
             self.layout_.addLayout(row)
+        self._hint = QLabel(
+            "Count is how many copies along each axis, including the original. "
+            "Gap is the space between neighbouring copies, in the project unit. "
+            "A gap of 0 means the copies touch."
+        )
+        self._hint.setWordWrap(True)
+        self._hint.setStyleSheet("color: #55554f; font-size: 12px;")
+        self.layout_.addWidget(self._hint)
         self.layout_.addWidget(self.status)
         self.apply_button = QPushButton("Make array")
         self.apply_button.clicked.connect(self.apply)
         self.layout_.addWidget(self.apply_button, alignment=Qt.AlignLeft)
         self.update_enabled()
+
+    def hint_text(self):
+        return self._hint.text()
 
     def update_enabled(self):
         self.apply_button.setEnabled(bool(self.project.selection))

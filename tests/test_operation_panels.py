@@ -235,3 +235,14 @@ def test_the_base_picker_is_only_shown_for_difference(window):
 
     panel.set_operation("difference")
     assert not panel.base_combo.isHidden()
+
+
+def test_the_difference_option_is_labelled_subtract(window):
+    assert window.boolean_panel._radios["difference"].text() == "Subtract"
+
+
+def test_the_array_section_explains_count_and_gap(window):
+    hint = window.array_panel.hint_text()
+
+    assert "including the original" in hint
+    assert "touch" in hint
