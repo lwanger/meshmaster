@@ -75,6 +75,7 @@ class ShapePanel(_Panel):
             self.labels[key] = QLabel(FIELD_LABELS[key])
             self.fields[key] = FieldEdit("1")
             self.fields[key].setFixedWidth(52)
+        self.size_reset = reset_button(self._reset_sizes, "Reset the sizes to 1")
 
         self.button = QPushButton("Add")
         self.button.clicked.connect(self.add)
@@ -84,18 +85,24 @@ class ShapePanel(_Panel):
         kind_row.addWidget(self.kind, 1)
         self.layout_.addLayout(kind_row)
         self.layout_.addWidget(self.uniform)
+        # All the sizes for the chosen shape share one row, with one reset button for them.
+        size_row = QHBoxLayout()
         for key in FIELD_LABELS:
-            row = QHBoxLayout()
-            row.addWidget(self.labels[key])
-            row.addWidget(self.fields[key])
-            row.addStretch(1)
-            self.layout_.addLayout(row)
+            size_row.addWidget(self.labels[key])
+            size_row.addWidget(self.fields[key])
+        size_row.addWidget(self.size_reset)
+        size_row.addStretch(1)
+        self.layout_.addLayout(size_row)
         self.layout_.addWidget(self.status)
         self.layout_.addWidget(self.button, alignment=Qt.AlignLeft)
 
         self.kind.currentTextChanged.connect(self._sync)
         self.uniform.toggled.connect(self._sync)
         self._sync()
+
+    def _reset_sizes(self):
+        for edit in self.fields.values():
+            edit.setText("1")
 
     def _sync(self):
         keys = SHAPE_KINDS[self.kind.currentText()][1]

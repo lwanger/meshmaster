@@ -330,3 +330,33 @@ def test_a_group_cutter_is_named_by_its_group_in_the_result_text(window):
     panel.set_base(a)
 
     assert panel.rule_text() == f"Result: {a.name} minus {project.groups[0].name}."
+
+
+def test_the_box_sizes_sit_in_one_row_in_non_uniform_mode(window):
+    window.resize(1280, 800)
+    window.show()
+    from PySide6.QtWidgets import QApplication
+
+    panel = window.shape_panel
+    panel.kind.setCurrentText("Box")
+    panel.uniform.setChecked(False)
+    QApplication.processEvents()
+
+    tops = {panel.fields[key].geometry().y() for key in ("size_x", "size_y", "size_z")}
+    assert len(tops) == 1
+    window.close()
+
+
+def test_one_reset_button_puts_the_shape_sizes_back_to_one(window):
+    from PySide6.QtWidgets import QToolButton
+
+    panel = window.shape_panel
+    panel.kind.setCurrentText("Box")
+    panel.uniform.setChecked(False)
+    for key in ("size_x", "size_y", "size_z"):
+        panel.fields[key].setText("3")
+
+    panel.size_reset.click()
+
+    assert [panel.fields[k].text() for k in ("size_x", "size_y", "size_z")] == ["1", "1", "1"]
+    assert len([b for b in panel.findChildren(QToolButton) if b.accessibleName() == "Reset"]) == 1
