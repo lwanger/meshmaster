@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent (fixed; the left-drag turn still needs a look on victus)
+**Status:** done (checked on victus)
 
 **Cause (confirmed):** `zoom_by` moves the camera closer or further away, but the clipping range is set once and never updated. In a test, after 12 wheel steps in, the camera was 0.005 from the focus point while the clipping range stayed at 13.7 to 31.1. Anything nearer than 13.7 is cut away, and zooming out past 31.1 cuts the far side the same way. The model comes back after a click because the window redraws and resets the range.
 
