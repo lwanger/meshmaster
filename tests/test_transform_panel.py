@@ -140,31 +140,46 @@ def test_the_panel_has_one_apply_button(window):
     assert len(buttons) == 1
 
 
-def test_each_transform_input_has_a_reset_button(window):
+def test_the_move_reset_puts_x_y_and_z_back_to_zero(window):
     panel = window.transform_panel
-    panel.move_fields[0].setText("5")
-    panel.move_resets[0].click()
+    for edit in panel.move_fields:
+        edit.setText("5")
 
-    assert panel.move_fields[0].text() == "0"
+    panel.move_reset.click()
+
+    assert [edit.text() for edit in panel.move_fields] == ["0", "0", "0"]
 
 
-def test_rotate_and_scale_inputs_reset_to_their_neutral_values(window):
+def test_the_rotate_and_scale_resets_put_their_inputs_back(window):
     panel = window.transform_panel
     panel.rotate_degrees.setText("45")
     panel.rotate_reset.click()
     panel.scale_factor.setText("3")
+    panel.scale_axes[0].setText("2")
     panel.scale_reset.click()
 
     assert panel.rotate_degrees.text() == "0"
     assert panel.scale_factor.text() == "1"
+    assert panel.scale_axes[0].text() == "1"
 
 
-def test_array_inputs_have_reset_buttons(window):
+def test_each_row_has_one_reset_button_and_no_button_per_field(window):
+    from PySide6.QtWidgets import QToolButton
+
+    panel = window.transform_panel
+    resets = [b for b in panel.findChildren(QToolButton) if b.accessibleName() == "Reset"]
+
+    assert len(resets) == 3  # move, rotate and scale
+
+
+def test_each_array_row_has_one_reset_button(window):
     panel = window.array_panel
-    panel.count[0].setText("5")
-    panel.count_resets[0].click()
-    panel.gap[1].setText("2")
-    panel.gap_resets[1].click()
+    for edit in panel.count:
+        edit.setText("5")
+    panel.count_reset.click()
+    for edit in panel.gap:
+        edit.setText("2")
+    panel.gap_reset.click()
 
-    assert panel.count[0].text() == "1"
-    assert panel.gap[1].text() == "0"
+    assert [edit.text() for edit in panel.count] == ["1", "1", "1"]
+    assert [edit.text() for edit in panel.gap] == ["0", "0", "0"]

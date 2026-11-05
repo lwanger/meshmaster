@@ -1,7 +1,7 @@
 """Small shared widgets for the right panel."""
 from PySide6.QtCore import QEvent
 from PySide6.QtGui import QKeySequence
-from PySide6.QtWidgets import QHBoxLayout, QLineEdit, QToolButton, QWidget
+from PySide6.QtWidgets import QLineEdit, QToolButton
 
 
 class FieldEdit(QLineEdit):
@@ -15,18 +15,12 @@ class FieldEdit(QLineEdit):
         return super().event(event)
 
 
-def field_with_reset(edit, default):
-    """An input with a small x button beside it that puts the default back. Returns (container, button)."""
-    container = QWidget()
-    row = QHBoxLayout(container)
-    row.setContentsMargins(0, 0, 0, 0)
-    row.setSpacing(2)
-    row.addWidget(edit)
+def reset_button(on_reset, tooltip):
+    """One x button for a row of inputs. Clicking it calls on_reset, which puts the row's values back."""
     button = QToolButton()
     button.setText("×")
-    button.setToolTip(f"Reset to {default}")
+    button.setToolTip(tooltip)
     button.setAccessibleName("Reset")
     button.setAutoRaise(True)
-    button.clicked.connect(lambda: edit.setText(default))
-    row.addWidget(button)
-    return container, button
+    button.clicked.connect(lambda checked=False: on_reset())
+    return button

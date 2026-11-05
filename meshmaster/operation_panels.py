@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from meshmaster.project import Group
-from meshmaster.widgets import FieldEdit, field_with_reset
+from meshmaster.widgets import FieldEdit, reset_button
 
 SHAPE_KINDS = {
     "Box": ("box", ["size_x", "size_y", "size_z"]),
@@ -299,18 +299,20 @@ class ArrayPanel(_Panel):
         self._on_change = on_change
         self.count = [FieldEdit("1") for _ in range(3)]
         self.gap = [FieldEdit("0") for _ in range(3)]
-        self.count_resets = []
-        self.gap_resets = []
-        for label, edits, resets, default in (("Count", self.count, self.count_resets, "1"),
-                                              ("Gap (cm)", self.gap, self.gap_resets, "0")):
+        for label, edits, default in (("Count", self.count, "1"), ("Gap (cm)", self.gap, "0")):
             row = QHBoxLayout()
             row.addWidget(QLabel(label))
             for axis, edit in zip("XYZ", edits):
                 edit.setFixedWidth(48)
-                wrapped, button = field_with_reset(edit, default)
-                resets.append(button)
                 row.addWidget(QLabel(axis))
-                row.addWidget(wrapped)
+                row.addWidget(edit)
+            reset = reset_button(lambda edits=edits, default=default: [e.setText(default) for e in edits],
+                                 f"Reset {label.split(' ')[0].lower()} to {default}")
+            row.addWidget(reset)
+            if label == "Count":
+                self.count_reset = reset
+            else:
+                self.gap_reset = reset
             row.addStretch(1)
             self.layout_.addLayout(row)
         self._hint = QLabel(
