@@ -122,6 +122,8 @@ class Viewport(QtInteractor):
             self._pan_from = here
             return
         super().mouseMoveEvent(event)
+        # A left drag turns the camera, which moves the models relative to the planes too.
+        self._fit_clipping()
 
     def mouseReleaseEvent(self, event):
         if event.button() == Qt.RightButton and self._pan_from is not None:
@@ -171,6 +173,7 @@ class Viewport(QtInteractor):
         move = (-dx * right + dy * up) * scale
         camera.SetPosition(*(position + move))
         camera.SetFocalPoint(*(focus + move))
+        self._fit_clipping()
         self.render()
 
     def zoom_by(self, factor):
@@ -178,7 +181,13 @@ class Viewport(QtInteractor):
         position = np.array(camera.GetPosition(), dtype=float)
         focus = np.array(camera.GetFocalPoint(), dtype=float)
         camera.SetPosition(*(focus + (position - focus) * factor))
+        self._fit_clipping()
         self.render()
+
+    def _fit_clipping(self):
+        """Put the near and far planes around the models again. VTK does not do this when the camera moves,
+        so without it zooming or panning cuts away the parts of models that are now outside the old range."""
+        self.renderer.ResetCameraClippingRange()
 
     def _camera_state(self):
         camera = self.renderer.GetActiveCamera()
@@ -273,4 +282,5 @@ class Viewport(QtInteractor):
         distance = np.linalg.norm(np.array(camera.GetPosition(), dtype=float) - focus)
         position = focus + np.array(direction, dtype=float) * distance
         self.camera_position = [tuple(position), tuple(focus), up]
+        self._fit_clipping()
         self.render()
