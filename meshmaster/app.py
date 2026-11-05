@@ -162,7 +162,7 @@ class MainWindow(QMainWindow):
 
         self.viewport = Viewport()
 
-        side.setMaximumWidth(260)
+        side.setMinimumWidth(160)  # the splitter handle lets the user widen or narrow it
         self.splitter = QSplitter()
         self.splitter.addWidget(side)
         self.splitter.addWidget(self.viewport)

@@ -77,7 +77,7 @@ def test_array_copies_are_named_from_their_source_not_all_model(window):
     assert [m.name for m in project.models[before - 1:]] == ["Sphere 2", "Sphere 3", "Sphere 4"]
 
 
-def test_array_copies_of_a_name_without_a_number_get_copy_names(window):
+def test_array_copies_of_a_name_without_a_number_count_on_from_two(window):
     project = window.project
     source = project.add_shape("box")
     source.name = "endcap"
@@ -86,7 +86,7 @@ def test_array_copies_of_a_name_without_a_number_get_copy_names(window):
 
     names = [m.name for m in project.models if "endcap" in m.name]
 
-    assert names == ["endcap", "endcap copy", "endcap copy 2"]
+    assert names == ["endcap", "endcap 2", "endcap 3"]
 
 
 def test_models_in_a_group_sit_to_the_right_of_the_group_name(window):
@@ -101,3 +101,16 @@ def test_models_in_a_group_sit_to_the_right_of_the_group_name(window):
     member_check = member_row.check.mapTo(member_row, QPoint(0, 0)).x()
 
     assert member_check > group_check
+
+
+def test_the_user_can_widen_the_model_list_by_dragging_the_splitter(window):
+    window.resize(1280, 800)
+    window.show()
+    QApplication.processEvents()
+
+    window.splitter.moveSplitter(420, 1)
+    QApplication.processEvents()
+
+    side, view, panel = window.splitter.sizes()
+    assert side == 420
+    assert view > side
