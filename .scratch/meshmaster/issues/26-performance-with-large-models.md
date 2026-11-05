@@ -1,14 +1,25 @@
 # 26: Speed with large models
 
-**What to build:** Operations on large models should feel immediate. Reported on victus with a copy of `chindex_finger.stl` (178,600 polygons): a boolean takes several seconds and a rotate takes about a second. That is slow on a machine with a GPU.
+**What to build:** Operations on large models should feel immediate.
 
 **Blocked by:** None
 
 **Status:** needs-triage
 
-**Likely causes to check first:** every change calls `show_project`, which rebuilds every actor and recomputes normals for every model, even when only one model changed or only the selection changed. Measure before changing anything.
+**Measured (sandbox CPU, chindex_finger.stl, 415,192 triangles, 68 x 43 x 79 cm):**
 
-- [ ] Measure where the time goes for a rotate, a boolean and a selection click on a 178k-polygon model.
-- [ ] A rotate or move of one model redraws only that model.
-- [ ] Clicking to select does not rebuild the meshes.
-- [ ] A boolean on two large models finishes in a time the user accepts (target: under a second on victus, to be agreed).
+| Operation | Time | Where the time goes |
+|---|---|---|
+| Rotate one model | 17 ms | fast |
+| Selection click (refresh) | about 2.0 s | 1.0 s the watertight check for the status bar, run on every model every refresh; 0.4 s recalculating normals for every model on every refresh |
+| Union of two copies placed apart | 23 s | boolean kernel |
+| Union of two overlapping copies | refused after 28 s | see ticket 28 |
+
+A generated 178,800-triangle sphere refreshed in about 0.1 s, so timing depends on the model. The finger's refresh cost is mostly our own Python code, not the GPU.
+
+**Plan:** cache the watertight result and the normals per mesh, and recompute them only when that model's mesh changes. Then measure again. Decimated display (ticket to follow) only matters once the rendering cost is measured.
+
+- [ ] A selection click on the finger takes under 0.2 s.
+- [ ] Rotating one model redraws only that model.
+- [ ] The status bar still shows the right watertight state after an edit.
+- [ ] A boolean on two large models is measured on victus and the time recorded.
