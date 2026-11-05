@@ -333,8 +333,10 @@ class Project:
                         continue
                     offset = np.array([i, j, k], dtype=float) * step
                     for model in originals:
+                        # Copies are named like duplicates ("Sphere 3", "endcap copy 2"), not all left as "Model".
+                        name = _copy_name(model.name, self.models + copies)
                         new = Model(Mesh(model.mesh.vertices + offset, model.mesh.triangles),
-                                    load_unit=model.load_unit)
+                                    load_unit=model.load_unit, name=name)
                         copies.append(new)
         self.models.extend(copies)
         self.selection = originals + copies

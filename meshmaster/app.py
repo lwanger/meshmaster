@@ -71,11 +71,16 @@ class ModelRow(QWidget):
         # Group rows get a fold button; `expanded` is None for rows that are not groups.
         self.fold = QToolButton()
         self.fold.setAutoRaise(True)
+        self.fold.setFixedWidth(20)
         self.fold.setToolTip("Collapse or expand the group")
         self.fold.setAccessibleName(f"Expand or collapse {name}")
         if is_group:
             self.fold.setText("\u25be" if expanded else "\u25b8")
         else:
+            # Hidden for models, but still takes its width, so every row's checkbox lines up the same way.
+            policy = self.fold.sizePolicy()
+            policy.setRetainSizeWhenHidden(True)
+            self.fold.setSizePolicy(policy)
             self.fold.setVisible(False)
         self.check = QCheckBox()
         self.check.setChecked(selected)
