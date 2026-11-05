@@ -15,11 +15,12 @@ UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
 
 
 class Model:
-    def __init__(self, mesh, load_unit="centimeter", hidden=False, name="Model"):
+    def __init__(self, mesh, load_unit="centimeter", hidden=False, name="Model", wireframe=False):
         self.mesh = mesh
         self.load_unit = load_unit
         self.hidden = hidden
         self.name = name
+        self.wireframe = wireframe  # shown as a wireframe in the viewport rather than shaded
 
     @property
     def triangles(self):
@@ -32,7 +33,7 @@ def _encode_models(models):
         buf = io.BytesIO()
         np.savez(buf, vertices=model.mesh.vertices, triangles=model.mesh.triangles,
                  load_unit=np.array(model.load_unit), hidden=np.array(model.hidden),
-                 name=np.array(model.name))
+                 name=np.array(model.name), wireframe=np.array(model.wireframe))
         encoded.append(base64.b64encode(buf.getvalue()).decode("ascii"))
     return encoded
 
@@ -42,8 +43,9 @@ def _decode_models(encoded):
     for index, text in enumerate(encoded):
         data = np.load(io.BytesIO(base64.b64decode(text)))
         name = str(data["name"]) if "name" in data.files else f"Model {index + 1}"
+        wireframe = bool(data["wireframe"]) if "wireframe" in data.files else False
         models.append(Model(Mesh(data["vertices"], data["triangles"]), str(data["load_unit"]),
-                            bool(data["hidden"]), name))
+                            bool(data["hidden"]), name, wireframe))
     return models
 
 
@@ -345,6 +347,15 @@ class Project:
     def can_operate(self):
         return len(self.selection) > 0
 
+    def set_wireframe(self, model, on):
+        model.wireframe = bool(on)
+        self.dirty = True
+
+    def set_group_wireframe(self, group, on):
+        for model in group.members:
+            model.wireframe = bool(on)
+        self.dirty = True
+
     def hide(self, model):
         model.hidden = True
         self.dirty = True
@@ -458,7 +469,8 @@ class Project:
     def _copy_model(self, model, taken=None):
         taken = self.models if taken is None else taken
         return Model(Mesh(model.mesh.vertices.copy(), model.mesh.triangles.copy()),
-                     load_unit=model.load_unit, hidden=model.hidden, name=_copy_name(model.name, taken))
+                     load_unit=model.load_unit, hidden=model.hidden, name=_copy_name(model.name, taken),
+                     wireframe=model.wireframe)
 
     def group(self, models=None, name=None):
         models = list(self.selection if models is None else models)

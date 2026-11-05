@@ -63,7 +63,7 @@ class NameLabel(QLabel):
 class ModelRow(QWidget):
     """One line of the model list: selection checkbox, name, and eye. Group rows are bold and not indented."""
 
-    def __init__(self, name, selected, visible, indented=False, is_group=False, tag=""):
+    def __init__(self, name, selected, visible, indented=False, is_group=False, tag="", wireframe=False):
         super().__init__()
         self.check = QCheckBox()
         self.check.setChecked(selected)
@@ -74,6 +74,13 @@ class ModelRow(QWidget):
             self.label.setFont(font)
         self.tag = QLabel(f"[{tag}]" if tag else "")
         self.tag.setStyleSheet("color: #55554f; font-size: 12px;")
+        self.wire = QToolButton()
+        self.wire.setText("Wire")
+        self.wire.setCheckable(True)
+        self.wire.setAutoRaise(True)
+        self.wire.setChecked(wireframe)
+        self.wire.setToolTip("Show as wireframe")
+        self.wire.setAccessibleName(f"Wireframe {name}")
         self.eye = QToolButton()
         self.eye.setCheckable(True)
         self.eye.setAutoRaise(True)
@@ -85,6 +92,7 @@ class ModelRow(QWidget):
         layout.addWidget(self.check)
         layout.addWidget(self.label, 1)
         layout.addWidget(self.tag)
+        layout.addWidget(self.wire)
         layout.addWidget(self.eye)
 
     def set_visible(self, visible):
@@ -525,13 +533,16 @@ class MainWindow(QMainWindow):
                 grouped.update(id(m) for m in members)
                 all_selected = bool(members) and all(id(m) in selected for m in members)
                 any_visible = any(not m.hidden for m in members)
-                self._add_row(("group", group), group.name, all_selected, any_visible, is_group=True)
+                all_wire = bool(members) and all(m.wireframe for m in members)
+                self._add_row(("group", group), group.name, all_selected, any_visible, is_group=True,
+                              wireframe=all_wire)
                 for model in members:
                     self._add_row(("model", model), model.name, id(model) in selected,
-                                  not model.hidden, indented=True)
+                                  not model.hidden, indented=True, wireframe=model.wireframe)
             for model in self.project.models:
                 if id(model) not in grouped:
-                    self._add_row(("model", model), model.name, id(model) in selected, not model.hidden)
+                    self._add_row(("model", model), model.name, id(model) in selected, not model.hidden,
+                                  wireframe=model.wireframe)
             self._sync_headers()
             self.transform_panel.update_enabled()
             self.array_panel.update_enabled()
@@ -540,11 +551,13 @@ class MainWindow(QMainWindow):
         finally:
             self._syncing = False
 
-    def _add_row(self, entry, name, selected, visible, indented=False, is_group=False):
+    def _add_row(self, entry, name, selected, visible, indented=False, is_group=False, wireframe=False):
         tag = self._subtract_tags.get(id(entry[1]), "")
-        row = ModelRow(name, selected, visible, indented=indented, is_group=is_group, tag=tag)
+        row = ModelRow(name, selected, visible, indented=indented, is_group=is_group, tag=tag,
+                       wireframe=wireframe)
         row.check.toggled.connect(lambda checked, e=entry: self._on_row_toggled(e, checked))
         row.eye.clicked.connect(lambda checked, e=entry: self._on_row_eye(e, checked))
+        row.wire.clicked.connect(lambda checked, e=entry: self._on_row_wire(e, checked))
         row.label.double_clicked.connect(lambda i=len(self._rows): self._begin_rename(i))
         item = QListWidgetItem()
         item.setSizeHint(row.sizeHint())
@@ -592,6 +605,14 @@ class MainWindow(QMainWindow):
                 current.discard(id(target))
             self._active_group = None
         self.project.select([m for m in self.project.models if id(m) in current])
+        self.refresh()
+
+    def _on_row_wire(self, entry, wireframe):
+        kind, target = entry
+        if kind == "group":
+            self.project.set_group_wireframe(target, wireframe)
+        else:
+            self.project.set_wireframe(target, wireframe)
         self.refresh()
 
     def _on_row_eye(self, entry, visible):

@@ -173,7 +173,8 @@ class Viewport(QtInteractor):
             # Normals split at sharp edges (30 degrees) so flat faces and rounded parts both shade well.
             mesh = mesh.compute_normals(cell_normals=False, feature_angle=30, split_vertices=True)
             self._actors[id(model)] = self.add_mesh(mesh, color=colour, smooth_shading=True,
-                                                    specular=0.3, show_edges=False)
+                                                    specular=0.3, show_edges=False,
+                                                    style="wireframe" if model.wireframe else "surface")
             self._models[id(model)] = model
             self._colours[id(model)] = colour
             self._shaded[id(model)] = "Normals" in mesh.point_data
