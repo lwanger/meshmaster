@@ -10,6 +10,7 @@ import numpy as np
 from smlibpy import Mesh, ModelingError, export_stl, import_stl
 
 from meshmaster import shapes
+from meshmaster.shells import overlapping_shells
 
 UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
 
@@ -218,6 +219,15 @@ class Project:
             raise ValueError("a boolean needs at least two selected models")
         if isinstance(base, Model) and not any(base is m for m in self.selection):
             raise ValueError("the base model must be one of the selected models")
+        for model in self.selection:
+            # Checked first: a model whose parts cut through each other is refused by the kernel, and the
+            # refusal would not say why.
+            pairs = overlapping_shells(model.mesh)
+            if pairs:
+                names = ", ".join(f"part {i + 1} and part {j + 1}" for i, j in pairs)
+                raise ValueError(f"{model.name} is made of parts that cut through each other ({names}), so it "
+                                 "cannot be combined. Fix the model in your modelling tool so its parts do not "
+                                 "overlap, then import it again.")
         meshes = [_outward(m) for m in self.selection]
         try:
             if operation == "union":

@@ -1,0 +1,36 @@
+"""Finds parts of one mesh that cross each other. A boolean needs a surface that does not cut through itself."""
+import numpy as np
+import pyvista as pv
+from vtkmodules.vtkFiltersGeneral import vtkIntersectionPolyDataFilter
+
+
+def _polydata(vertices, triangles):
+    faces = np.hstack([np.full((len(triangles), 1), 3), np.asarray(triangles)]).ravel()
+    return pv.PolyData(np.asarray(vertices, dtype=float), faces)
+
+
+def overlapping_shells(mesh):
+    """Pairs (i, j) of separate parts (shells) of the mesh whose surfaces intersect.
+
+    Parts whose bounding boxes do not overlap are skipped, so a mesh made of separate, apart parts
+    costs almost nothing to check. Overlap of one part with itself is not checked here.
+    """
+    if len(mesh.triangles) == 0:
+        return []
+    shells = [body.extract_surface(algorithm="dataset_surface") for body in _polydata(mesh.vertices, mesh.triangles).split_bodies()]
+    pairs = []
+    for i in range(len(shells)):
+        for j in range(i + 1, len(shells)):
+            if not _boxes_overlap(shells[i].bounds, shells[j].bounds):
+                continue
+            filter_ = vtkIntersectionPolyDataFilter()
+            filter_.SetInputData(0, shells[i])
+            filter_.SetInputData(1, shells[j])
+            filter_.Update()
+            if filter_.GetOutput().GetNumberOfCells() > 0:
+                pairs.append((i, j))
+    return pairs
+
+
+def _boxes_overlap(a, b):
+    return all(a[2 * k] <= b[2 * k + 1] and b[2 * k] <= a[2 * k + 1] for k in range(3))
