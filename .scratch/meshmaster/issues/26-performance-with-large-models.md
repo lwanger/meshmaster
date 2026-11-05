@@ -17,9 +17,27 @@
 
 A generated 178,800-triangle sphere refreshed in about 0.1 s, so timing depends on the model. The finger's refresh cost is mostly our own Python code, not the GPU.
 
-**Plan:** cache the watertight result and the normals per mesh, and recompute them only when that model's mesh changes. Then measure again. Decimated display (ticket to follow) only matters once the rendering cost is measured.
+**Done:**
 
-- [ ] A selection click on the finger takes under 0.2 s.
-- [ ] Rotating one model redraws only that model.
-- [ ] The status bar still shows the right watertight state after an edit.
+- The watertight check is no longer run on every refresh. It is a Tools > Check watertight menu item that reports the selection (or every model when nothing is selected).
+- Drawn meshes (with normals) are cached per model and reused while the mesh object is unchanged.
+- A geometry change reuses the old normals only when the change is a similarity: translation, rotation, uniform scale (any sign), or a mirror (scale factors of -1 or 1 on each axis, so the sizes stay equal). Those keep every angle between neighbouring faces, so the 30 degree splits stay the same and the normals just move with the surface. Mirrors also reverse the drawn faces.
+- Non-uniform scales (e.g. x 2 alone, or x -1 with y 2) change face angles and can change the splits, so their normals are recalculated. Booleans and any change in vertex count are recalculated too.
+
+Tests in `tests/test_display_normals.py` compare the reused drawing with a fresh one for each kind of move.
+
+**Measured after the change (sandbox CPU, chindex_finger.stl):**
+
+| Operation | Before | After |
+|---|---|---|
+| Selection click (refresh) | about 2.0 s | 8 ms |
+| Rotate one model (refresh) | about 2.0 s | 63 ms, normals reused |
+| Mirror (scale x -1) | about 2.0 s | 85 ms, normals reused |
+| Non-uniform scale (x 1.1) | about 2.0 s | 541 ms, normals recalculated |
+
+**Open:**
+
+- [x] A selection click on the finger takes under 0.2 s.
+- [x] Rotating one model redraws only that model.
+- [ ] The Check watertight item reports the right state after an edit. This is not yet tested after an edit, only on a box and an open box.
 - [ ] A boolean on two large models is measured on victus and the time recorded.

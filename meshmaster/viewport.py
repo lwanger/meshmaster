@@ -27,6 +27,54 @@ def to_polydata(vertices, triangles):
     return pv.PolyData(np.asarray(vertices, dtype=float), faces)
 
 
+def build_display(mesh):
+    """The polydata drawn for a mesh, with normals. Normals split at sharp edges (30 degrees)
+    so flat faces and rounded parts both shade well. This is the slow step for large meshes."""
+    return to_polydata(mesh.vertices, mesh.triangles).compute_normals(
+        cell_normals=False, feature_angle=30, split_vertices=True)
+
+
+def moved_display(old_mesh, old_display, new_mesh):
+    """Reuse a drawn mesh after the geometry moved, without recomputing its normals.
+
+    Angles between neighbouring faces are kept by translations, rotations, mirrors and uniform
+    scales, so the 30-degree normal splits stay the same and the old normals just move with the
+    surface. Any other change (non-uniform scale, booleans, new vertices) returns None and the
+    caller recomputes. Mirrors also reverse the triangles, so the drawn faces are reversed too.
+    """
+    if len(old_mesh.vertices) != len(new_mesh.vertices) or len(old_mesh.triangles) != len(new_mesh.triangles):
+        return None
+    if np.array_equal(new_mesh.triangles, old_mesh.triangles):
+        reversed_faces = False
+    elif np.array_equal(new_mesh.triangles, old_mesh.triangles[:, [0, 2, 1]]):
+        reversed_faces = True
+    else:
+        return None
+    old_v = np.asarray(old_mesh.vertices, dtype=float)
+    new_v = np.asarray(new_mesh.vertices, dtype=float)
+    homogeneous = np.hstack([old_v, np.ones((len(old_v), 1))])
+    if np.linalg.matrix_rank(homogeneous) < 4:
+        return None  # flat or degenerate: the move cannot be recovered from the points alone
+    fitted, *_ = np.linalg.lstsq(homogeneous, new_v, rcond=None)
+    linear, offset = fitted[:3], fitted[3]
+    if np.abs(old_v @ linear + offset - new_v).max() > 1e-6 * max(1.0, np.abs(new_v).max()):
+        return None  # the new points are not an affine image of the old ones
+    singular = np.linalg.svd(linear, compute_uv=False)
+    if singular.min() <= 0 or not np.allclose(singular, singular[0], rtol=1e-6):
+        return None  # non-uniform scale: angles between faces change, so the splits may too
+    rotation = linear / singular[0]  # orthogonal (possibly a mirror)
+
+    moved = old_display.copy(deep=True)
+    moved.points = np.asarray(moved.points, dtype=float) @ linear + offset
+    # Normals transform by the inverse transpose; for a similarity that is the same rotation (no scale).
+    moved.point_data["Normals"] = np.asarray(moved.point_data["Normals"]) @ rotation
+    if reversed_faces:
+        faces = np.asarray(moved.faces).reshape(-1, 4).copy()
+        faces[:, [2, 3]] = faces[:, [3, 2]]
+        moved.faces = faces.ravel()
+    return moved
+
+
 class Viewport(QtInteractor):
     # Emitted after a click that did not drag: the model under the mouse (or None), and whether Ctrl was held.
     model_picked = Signal(object, bool)
@@ -38,6 +86,7 @@ class Viewport(QtInteractor):
         self._press_at = None
         self._colours = {}
         self._shaded = {}
+        self._display_cache = {}
         self._pan_from = None
         self._fitted = False
         self._home = None
@@ -159,6 +208,7 @@ class Viewport(QtInteractor):
         self._actors = {}
         self._colours = {}
         self._models = {}
+        drawn = {}
         selected = {id(m) for m in project.selection}
         for model in project.models:
             if model.hidden or len(model.mesh.triangles) == 0:
@@ -169,15 +219,14 @@ class Viewport(QtInteractor):
                 colour = CUT_COLOUR
             else:
                 colour = SELECTED_COLOR if id(model) in selected else DEFAULT_COLOR
-            mesh = to_polydata(model.mesh.vertices, model.mesh.triangles)
-            # Normals split at sharp edges (30 degrees) so flat faces and rounded parts both shade well.
-            mesh = mesh.compute_normals(cell_normals=False, feature_angle=30, split_vertices=True)
+            mesh = self._display_for(model, drawn)
             self._actors[id(model)] = self.add_mesh(mesh, color=colour, smooth_shading=True,
                                                     specular=0.3, show_edges=False,
                                                     style="wireframe" if model.wireframe else "surface")
             self._models[id(model)] = model
             self._colours[id(model)] = colour
             self._shaded[id(model)] = "Normals" in mesh.point_data
+        self._display_cache = drawn
         if self._fitted:
             self._set_camera_state(saved)
         elif self._actors:
@@ -185,6 +234,19 @@ class Viewport(QtInteractor):
             self._fitted = True
             self._home = self._camera_state()
         self.render()
+
+    def _display_for(self, model, drawn):
+        """The drawn polydata for a model, reused from the last redraw whenever its geometry allows.
+        Fills `drawn` (keyed by id(model)) with (mesh, display) so the next redraw can reuse it."""
+        cached = self._display_cache.get(id(model))
+        if cached is not None and cached[0] is model.mesh:
+            display = cached[1]
+        else:
+            display = moved_display(cached[0], cached[1], model.mesh) if cached is not None else None
+            if display is None:
+                display = build_display(model.mesh)
+        drawn[id(model)] = (model.mesh, display)
+        return display
 
     def drawn_model_count(self):
         return len(self._actors)

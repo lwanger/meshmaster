@@ -172,7 +172,6 @@ def test_the_status_bar_shows_the_selection_facts(window):
     text = window.status_text()
 
     assert "Selected: 1" in text
-    assert "Watertight: yes" in text
     assert "Est. file size:" in text
 
 

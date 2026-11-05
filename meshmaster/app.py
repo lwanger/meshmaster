@@ -48,7 +48,7 @@ from meshmaster.operation_panels import ArrayPanel, BooleanPanel, ShapePanel
 from meshmaster import __version__
 from meshmaster.preferences import Preferences
 from meshmaster.project import Project
-from meshmaster.status import format_status, summarize
+from meshmaster.status import format_status, summarize, watertight_report
 from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import Viewport
 
@@ -240,6 +240,10 @@ class MainWindow(QMainWindow):
             self.view_actions[name] = action
         self.view_top_action = self.view_actions["top"]
         self.view_front_action = self.view_actions["front"]
+        tools = self.menuBar().addMenu("Tools")
+        self.watertight_action = QAction("Check watertight...", self,
+                                         triggered=lambda c=False: self._check_watertight())
+        tools.addAction(self.watertight_action)
         help_menu = self.menuBar().addMenu("Help")
         help_menu.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
         self.about_action = QAction("About MeshMaster", self, triggered=lambda c=False: self._show_about())
@@ -322,6 +326,14 @@ class MainWindow(QMainWindow):
                 "A personal STL mesh editor.\n\n"
                 "MIT License\n"
                 "Copyright (c) 2026 Len Wanger")
+
+    def _check_watertight(self):
+        """Report whether each selected model (or every model, when nothing is selected) is closed."""
+        models = list(self.project.selection) or list(self.project.models)
+        if not models:
+            QMessageBox.information(self, "Check watertight", "There are no models to check.")
+            return
+        QMessageBox.information(self, "Check watertight", watertight_report(self.project, models))
 
     def _show_about(self):
         QMessageBox.about(self, "About MeshMaster", self.about_text())
