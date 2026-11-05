@@ -72,3 +72,36 @@ def test_wireframe_is_saved_with_the_project(window, tmp_path):
     window.open_project_from(str(path))
 
     assert [m.wireframe for m in window.project.models] == [False, True]
+
+
+def test_the_project_wire_button_shows_every_model_as_wireframe(window):
+    window.all_wire.click()
+
+    assert all(m.wireframe for m in window.project.models)
+    assert all(representation(window, m) == VTK_WIREFRAME for m in window.project.models)
+    assert window.all_wire.isChecked()
+
+
+def test_the_project_wire_button_shades_everything_when_all_are_wireframe(window):
+    window.all_wire.click()
+    window.all_wire.click()
+
+    assert not any(m.wireframe for m in window.project.models)
+    assert not window.all_wire.isChecked()
+
+
+def test_the_project_wire_button_turns_every_model_to_wireframe_when_some_are(window):
+    window.project.set_wireframe(window.project.models[0], True)
+    window.refresh()
+
+    window.all_wire.click()
+
+    assert all(m.wireframe for m in window.project.models)
+
+
+def test_the_project_wire_button_follows_the_models(window):
+    window.all_wire.click()
+
+    window._rows[0].wire.click()
+
+    assert not window.all_wire.isChecked()

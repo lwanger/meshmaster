@@ -114,6 +114,14 @@ class MainWindow(QMainWindow):
         self.select_all_box.setTristate(True)
         self.select_all_box.clicked.connect(self._toggle_all)
 
+        self.all_wire = QToolButton()
+        self.all_wire.setText("Wire")
+        self.all_wire.setCheckable(True)
+        self.all_wire.setAutoRaise(True)
+        self.all_wire.setToolTip("Show every model as wireframe, or all shaded")
+        self.all_wire.setAccessibleName("Wireframe all models")
+        self.all_wire.clicked.connect(self._toggle_all_wireframe)
+
         self.all_eye = QToolButton()
         self.all_eye.setCheckable(True)
         self.all_eye.setAutoRaise(True)
@@ -123,6 +131,7 @@ class MainWindow(QMainWindow):
 
         header = QHBoxLayout()
         header.addWidget(self.select_all_box, 1)
+        header.addWidget(self.all_wire)
         header.addWidget(self.all_eye)
 
         self.model_list = QListWidget()
@@ -588,6 +597,7 @@ class MainWindow(QMainWindow):
         any_visible = any(not m.hidden for m in models)
         self.all_eye.setChecked(any_visible)
         self.all_eye.setIcon(eye_icon(any_visible))
+        self.all_wire.setChecked(bool(models) and all(m.wireframe for m in models))
 
     def _on_row_toggled(self, entry, checked):
         if self._syncing:
@@ -623,6 +633,14 @@ class MainWindow(QMainWindow):
                 self.project.show(model)
             else:
                 self.project.hide(model)
+        self.refresh()
+
+    def _toggle_all_wireframe(self):
+        """Every model goes to wireframe, unless they all are already, in which case every model goes back to shaded."""
+        models = self.project.models
+        everything_wire = bool(models) and all(m.wireframe for m in models)
+        for model in models:
+            self.project.set_wireframe(model, not everything_wire)
         self.refresh()
 
     def _toggle_all_visible(self):
