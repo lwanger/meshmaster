@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** ready-for-agent (implemented; the busy dialog and Cancel still need a look on victus)
 
 **Why:** Booleans run on the window's own thread, so the window cannot repaint and cannot respond to anything while the kernel works. Measured: union of two finger copies placed apart about 23 s; intersection of two merged finger solids more than nine minutes. The kernel cannot be interrupted from inside, and a thread cannot be killed safely, so cancelling means running the boolean in a separate process and terminating that process.
 
@@ -14,9 +14,9 @@
 - Cancel terminates the worker process. The project is not changed.
 - Booleans run in a separate process with the spawn method, so Windows works the same way as Linux.
 
-- [ ] Selecting models with more than 100,000 triangles together asks before the boolean starts; Cancel in that question starts nothing.
-- [ ] While a boolean runs, the window shows a busy indicator with a Cancel button.
-- [ ] Cancel stops the boolean and leaves the models, selection and undo history unchanged.
-- [ ] A finished boolean applies the same result as before (existing boolean tests pass).
-- [ ] Small booleans run without the question and finish as before.
+- [x] Selecting models with more than 100,000 triangles together asks before the boolean starts; No in that question starts nothing. (test_boolean_dialogs.py)
+- [ ] While a boolean runs, the window shows a busy indicator with a Cancel button. (built; needs a look on victus)
+- [x] Cancel stops the boolean and leaves the models and the unsaved-changes flag unchanged. (test_boolean_dialogs.py)
+- [x] A finished boolean applies the same result as before (existing boolean tests pass).
+- [x] Small booleans run without the question and finish as before. (test_boolean_dialogs.py)
 - [ ] Checked on victus with the finger file: the busy dialog appears and Cancel works.

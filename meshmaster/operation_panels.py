@@ -147,10 +147,12 @@ class ShapePanel(_Panel):
 class BooleanPanel(_Panel):
     OPERATIONS = [("Union", "union"), ("Intersection", "intersection"), ("Subtract", "difference")]
 
-    def __init__(self, project, on_change, parent=None):
+    def __init__(self, project, on_change, parent=None, run=None):
         super().__init__("Boolean", parent)
         self.project = project
         self._on_change = on_change
+        # The window passes a runner that does the boolean in the background; by default it runs here.
+        self._run = run if run is not None else self._run_here
         self.operation_buttons = QButtonGroup(self)
         self._radios = {}
         for label, value in self.OPERATIONS:
@@ -287,16 +289,24 @@ class BooleanPanel(_Panel):
 
     # ---- apply -------------------------------------------------------------
 
+    def _run_here(self, operation, keep_originals, base, on_error):
+        try:
+            self.project.boolean(operation, keep_originals=keep_originals, base=base)
+        except ValueError as error:
+            on_error(error)
+            return
+        self.status.setText("")
+        self._on_change()
+
     def apply(self):
         try:
             operation = self.operation()
             base = self.base_model() if operation == "difference" else None
-            self.project.boolean(operation, keep_originals=self.keep_originals.isChecked(), base=base)
         except ValueError as error:
             self._show_error(error)
             return
-        self.status.setText("")
-        self._on_change()
+        self._run(operation, keep_originals=self.keep_originals.isChecked(), base=base,
+                  on_error=self._show_error)
 
 
 class ArrayPanel(_Panel):

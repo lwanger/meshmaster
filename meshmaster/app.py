@@ -1,7 +1,7 @@
 """The MeshMaster window. All operations go through the Project; this file only shows state and forwards clicks."""
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QCheckBox,
@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (
     QDialogButtonBox,
     QFileDialog,
     QMessageBox,
+    QProgressDialog,
     QTableWidget,
     QTableWidgetItem,
     QHBoxLayout,
@@ -44,6 +45,7 @@ def eye_icon(visible, color=QColor("#3d4450")):
     return QIcon(pixmap)
 
 
+from meshmaster.booleans import BooleanWorker
 from meshmaster.operation_panels import ArrayPanel, BooleanPanel, ShapePanel
 from meshmaster import __version__
 from meshmaster.preferences import Preferences
@@ -150,10 +152,11 @@ class MainWindow(QMainWindow):
         self.splitter.addWidget(self.viewport)
         self.transform_panel = TransformPanel(self.project, on_change=self.refresh)
         self.shape_panel = ShapePanel(self.project, on_change=self.refresh)
-        self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh)
+        self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh, run=self._run_boolean)
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.viewport.model_picked.connect(self._on_viewport_pick)
         self._path = None
+        self._boolean = None
         column = QWidget()
         column_layout = QVBoxLayout(column)
         sections = (self.transform_panel, self.shape_panel, self.boolean_panel, self.array_panel)
@@ -316,10 +319,79 @@ class MainWindow(QMainWindow):
         return choice == "discard"
 
     def closeEvent(self, event):
+        self._cancel_boolean()
         if self._resolve_unsaved():
             event.accept()
         else:
             event.ignore()
+
+    # ---- booleans in the background ----------------------------------------
+
+    BOOLEAN_LABELS = {"union": "union", "intersection": "intersection", "difference": "subtraction"}
+
+    def _run_boolean(self, operation, keep_originals=False, base=None, on_error=None):
+        """Check, then combine in a worker process while a busy dialog with a Cancel button is shown.
+        Problems are passed to on_error (the panel shows them in its own status line)."""
+        try:
+            plan = self.project.plan_boolean(operation, keep_originals=keep_originals, base=base)
+        except ValueError as error:
+            on_error(error)
+            return
+        if plan.is_large:
+            answer = QMessageBox.question(
+                self, "Long boolean",
+                f"These models have {plan.triangles:,} triangles together, so the "
+                f"{self.BOOLEAN_LABELS[operation]} may take a long time. Continue?",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
+            if answer != QMessageBox.Yes:
+                return
+        self._cancel_boolean()
+        worker = BooleanWorker(plan)
+        worker.start()
+        progress = QProgressDialog("Combining the models. This can take a while.", "Cancel", 0, 0, self)
+        progress.setWindowTitle("Boolean")
+        progress.setWindowModality(Qt.WindowModal)
+        progress.setMinimumDuration(0)
+        timer = QTimer(self)
+        timer.setInterval(100)
+        timer.timeout.connect(self._check_boolean)
+        progress.canceled.connect(self._cancel_boolean)
+        self._boolean = (worker, plan, progress, timer, on_error or self._report_boolean_error)
+        timer.start()
+        progress.show()
+
+    def _check_boolean(self):
+        if self._boolean is None:
+            return
+        worker, plan, progress, timer, on_error = self._boolean
+        outcome = worker.poll()
+        if outcome is None:
+            return
+        self._boolean = None
+        timer.stop()
+        progress.close()
+        if outcome[0] == "error":
+            on_error(ValueError(outcome[1]))
+            return
+        try:
+            self.project.finish_boolean(plan, outcome[1], outcome[2])
+        except ValueError as error:
+            on_error(error)
+            return
+        self.boolean_panel.status.setText("")
+        self.refresh()
+
+    def _report_boolean_error(self, error):
+        QMessageBox.warning(self, "MeshMaster", str(error))
+
+    def _cancel_boolean(self):
+        if self._boolean is None:
+            return
+        worker, _plan, progress, timer, _on_error = self._boolean
+        self._boolean = None
+        timer.stop()
+        worker.cancel()
+        progress.close()
 
     def about_text(self):
         return (f"MeshMaster {__version__}\n\n"

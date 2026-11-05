@@ -133,6 +133,7 @@ def test_boolean_union_replaces_the_selection_with_one_model(window):
     window.refresh()
 
     window.boolean_panel.apply()
+    wait_for_boolean(window)
 
     assert len(window.project.models) == 1
 
@@ -143,6 +144,7 @@ def test_boolean_keep_originals_leaves_them_in_place(window):
     window.boolean_panel.keep_originals.setChecked(True)
 
     window.boolean_panel.apply()
+    wait_for_boolean(window)
 
     assert len(window.project.models) == 3
 
@@ -255,6 +257,7 @@ def test_an_empty_intersection_shows_a_message_and_adds_no_model(window):
     count = len(project.models)
 
     window.boolean_panel.apply()
+    wait_for_boolean(window)
 
     assert len(project.models) == count
     assert "do not overlap" in window.boolean_panel.status.text()
@@ -359,3 +362,12 @@ def test_one_reset_button_puts_the_shape_sizes_back_to_one(window):
 
     assert [panel.fields[k].text() for k in ("size_x", "size_y", "size_z")] == ["1", "1", "1"]
     assert len([b for b in panel.findChildren(QToolButton) if b.accessibleName() == "Reset"]) == 1
+
+
+def wait_for_boolean(window, seconds=60):
+    """Booleans run in a worker process; let the window's timer finish them."""
+    import time
+    deadline = time.time() + seconds
+    while window._boolean is not None and time.time() < deadline:
+        QApplication.processEvents()
+        time.sleep(0.02)

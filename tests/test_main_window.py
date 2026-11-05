@@ -312,6 +312,11 @@ def test_undoing_a_subtract_restores_the_kept_and_subtracted_tags(qapp):
     win.refresh()
     win.boolean_panel.set_operation("difference")
     win.boolean_panel.apply()
+    import time
+    deadline = time.time() + 60
+    while win._boolean is not None and time.time() < deadline:
+        QApplication.processEvents()
+        time.sleep(0.02)
 
     win._undo()
 

@@ -10,6 +10,7 @@ import numpy as np
 from smlibpy import Mesh, ModelingError, export_stl, import_stl
 
 from meshmaster import shapes
+from meshmaster.booleans import combine
 from meshmaster.shells import overlapping_shells
 
 UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
@@ -54,6 +55,26 @@ class Group:
     def __init__(self, name, members=None):
         self.name = name
         self.members = list(members or [])
+
+
+# Booleans on more triangles than this are warned about before they start: they can take a long time.
+LARGE_BOOLEAN_TRIANGLES = 100_000
+
+
+class BooleanPlan:
+    """Everything a boolean needs, checked up front. `base` and `cutters` are Meshes with outward surfaces."""
+
+    def __init__(self, operation, keep_originals, base, cutters, models):
+        self.operation = operation
+        self.keep_originals = keep_originals
+        self.base = base
+        self.cutters = cutters
+        self.models = models
+        self.triangles = sum(len(m.triangles) for m in base + cutters)
+
+    @property
+    def is_large(self):
+        return self.triangles > LARGE_BOOLEAN_TRIANGLES
 
 
 def _outward(model):
@@ -213,8 +234,15 @@ class Project:
     def boolean(self, operation, keep_originals=False, base=None):
         """Combine the selection. For difference, the base is kept and every other selected model is cut away.
 
-        With no base given, the first selected model in project order is the base.
+        With no base given, the first selected model in project order is the base. Runs in this thread;
+        the window runs the same plan in a worker process instead (see booleans.BooleanWorker).
         """
+        plan = self.plan_boolean(operation, keep_originals=keep_originals, base=base)
+        result = combine(operation, plan.base, plan.cutters)
+        return self.finish_boolean(plan, result.vertices, result.triangles)
+
+    def plan_boolean(self, operation, keep_originals=False, base=None):
+        """Check a boolean and collect what the kernel needs. Raises ValueError for anything refused up front."""
         if len(self.selection) < 2:
             raise ValueError("a boolean needs at least two selected models")
         if isinstance(base, Model) and not any(base is m for m in self.selection):
@@ -228,40 +256,37 @@ class Project:
                 raise ValueError(f"{model.name} is made of parts that cut through each other ({names}), so it "
                                  "cannot be combined. Fix the model in your modelling tool so its parts do not "
                                  "overlap, then import it again.")
-        meshes = [_outward(m) for m in self.selection]
-        try:
-            if operation == "union":
-                result = reduce(lambda a, b: a + b, meshes)
-            elif operation == "intersection":
-                result = reduce(lambda a, b: a & b, meshes)
-            elif operation == "difference":
-                if isinstance(base, Group):
-                    kept = list(base.members)
-                    if not all(any(m is s for s in self.selection) for m in kept):
-                        raise ValueError("every model in the base group must be selected")
-                    result = reduce(lambda a, b: a + b, [_outward(m) for m in kept])
-                else:
-                    base = base if base is not None else self.selection[0]
-                    kept = [base]
-                    result = _outward(base)
-                cutters = [_outward(m) for m in self.selection if not any(m is k for k in kept)]
-                for other in cutters:
-                    result = result - other
+        if operation == "difference":
+            if isinstance(base, Group):
+                kept = list(base.members)
+                if not all(any(m is s for s in self.selection) for m in kept):
+                    raise ValueError("every model in the base group must be selected")
             else:
-                raise ValueError(f"unknown boolean: {operation}")
-        except ModelingError as error:
-            # The kernel refuses results it cannot check, for example when two surfaces almost touch.
-            raise ValueError("These models could not be combined cleanly, often because their surfaces "
-                             "almost touch. Move them slightly apart and try again.") from error
-        if len(result.triangles) == 0:
-            if operation == "intersection":
+                kept = [base if base is not None else self.selection[0]]
+            cutters = [m for m in self.selection if not any(m is k for k in kept)]
+            base_models = kept
+        elif operation in ("union", "intersection"):
+            base_models, cutters = list(self.selection), []
+        else:
+            raise ValueError(f"unknown boolean: {operation}")
+        return BooleanPlan(operation=operation, keep_originals=keep_originals,
+                           base=[_outward(m) for m in base_models], cutters=[_outward(m) for m in cutters],
+                           models=list(self.selection))
+
+    def finish_boolean(self, plan, vertices, triangles):
+        """Add the kernel's result to the project, replacing the operands unless they are kept."""
+        if any(not any(m is existing for existing in self.models) for m in plan.models):
+            raise ValueError("the models changed while the boolean was running, so nothing was made")
+        if len(triangles) == 0:
+            if plan.operation == "intersection":
                 raise ValueError("The models do not overlap, so the intersection is empty.")
             raise ValueError("The result is empty, so nothing was made.")
         before = self._snapshot()
-        label = {"union": "Union", "intersection": "Intersection", "difference": "Subtraction"}[operation]
+        label = {"union": "Union", "intersection": "Intersection", "difference": "Subtraction"}[plan.operation]
+        result = Mesh(np.asarray(vertices), np.asarray(triangles))
         new = Model(result, load_unit=self.unit, name=f"{label} {_next_number(label, self.models)}")
-        if not keep_originals:
-            self._remove_models(self.selection)
+        if not plan.keep_originals:
+            self._remove_models(plan.models)
         self.models.append(new)
         self.selection = [new]
         self._commit(before)
