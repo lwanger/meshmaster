@@ -55,3 +55,17 @@ def test_a_boolean_still_works_when_the_parts_are_apart():
     project.boolean("union")
 
     assert len(project.models) == 1
+
+
+def test_a_union_of_two_overlapping_copies_of_a_clean_model_works():
+    project = Project.new()
+    first = project.add_shape("teapot")
+    second = project.add_shape("teapot")
+    project.select([second])
+    project.translate(x=2)
+    project.select([first, second])
+
+    result = project.boolean("union")
+
+    assert len(result.mesh.triangles) > 0
+    assert len(project.models) == 1
