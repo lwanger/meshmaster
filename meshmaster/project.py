@@ -284,7 +284,10 @@ class Project:
         before = self._snapshot()
         label = {"union": "Union", "intersection": "Intersection", "difference": "Subtraction"}[plan.operation]
         result = Mesh(np.asarray(vertices), np.asarray(triangles))
-        new = Model(result, load_unit=self.unit, name=f"{label} {_next_number(label, self.models)}")
+        # The result is wireframe only when every model that went into it was; otherwise it is shaded.
+        wireframe = all(m.wireframe for m in plan.models)
+        new = Model(result, load_unit=self.unit, name=f"{label} {_next_number(label, self.models)}",
+                    wireframe=wireframe)
         if not plan.keep_originals:
             self._remove_models(plan.models)
         self.models.append(new)

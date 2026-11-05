@@ -6,7 +6,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** ready-for-agent (implemented; fold buttons still need a look on victus)
 
 **Why:** Testing with two large arrays, each in its own group, made the list hard to scan. A union done while the view was wireframe came back shaded, because a new model starts shaded.
 
@@ -14,8 +14,8 @@
 - Collapsed state is a window setting keyed by group name, so it survives undo and redo. It is not saved in the project file.
 - Only one level of groups exists today, so the tree is one level deep.
 
-- [ ] Each group row has a fold button. Collapsing it hides its members in the list; expanding shows them again.
-- [ ] Collapsing a group does not change its members' selection, visibility or wireframe state.
-- [ ] A union of wireframe models gives a wireframe result.
-- [ ] A union of shaded or mixed models gives a shaded result.
+- [x] Each group row has a fold button. Collapsing it hides its members in the list; expanding shows them again.
+- [x] Collapsing a group does not change its members' selection, visibility or wireframe state.
+- [x] A union of wireframe models gives a wireframe result.
+- [x] A union of shaded or mixed models gives a shaded result.
 - [ ] Checked on victus: the fold buttons look right beside the group names.

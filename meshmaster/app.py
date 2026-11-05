@@ -65,8 +65,18 @@ class NameLabel(QLabel):
 class ModelRow(QWidget):
     """One line of the model list: selection checkbox, name, and eye. Group rows are bold and not indented."""
 
-    def __init__(self, name, selected, visible, indented=False, is_group=False, tag="", wireframe=False):
+    def __init__(self, name, selected, visible, indented=False, is_group=False, tag="", wireframe=False,
+                 expanded=None):
         super().__init__()
+        # Group rows get a fold button; `expanded` is None for rows that are not groups.
+        self.fold = QToolButton()
+        self.fold.setAutoRaise(True)
+        self.fold.setToolTip("Collapse or expand the group")
+        self.fold.setAccessibleName(f"Expand or collapse {name}")
+        if is_group:
+            self.fold.setText("\u25be" if expanded else "\u25b8")
+        else:
+            self.fold.setVisible(False)
         self.check = QCheckBox()
         self.check.setChecked(selected)
         self.label = NameLabel(name)
@@ -91,6 +101,7 @@ class ModelRow(QWidget):
         self.set_visible(visible)
         layout = QHBoxLayout(self)
         layout.setContentsMargins(4 + (18 if indented else 0), 2, 4, 2)
+        layout.addWidget(self.fold)
         layout.addWidget(self.check)
         layout.addWidget(self.label, 1)
         layout.addWidget(self.tag)
@@ -157,6 +168,7 @@ class MainWindow(QMainWindow):
         self.viewport.model_picked.connect(self._on_viewport_pick)
         self._path = None
         self._boolean = None
+        self._collapsed_groups = set()  # names of groups collapsed in the list
         column = QWidget()
         column_layout = QVBoxLayout(column)
         sections = (self.transform_panel, self.shape_panel, self.boolean_panel, self.array_panel)
@@ -627,8 +639,11 @@ class MainWindow(QMainWindow):
                 all_selected = bool(members) and all(id(m) in selected for m in members)
                 any_visible = any(not m.hidden for m in members)
                 all_wire = bool(members) and all(m.wireframe for m in members)
+                expanded = group.name not in self._collapsed_groups
                 self._add_row(("group", group), group.name, all_selected, any_visible, is_group=True,
-                              wireframe=all_wire)
+                              wireframe=all_wire, expanded=expanded)
+                if not expanded:
+                    continue
                 for model in members:
                     self._add_row(("model", model), model.name, id(model) in selected,
                                   not model.hidden, indented=True, wireframe=model.wireframe)
@@ -644,10 +659,21 @@ class MainWindow(QMainWindow):
         finally:
             self._syncing = False
 
-    def _add_row(self, entry, name, selected, visible, indented=False, is_group=False, wireframe=False):
+    def _toggle_group(self, group):
+        """Collapse or expand a group in the list. Only the list changes; the group and its members do not."""
+        if group.name in self._collapsed_groups:
+            self._collapsed_groups.discard(group.name)
+        else:
+            self._collapsed_groups.add(group.name)
+        self.refresh()
+
+    def _add_row(self, entry, name, selected, visible, indented=False, is_group=False, wireframe=False,
+                 expanded=None):
         tag = self._subtract_tags.get(id(entry[1]), "")
         row = ModelRow(name, selected, visible, indented=indented, is_group=is_group, tag=tag,
-                       wireframe=wireframe)
+                       wireframe=wireframe, expanded=expanded)
+        if is_group:
+            row.fold.clicked.connect(lambda checked=False, g=entry[1]: self._toggle_group(g))
         row.check.toggled.connect(lambda checked, e=entry: self._on_row_toggled(e, checked))
         row.eye.clicked.connect(lambda checked, e=entry: self._on_row_eye(e, checked))
         row.wire.clicked.connect(lambda checked, e=entry: self._on_row_wire(e, checked))

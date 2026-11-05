@@ -105,3 +105,45 @@ def test_the_project_wire_button_follows_the_models(window):
     window._rows[0].wire.click()
 
     assert not window.all_wire.isChecked()
+
+
+def test_a_boolean_of_wireframe_models_gives_a_wireframe_result():
+    project = Project.new()
+    first = project.add_shape("box")
+    second = project.add_shape("box")
+    project.select([second])
+    project.translate(x=10)
+    project.select([first, second])
+    project.set_wireframe(first, True)
+    project.set_wireframe(second, True)
+
+    result = project.boolean("union")
+
+    assert result.wireframe is True
+
+
+def test_a_boolean_of_shaded_models_gives_a_shaded_result():
+    project = Project.new()
+    first = project.add_shape("box")
+    second = project.add_shape("box")
+    project.select([second])
+    project.translate(x=10)
+    project.select([first, second])
+
+    result = project.boolean("union")
+
+    assert result.wireframe is False
+
+
+def test_a_boolean_of_mixed_models_gives_a_shaded_result():
+    project = Project.new()
+    first = project.add_shape("box")
+    second = project.add_shape("box")
+    project.select([second])
+    project.translate(x=10)
+    project.select([first, second])
+    project.set_wireframe(first, True)
+
+    result = project.boolean("union")
+
+    assert result.wireframe is False
