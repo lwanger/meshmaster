@@ -3,7 +3,6 @@ import io
 import json
 import re
 from functools import reduce
-from datetime import date
 from pathlib import Path
 
 import numpy as np
@@ -133,14 +132,11 @@ def _array_name(name, taken):
 
 class Project:
     def __init__(self):
-        self.version = 1
         self.unit = "centimeter"
         self.models = []
         self.groups = []
         self.transform_groups = True
         self.selection = []
-        self.history = []
-        self._snapshots = {}
         self._undo = []
         self._redo = []
         self.scripts = {}
@@ -154,10 +150,7 @@ class Project:
     def open(cls, path):
         data = json.loads(Path(path).read_text())
         project = cls()
-        project.version = data["version"]
         project.unit = data["unit"]
-        project.history = data["history"]
-        project._snapshots = data["snapshots"]
         project.models = _decode_models(data["current"])
         project.groups = [Group(g["name"], [project.models[i] for i in g["members"]])
                           for g in data.get("groups", [])]
@@ -412,42 +405,15 @@ class Project:
         model.hidden = False
         self.dirty = True
 
-    def version_geometry(self, version):
-        encoded = self._snapshots.get(str(version))
-        return None if encoded is None else _decode_models(encoded)
-
-    def _plan_save(self, keep_previous_geometry, note=""):
-        version = self.version + 1
-        history = [dict(entry) for entry in self.history]
-        snapshots = dict(self._snapshots)
-        if not keep_previous_geometry:
-            for entry in history:
-                entry["geometry_kept"] = False
-                snapshots.pop(str(entry["version"]), None)
-        current = _encode_models(self.models)
-        history.append({"version": version, "note": note, "date": date.today().isoformat(),
-                        "geometry_kept": True})
-        snapshots[str(version)] = current
+    def save(self, path):
+        """Write the current models, groups, names, units and selection. Undo history is not saved."""
         selection = [i for i, m in enumerate(self.models) if any(m is x for x in self.selection)]
         index = {id(m): i for i, m in enumerate(self.models)}
         groups = [{"name": g.name, "members": [index[id(m)] for m in g.members if id(m) in index]}
                   for g in self.groups]
-        data = {"version": version, "unit": self.unit, "history": history,
-                "snapshots": snapshots, "current": current, "selection": selection,
-                "scripts": self.scripts, "groups": groups,
-                "transform_groups": self.transform_groups}
-        return version, history, snapshots, data
-
-    def projected_save_size(self, keep_previous_geometry=True, note=""):
-        *_, data = self._plan_save(keep_previous_geometry, note)
-        return len(json.dumps(data).encode("utf-8"))
-
-    def save(self, path, note="", keep_previous_geometry=True):
-        version, history, snapshots, data = self._plan_save(keep_previous_geometry, note)
+        data = {"unit": self.unit, "current": _encode_models(self.models), "selection": selection,
+                "scripts": self.scripts, "groups": groups, "transform_groups": self.transform_groups}
         Path(path).write_text(json.dumps(data))
-        self.version = version
-        self.history = history
-        self._snapshots = snapshots
         self.dirty = False
 
     def set_unit(self, unit):

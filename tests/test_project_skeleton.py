@@ -1,59 +1,47 @@
+import json
+
+from meshmaster.preferences import Preferences
 from meshmaster.project import Project
 
 
-def test_new_project_is_empty_at_version_1():
+def test_new_project_is_empty():
     project = Project.new()
 
-    assert project.version == 1
     assert project.models == []
 
 
-def test_each_save_increases_version_by_one(tmp_path):
+def test_a_saved_project_holds_only_the_current_models_and_settings(tmp_path):
     project = Project.new()
-    path = tmp_path / "skeleton.meshproj"
+    project.add_shape("box")
+    path = tmp_path / "skeleton.meshmaster"
 
     project.save(path)
-    assert project.version == 2
+
+    data = json.loads(path.read_text())
+    assert set(data) == {"unit", "current", "selection", "scripts", "groups", "transform_groups"}
+
+
+def test_saving_twice_writes_the_same_content(tmp_path):
+    project = Project.new()
+    project.add_shape("box")
+    path = tmp_path / "skeleton.meshmaster"
 
     project.save(path)
-    assert project.version == 3
-
-
-def test_save_note_is_kept_with_its_version(tmp_path):
-    project = Project.new()
-    path = tmp_path / "skeleton.meshproj"
-
-    project.save(path, note="roughed in base")
-    reopened = Project.open(path)
-
-    assert reopened.history[-1]["note"] == "roughed in base"
-
-
-def test_each_save_records_its_date(tmp_path):
-    from datetime import date
-
-    project = Project.new()
-    path = tmp_path / "skeleton.meshproj"
-
+    first = path.read_text()
     project.save(path)
-    reopened = Project.open(path)
 
-    assert reopened.history[-1]["date"] == date.today().isoformat()
+    assert path.read_text() == first
 
 
-def test_preferences_have_defaults_and_do_not_change_a_project(tmp_path):
-    from meshmaster.preferences import Preferences
-
+def test_preferences_have_defaults_and_stay_out_of_the_project_file(tmp_path):
     prefs = Preferences.defaults()
     assert prefs.size_warning_mb == 25
-    assert prefs.keep_previous_geometry is True
     assert prefs.default_unit == "centimeter"
     assert prefs.default_export_format == "binary"
 
     project = Project.new()
-    path = tmp_path / "skeleton.meshproj"
+    project.add_shape("box")
+    path = tmp_path / "skeleton.meshmaster"
     project.save(path)
-    before = Project.open(path).history
 
-    prefs.size_warning_mb = 50
-    assert Project.open(path).history == before
+    assert "size_warning_mb" not in path.read_text()
