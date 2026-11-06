@@ -4,11 +4,11 @@
 
 **Blocked by:** 05
 
-**Status:** needs-triage
+**Status:** done
 
-- [ ] A view toggle switches the whole project between shaded and wireframe.
-- [ ] The toggle can apply to the selection, a single model, or a group instead.
-- [ ] Rendering mode does not change the geometry, export, or printability results.
+- [x] A view toggle switches the whole project between shaded and wireframe. (Wire button at the top of the model list; tests/test_wireframe.py)
+- [x] The toggle can apply to the selection, a single model, or a group instead. (Wire buttons per model and group; View > Toggle wireframe for selection, shortcut W; tests/test_selection_wireframe.py)
+- [x] Rendering mode does not change the geometry, export, or printability results. (tests/test_wireframe.py)
 
 ## Open
 

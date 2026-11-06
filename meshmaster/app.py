@@ -258,6 +258,10 @@ class MainWindow(QMainWindow):
             view.addAction(action)
             self.addAction(action)
             self.view_actions[name] = action
+        self.wire_selection_action = QAction("Toggle wireframe for selection", self, shortcut="W",
+                                             triggered=lambda checked=False: self._toggle_selection_wireframe())
+        view.addAction(self.wire_selection_action)
+        self.addAction(self.wire_selection_action)
         self.view_top_action = self.view_actions["top"]
         self.view_front_action = self.view_actions["front"]
         tools = self.menuBar().addMenu("Tools")
@@ -754,6 +758,16 @@ class MainWindow(QMainWindow):
         """Every model goes to wireframe, unless they all are already, in which case every model goes back to shaded."""
         models = self.project.models
         everything_wire = bool(models) and all(m.wireframe for m in models)
+        for model in models:
+            self.project.set_wireframe(model, not everything_wire)
+        self.refresh()
+
+    def _toggle_selection_wireframe(self):
+        """The selected models go to wireframe, unless they all are already, in which case they go back to shaded."""
+        models = list(self.project.selection)
+        if not models:
+            return
+        everything_wire = all(m.wireframe for m in models)
         for model in models:
             self.project.set_wireframe(model, not everything_wire)
         self.refresh()

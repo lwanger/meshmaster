@@ -1,3 +1,4 @@
+import numpy as np
 import pytest
 from PySide6.QtWidgets import QApplication
 
@@ -147,3 +148,19 @@ def test_a_boolean_of_mixed_models_gives_a_shaded_result():
     result = project.boolean("union")
 
     assert result.wireframe is False
+
+
+def test_wireframe_does_not_change_the_geometry_or_the_exported_file(tmp_path):
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select([box])
+    shaded_path = tmp_path / "shaded.stl"
+    project.export_stl(shaded_path)
+    triangles = box.mesh.triangles.copy()
+
+    project.set_wireframe(box, True)
+    wire_path = tmp_path / "wire.stl"
+    project.export_stl(wire_path)
+
+    assert np.array_equal(box.mesh.triangles, triangles)
+    assert shaded_path.read_bytes() == wire_path.read_bytes()

@@ -106,3 +106,20 @@ def test_check_watertight_reports_the_selection_and_all_models_when_nothing_is_s
     window.watertight_action.trigger()
 
     assert shown == [f"{box.name}: watertight", f"{box.name}: watertight"]
+
+
+def test_the_watertight_report_is_right_after_moves_and_booleans():
+    project = Project.new()
+    first = project.add_shape("box")
+    second = project.add_shape("box")
+    project.select([second])
+    project.translate(x=10)
+    assert watertight_report(project, [second]) == f"{second.name}: watertight"
+
+    project.select([first, second])
+    project.scale(factor=2)
+    assert watertight_report(project, [first, second]).splitlines() == [
+        f"{first.name}: watertight", f"{second.name}: watertight"]
+
+    result = project.boolean("union")
+    assert watertight_report(project, [result]) == f"{result.name}: watertight"

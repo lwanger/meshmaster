@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** needs-triage
+**Status:** waiting for the victus boolean timing
 
 **Measured (sandbox CPU, chindex_finger.stl, 415,192 triangles, 68 x 43 x 79 cm):**
 
@@ -39,7 +39,7 @@ Tests in `tests/test_display_normals.py` compare the reused drawing with a fresh
 
 - [x] A selection click on the finger takes under 0.2 s.
 - [x] Rotating one model redraws only that model.
-- [ ] The Check watertight item reports the right state after an edit. This is not yet tested after an edit, only on a box and an open box.
-- [ ] A boolean on two large models is measured on victus and the time recorded.
+- [x] The Check watertight item reports the right state after an edit. (tests/test_status.py: after a move, a scale and a boolean)
+- [ ] A boolean on two large models is measured on victus and the time recorded. (still open: needs the time from victus)
 
 **Decision (later):** a decimated display while moving is on hold. The caching and on-demand watertight check made the window responsive enough. Reopen this as a new ticket only if moving large models becomes laggy again.
