@@ -9,3 +9,6 @@ __pycache__/
 
 # IDE settings are per machine
 .idea/
+
+# Locked versions are made per machine by uv sync
+uv.lock
