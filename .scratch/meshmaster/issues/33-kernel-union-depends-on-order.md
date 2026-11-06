@@ -27,3 +27,5 @@
 **Next steps (for the issue):**
 - Send the reproduction to the smlibpy project.
 - Decide later whether to try the exact-part route or add the sampling check.
+
+**Where the cause sits:** The smlibpy Python wrapper (`mesh.py`, `_bool`) builds a kernel mesh from each operand with the same code, then calls `k.poly_boolean(a, b, op)`. That call is in the compiled `_core` library (about 20 MB), which has no source in the package. So the order-dependence is inside the kernel, not the Python layer. Not debugged further here; to be reported to the smlibpy maintainers with the reproduction.
