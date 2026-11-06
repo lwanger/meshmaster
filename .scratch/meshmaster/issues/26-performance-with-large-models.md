@@ -41,3 +41,5 @@ Tests in `tests/test_display_normals.py` compare the reused drawing with a fresh
 - [x] Rotating one model redraws only that model.
 - [ ] The Check watertight item reports the right state after an edit. This is not yet tested after an edit, only on a box and an open box.
 - [ ] A boolean on two large models is measured on victus and the time recorded.
+
+**Decision (later):** a decimated display while moving is on hold. The caching and on-demand watertight check made the window responsive enough. Reopen this as a new ticket only if moving large models becomes laggy again.
