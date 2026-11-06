@@ -6,7 +6,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent (implemented; fold buttons still need a look on victus)
+**Status:** done (checked on victus)
 
 **Why:** Testing with two large arrays, each in its own group, made the list hard to scan. A union done while the view was wireframe came back shaded, because a new model starts shaded.
 
@@ -18,4 +18,4 @@
 - [x] Collapsing a group does not change its members' selection, visibility or wireframe state.
 - [x] A union of wireframe models gives a wireframe result.
 - [x] A union of shaded or mixed models gives a shaded result.
-- [ ] Checked on victus: the fold buttons look right beside the group names.
+- [x] Checked on victus: the fold buttons look right beside the group names.
