@@ -12,6 +12,7 @@ dependencies = [
 
 [project.scripts]
 meshmaster = "meshmaster.__main__:main"
+meshmaster-repair = "meshmaster.repair:main"
 
 [build-system]
 requires = ["hatchling"]
