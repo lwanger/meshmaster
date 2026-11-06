@@ -43,3 +43,12 @@ Tests in `tests/test_display_normals.py` compare the reused drawing with a fresh
 - [ ] A boolean on two large models is measured on victus and the time recorded. (still open: needs the time from victus)
 
 **Decision (later):** a decimated display while moving is on hold. The caching and on-demand watertight check made the window responsive enough. Reopen this as a new ticket only if moving large models becomes laggy again.
+
+**Victus attempt (dos_fingers_repaired, two models of about 409,000 triangles each):** no time recorded. The worker process crashed in the kernel (Windows exit code 3221225477, an access violation). All four runs crashed within about 20 seconds or less:
+
+- Union, copy first: crashed
+- Union, copy second: crashed
+- Intersection, copy first: crashed
+- Intersection, copy second: crashed
+
+The crash is a native failure in the kernel, not a Python error, so the boolean timing stays open. Related: ticket 33 (kernel order dependence). The Python side now reports a dead worker as an error (commit 15126a9).

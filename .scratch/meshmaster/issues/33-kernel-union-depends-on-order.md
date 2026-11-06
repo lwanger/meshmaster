@@ -29,3 +29,5 @@
 - Decide later whether to try the exact-part route or add the sampling check.
 
 **Where the cause sits:** The smlibpy Python wrapper (`mesh.py`, `_bool`) builds a kernel mesh from each operand with the same code, then calls `k.poly_boolean(a, b, op)`. That call is in the compiled `_core` library (about 20 MB), which has no source in the package. So the order-dependence is inside the kernel, not the Python layer. Not debugged further here; to be reported to the smlibpy maintainers with the reproduction.
+
+**Additional kernel failure (victus, Windows):** on dos_fingers_repaired (two models of about 409,000 triangles each), the worker process crashed with an access violation (exit code 3221225477) in both orders, for both union and intersection, within about 20 seconds. This is a crash, not a wrong result, so it's a separate report from the order issue above.
