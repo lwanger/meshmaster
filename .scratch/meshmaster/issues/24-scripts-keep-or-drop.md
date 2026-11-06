@@ -4,8 +4,8 @@
 
 **Blocked by:** None (decision first)
 
-**Status:** needs-triage
+**Status:** done (decided: keep scripts, with export; see ticket 31)
 
-- [ ] Decide: keep scripts with export, keep scripts without export, or drop them.
-- [ ] If kept, say who writes scripts and where they run (the project only, or also a standalone file).
-- [ ] If dropped, remove the menu items, the project field and the tests, and say what happens to existing project files that contain scripts.
+- [x] Decide: keep scripts with export, keep scripts without export, or drop them. Decided: keep, with export.
+- [x] If kept, say who writes scripts and where they run (the project only, or also a standalone file). Both: stored in the project and exported as standalone files.
+- [x] If dropped, remove the menu items, the project field and the tests. Not applicable: scripts are kept.
