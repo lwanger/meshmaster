@@ -72,13 +72,23 @@ class BooleanWorker:
             return None
         if self._outcome is not None:
             return self._outcome
-        if self._connection is not None and self._connection.poll():
-            self._outcome = self._connection.recv()
-        elif self._process is not None and not self._process.is_alive():
-            self._outcome = ("error", "The boolean stopped unexpectedly.")
+        try:
+            if self._connection is not None and self._connection.poll():
+                self._outcome = self._connection.recv()
+            elif self._process is not None and not self._process.is_alive():
+                self._outcome = self._stopped()
+        except (EOFError, OSError):  # the worker went away without sending a result
+            self._outcome = self._stopped()
         if self._outcome is not None:
             self._finish()
         return self._outcome
+
+    def _stopped(self):
+        code = None
+        if self._process is not None:
+            self._process.join(timeout=2)
+            code = self._process.exitcode
+        return ("error", f"The boolean stopped unexpectedly (worker exit code {code}).")
 
     def running(self):
         return self._process is not None and self._process.is_alive() and not self.cancelled

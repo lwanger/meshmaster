@@ -117,3 +117,23 @@ def test_an_error_inside_the_worker_comes_back_as_an_error_message():
 
     assert outcome[0] == "error"
     assert "unknown boolean" in outcome[1]
+
+
+def test_a_worker_process_that_dies_is_reported_as_an_error_not_raised():
+    project = Project.new()
+    teapot = project.add_shape("teapot")
+    sphere = project.add_shape("sphere")
+    project.select([teapot, sphere])
+    worker = BooleanWorker(project.plan_boolean("union"))
+    worker.start()
+    worker._process.kill()
+
+    deadline = time.time() + 60
+    outcome = None
+    while outcome is None and time.time() < deadline:
+        outcome = worker.poll()
+        time.sleep(0.05)
+
+    assert outcome[0] == "error"
+    assert "stopped unexpectedly" in outcome[1]
+    assert worker.poll() == outcome
