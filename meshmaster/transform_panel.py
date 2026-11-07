@@ -136,27 +136,42 @@ class TransformPanel(QWidget):
         self.project.transform_groups = checked
 
     def update_enabled(self):
-        self.apply_button.setEnabled(bool(self.project.selection))
+        planes = bool(self.project.plane_selection)
+        self.apply_button.setEnabled(bool(self.project.selection) or planes)
+        # Planes can be moved and rotated, not scaled.
+        self._radios["scale"].setEnabled(not planes)
+        if planes and self.mode() == "scale":
+            self.set_mode("move")
 
     # ---- apply -------------------------------------------------------------
 
     def apply(self):
+        mode = self.mode()
         try:
-            mode = self.mode()
             if mode == "move":
                 x, y, z = (float(edit.text() or 0) for edit in self.move_fields)
-                self.project.translate(x=x, y=y, z=z)
             elif mode == "rotate":
                 degrees = float(self.rotate_degrees.text() or 0)
+            elif mode == "scale":
+                if self.scale_uniform.isChecked():
+                    factor = float(self.scale_factor.text() or 1)
+                else:
+                    x, y, z = (float(edit.text() or 1) for edit in self.scale_axes)
+        except ValueError:
+            self.status.setText("Enter numbers only.")
+            return
+        try:
+            if mode == "move":
+                self.project.translate(x=x, y=y, z=z)
+            elif mode == "rotate":
                 self.project.rotate(self.rotate_axis.currentText().lower(), degrees)
             elif mode == "scale":
                 if self.scale_uniform.isChecked():
-                    self.project.scale(factor=float(self.scale_factor.text() or 1))
+                    self.project.scale(factor=factor)
                 else:
-                    x, y, z = (float(edit.text() or 1) for edit in self.scale_axes)
                     self.project.scale(x=x, y=y, z=z)
         except ValueError as error:
-            self.status.setText(str(error) if "nothing" in str(error) else "Enter numbers only.")
+            self.status.setText(str(error))
             return
         self.status.setText("")
         self._on_change()

@@ -325,6 +325,8 @@ class Project:
         return [m for m in self.models if id(m) in wanted]
 
     def _selection_center(self):
+        if self.plane_selection and not self._targets():
+            return np.mean([p.origin for p in self.plane_selection], axis=0)
         pts = np.vstack([m.mesh.vertices for m in self._targets()])
         return (pts.max(axis=0) + pts.min(axis=0)) / 2
 
@@ -337,6 +339,7 @@ class Project:
             "planes": list(self.planes),
             "plane_hidden": [(p, p.hidden) for p in self.planes],
             "plane_names": [(p, p.base, p.renamed) for p in self.planes],
+            "plane_geometry": [(p, p.origin.copy(), p.normal.copy()) for p in self.planes],
         }
 
     def _restore(self, snap):
@@ -355,6 +358,8 @@ class Project:
             plane.hidden = hidden
         for plane, base, renamed in snap["plane_names"]:
             plane.base, plane.renamed = base, renamed
+        for plane, origin, normal in snap["plane_geometry"]:
+            plane.origin, plane.normal = origin.copy(), normal.copy()
         self.plane_selection = [p for p in self.plane_selection if any(p is q for q in self.planes)]
 
     def _commit(self, before):
@@ -363,6 +368,18 @@ class Project:
         self.dirty = True
 
     def _transform(self, change, reflects=False):
+        if self.plane_selection:
+            # Planes are selected on their own (selecting planes clears the models), so only planes move.
+            center = self._selection_center()
+            before = self._snapshot()
+            for plane in self.plane_selection:
+                origin = change(plane.origin[None, :], center)[0]
+                tip = change((plane.origin + plane.normal)[None, :], center)[0]
+                normal = tip - origin
+                plane.origin = origin
+                plane.normal = normal / np.linalg.norm(normal)
+            self._commit(before)
+            return
         if not self.selection:
             raise ValueError("nothing selected to transform")
         center = self._selection_center()
@@ -449,6 +466,8 @@ class Project:
         self._transform(lambda v, c: (v - c) @ R.T + c)
 
     def scale(self, factor=None, x=None, y=None, z=None):
+        if self.plane_selection:
+            raise ValueError("Planes can only be moved or rotated.")
         if factor is not None:
             f = np.array([factor, factor, factor], dtype=float)
         else:
