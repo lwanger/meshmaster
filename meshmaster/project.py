@@ -53,9 +53,13 @@ def _decode_models(encoded):
 class Plane:
     """An axis-aligned cutting plane: the points where the axis coordinate equals offset."""
 
-    def __init__(self, axis, offset):
+    def __init__(self, axis, offset, name="Plane"):
         self.axis = axis
         self.offset = float(offset)
+        self.name = name
+
+    def describe(self):
+        return f"{self.axis} = {self.offset:.2f}"
 
 
 class Group:
@@ -166,7 +170,8 @@ class Project:
         project.transform_groups = data.get("transform_groups", True)
         project.selection = [project.models[i] for i in data["selection"]]
         project.scripts = data.get("scripts", {})
-        project.planes = [Plane(p["axis"], p["offset"]) for p in data.get("planes", [])]
+        project.planes = [Plane(p["axis"], p["offset"], p.get("name") or f"Plane {i + 1}")
+                          for i, p in enumerate(data.get("planes", []))]
         return project
 
     def add_script(self, name, source):
@@ -359,7 +364,7 @@ class Project:
         if axis not in ("x", "y", "z"):
             raise ValueError("A plane's axis must be x, y or z.")
         before = self._snapshot()
-        plane = Plane(axis, offset)
+        plane = Plane(axis, offset, f"Plane {_next_number('Plane', self.planes)}")
         self.planes.append(plane)
         self._commit(before)
         return plane
@@ -482,7 +487,7 @@ class Project:
                   for g in self.groups]
         data = {"unit": self.unit, "current": _encode_models(self.models), "selection": selection,
                 "scripts": self.scripts, "groups": groups, "transform_groups": self.transform_groups,
-                "planes": [{"axis": p.axis, "offset": p.offset} for p in self.planes]}
+                "planes": [{"axis": p.axis, "offset": p.offset, "name": p.name} for p in self.planes]}
         Path(path).write_text(json.dumps(data))
         self.dirty = False
 

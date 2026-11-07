@@ -126,6 +126,7 @@ class MainWindow(QMainWindow):
         self._active_group = None
         self._rows = []
         self._entries = []
+        self._plane_texts = []
         self.setWindowTitle("MeshMaster")
 
         self.select_all_box = QCheckBox("Models")
@@ -238,8 +239,10 @@ class MainWindow(QMainWindow):
         self.delete_action = QAction("Delete", self, shortcut=QKeySequence.Delete, triggered=self._delete)
         self.group_action = QAction("Group", self, shortcut="Ctrl+G", triggered=self._group)
         self.ungroup_action = QAction("Ungroup", self, shortcut="Ctrl+Shift+G", triggered=self._ungroup)
+        self.add_plane_action = QAction("Add plane...", self, triggered=lambda c=False: self._add_plane_dialog())
         actions = (self.undo_action, self.redo_action, self.select_all_action, self.select_none_action,
-                   self.invert_action, self.duplicate_action, self.delete_action, self.group_action, self.ungroup_action)
+                   self.invert_action, self.duplicate_action, self.delete_action, self.group_action, self.ungroup_action,
+                   self.add_plane_action)
         for action in actions:
             edit.addAction(action)
             self.addAction(action)
@@ -660,6 +663,14 @@ class MainWindow(QMainWindow):
                 if id(model) not in grouped:
                     self._add_row(("model", model), model.name, id(model) in selected, not model.hidden,
                                   wireframe=model.wireframe)
+            self._plane_texts = []
+            for plane in self.project.planes:
+                text = f"{plane.name} ({plane.describe()})"
+                item = QListWidgetItem(text)
+                item.setFlags(Qt.ItemIsEnabled)  # listed for reference; planes are not selected from here yet
+                item.setForeground(QColor("#55554f"))
+                self.model_list.addItem(item)
+                self._plane_texts.append(text)
             self._sync_headers()
             self.transform_panel.update_enabled()
             self.array_panel.update_enabled()
@@ -667,6 +678,20 @@ class MainWindow(QMainWindow):
             self.viewport.show_project(self.project, kept=kept, cut=cut)
         finally:
             self._syncing = False
+
+    def _add_plane_dialog(self):
+        axis, ok = QInputDialog.getItem(self, "Add plane", "Axis:", ["x", "y", "z"], 0, False)
+        if not ok:
+            return
+        offset, ok = QInputDialog.getDouble(self, "Add plane", f"Offset along {axis} ({self.project.unit}):",
+                                            0.0, -1e9, 1e9, 2)
+        if not ok:
+            return
+        self.project.add_plane(axis, offset)
+        self.refresh()
+
+    def plane_list_texts(self):
+        return list(self._plane_texts)
 
     def _toggle_group(self, group):
         """Collapse or expand a group in the list. Only the list changes; the group and its members do not."""

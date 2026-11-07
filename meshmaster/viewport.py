@@ -10,6 +10,7 @@ SELECTED_COLOR = "#f0a040"
 # Subtract: kept models use the selected colour, cut models are red.
 KEPT_COLOUR = SELECTED_COLOR
 CUT_COLOUR = "#d7301f"
+PLANE_COLOUR = "#5b8fd6"
 
 # Direction the camera sits in (from the focus point) and the screen-up direction, for each standard view.
 STANDARD_VIEWS = {
@@ -236,6 +237,7 @@ class Viewport(QtInteractor):
             self._colours[id(model)] = colour
             self._shaded[id(model)] = "Normals" in mesh.point_data
         self._display_cache = drawn
+        self._plane_actors = [self._add_plane(plane, project.models) for plane in project.planes]
         if self._fitted:
             self._set_camera_state(saved)
         elif self._actors:
@@ -243,6 +245,23 @@ class Viewport(QtInteractor):
             self._fitted = True
             self._home = self._camera_state()
         self.render()
+
+    def _add_plane(self, plane, models):
+        """A translucent square through the plane, sized to the models so it can be seen beside them."""
+        points = np.vstack([m.mesh.vertices for m in models]) if models else np.zeros((1, 3))
+        low, high = points.min(axis=0), points.max(axis=0)
+        centre = (low + high) / 2
+        size = float((high - low).max()) * 1.5 or 2.0
+        index = "xyz".index(plane.axis)
+        origin = centre.copy()
+        origin[index] = plane.offset
+        normal = np.zeros(3)
+        normal[index] = 1.0
+        square = pv.Plane(center=origin, direction=normal, i_size=size, j_size=size)
+        return self.add_mesh(square, color=PLANE_COLOUR, opacity=0.25, show_edges=False, pickable=False)
+
+    def drawn_plane_count(self):
+        return len(self._plane_actors)
 
     def _display_for(self, model, drawn):
         """The drawn polydata for a model, reused from the last redraw whenever its geometry allows.
