@@ -50,6 +50,12 @@ def _decode_models(encoded):
     return models
 
 
+def _named_plane(plane, existing):
+    """A new plane's default name: its number and what it is, e.g. "Plane 2 (XZ at y = 10.00)"."""
+    plane.name = f"Plane {_next_number('Plane', existing)} ({plane.describe()})"
+    return plane
+
+
 class Plane:
     """A cutting plane: a point on it and its unit normal. Planes made from XY, XZ or YZ and an offset
     are axis-aligned; a plane whose normal is not along an axis is described as transformed."""
@@ -181,7 +187,7 @@ def _copy_name(name, taken):
 def _next_number(prefix, items):
     numbers = []
     for item in items:
-        match = re.fullmatch(re.escape(prefix) + r" (\d+)", item.name)
+        match = re.fullmatch(re.escape(prefix) + r" (\d+)(?: \(.*\))?", item.name)
         if match:
             numbers.append(int(match.group(1)))
     return max(numbers, default=0) + 1
@@ -265,7 +271,7 @@ class Project:
         before = self._snapshot()
         copies = []
         for plane in targets:
-            copy = plane.copy(f"Plane {_next_number('Plane', self.planes + copies)}")
+            copy = _named_plane(plane.copy(plane.name), self.planes + copies)
             copies.append(copy)
         self.planes.extend(copies)
         self.plane_selection = copies
@@ -464,13 +470,13 @@ class Project:
     def add_plane(self, axis, offset):
         if axis not in ("x", "y", "z"):
             raise ValueError("A plane's axis must be x, y or z.")
-        return self._add(Plane(axis, offset, f"Plane {_next_number('Plane', self.planes)}"))
+        return self._add(_named_plane(Plane(axis, offset), self.planes))
 
     def add_plane_at(self, origin, normal):
         """Add a plane through a point with a normal, which need not be along an axis."""
         if not np.linalg.norm(np.asarray(normal, dtype=float)):
             raise ValueError("A plane needs a normal.")
-        return self._add(Plane.at(origin, normal, f"Plane {_next_number('Plane', self.planes)}"))
+        return self._add(_named_plane(Plane.at(origin, normal), self.planes))
 
     def _add(self, plane):
         before = self._snapshot()

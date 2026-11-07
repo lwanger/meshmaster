@@ -39,21 +39,21 @@ def test_collapsing_the_planes_group_hides_its_planes_from_the_list(window):
 def test_checking_a_plane_row_selects_that_plane(window):
     window.set_row_checked(index_of(window, "Plane 2 (YZ at x = 2.00)"), True)
 
-    assert [p.name for p in window.project.plane_selection] == ["Plane 2"]
+    assert [p.name for p in window.project.plane_selection] == ["Plane 2 (YZ at x = 2.00)"]
     assert window.project.selection == []
 
 
 def test_checking_the_planes_group_selects_every_plane(window):
     window.set_row_checked(index_of(window, "Planes"), True)
 
-    assert [p.name for p in window.project.plane_selection] == ["Plane 1", "Plane 2"]
+    assert [p.name for p in window.project.plane_selection] == ["Plane 1 (XY at z = 0.00)", "Plane 2 (YZ at x = 2.00)"]
 
 
 def test_the_eye_on_a_plane_row_hides_only_that_plane(window):
     window.row_eye(index_of(window, "Plane 1 (XY at z = 0.00)")).click()
 
     hidden = {p.name: p.hidden for p in window.project.planes}
-    assert hidden == {"Plane 1": True, "Plane 2": False}
+    assert hidden == {"Plane 1 (XY at z = 0.00)": True, "Plane 2 (YZ at x = 2.00)": False}
     assert window.viewport.drawn_plane_count() == 1
 
 

@@ -23,10 +23,11 @@ SHAPE_KINDS = {
     "Pyramid (3-sided)": ("pyramid", ["base", "height"]),
     "Pyramid (4-sided)": ("pyramid", ["base", "height"]),
     "Teapot": ("teapot", ["size"]),
+    "Plane": ("plane", ["offset"]),
 }
 
 FIELD_LABELS = {
-    "size_x": "X", "size_y": "Y", "size_z": "Z",
+    "size_x": "X", "size_y": "Y", "size_z": "Z", "offset": "Offset",
     "diameter": "Diameter", "height": "Height",
     "base": "Base diameter", "size": "Size",
 }
@@ -59,13 +60,16 @@ class _Panel(QWidget):
 
 
 class ShapePanel(_Panel):
-    def __init__(self, project, on_change, parent=None):
+    def __init__(self, project, on_change, parent=None, on_plane_added=None):
         super().__init__("Add shape", parent)
         self.project = project
         self._on_change = on_change
+        self._on_plane_added = on_plane_added or on_change
 
         self.kind = QComboBox()
         self.kind.addItems(list(SHAPE_KINDS))
+        self.plane_kind = QComboBox()
+        self.plane_kind.addItems(["XY", "XZ", "YZ"])
         self.uniform = QCheckBox("Uniform")
         self.uniform.setChecked(True)
 
@@ -83,6 +87,7 @@ class ShapePanel(_Panel):
         kind_row = QHBoxLayout()
         kind_row.addWidget(QLabel("Kind"))
         kind_row.addWidget(self.kind, 1)
+        kind_row.addWidget(self.plane_kind)
         self.layout_.addLayout(kind_row)
         self.layout_.addWidget(self.uniform)
         # All the sizes for the chosen shape share one row, with one reset button for them.
@@ -108,6 +113,7 @@ class ShapePanel(_Panel):
         keys = SHAPE_KINDS[self.kind.currentText()][1]
         is_box = self.kind.currentText() == "Box"
         self.uniform.setVisible(is_box)
+        self.plane_kind.setVisible(self.kind.currentText() == "Plane")
         for key in FIELD_LABELS:
             shown = key in keys
             if key in ("size_y", "size_z") and is_box and self.uniform.isChecked():
@@ -135,6 +141,12 @@ class ShapePanel(_Panel):
                 sides = 3 if "3-sided" in kind else 4
                 self.project.add_shape("pyramid", sides=sides, base=_number(self.fields["base"]),
                                        height=_number(self.fields["height"]))
+            elif kind == "Plane":
+                axis = {"XY": "z", "XZ": "y", "YZ": "x"}[self.plane_kind.currentText()]
+                self.project.add_plane(axis, _number(self.fields["offset"]))
+                self.status.setText("")
+                self._on_plane_added()
+                return
             else:
                 self.project.add_shape("teapot", size=_number(self.fields["size"]))
         except ValueError as error:

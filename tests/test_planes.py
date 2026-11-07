@@ -24,7 +24,7 @@ def test_planes_are_named_in_the_order_they_are_added():
     first = project.add_plane("x", 0.0)
     second = project.add_plane("y", 2.5)
 
-    assert [first.name, second.name] == ["Plane 1", "Plane 2"]
+    assert [first.name, second.name] == ["Plane 1 (YZ at x = 0.00)", "Plane 2 (XZ at y = 2.50)"]
 
 
 def test_a_plane_describes_its_axis_and_offset():
@@ -76,4 +76,4 @@ def test_planes_are_saved_with_their_names(tmp_path):
 
     reopened = Project.open(path)
 
-    assert [p.name for p in reopened.planes] == ["Plane 1", "Plane 2"]
+    assert [p.name for p in reopened.planes] == ["Plane 1 (YZ at x = 0.50)", "Plane 2 (YZ at x = 2.00)"]

@@ -65,9 +65,9 @@ def test_renaming_a_plane_in_the_list_changes_its_name_and_can_be_undone(monkeyp
         win._rename_plane_dialog(project.planes[0])
 
         assert project.planes[0].name == "Wall"
-        assert win.plane_list_texts() == ["Wall (XY at z = 0.00)"]
+        assert win.plane_list_texts() == ["Wall"]
         project.undo()
-        assert project.planes[0].name == "Plane 1"
+        assert project.planes[0].name == "Plane 1 (XY at z = 0.00)"
     finally:
         win.close()
 
@@ -78,3 +78,18 @@ def test_a_plane_cannot_be_renamed_to_an_empty_name():
 
     with pytest.raises(ValueError, match="name"):
         project.rename_plane(plane, "   ")
+
+
+def test_the_add_shape_panel_adds_a_plane_at_the_chosen_kind_and_offset():
+    QApplication.instance() or QApplication([])
+    from meshmaster.operation_panels import ShapePanel
+    project = Project.new()
+    panel = ShapePanel(project, on_change=lambda: None)
+
+    panel.kind.setCurrentText("Plane")
+    panel.plane_kind.setCurrentText("XZ")
+    panel.fields["offset"].setText("10")
+    panel.add()
+
+    assert [(p.axis, p.offset) for p in project.planes] == [("y", 10.0)]
+    assert project.planes[0].name == "Plane 1 (XZ at y = 10.00)"

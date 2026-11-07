@@ -170,7 +170,8 @@ class MainWindow(QMainWindow):
         self.splitter.addWidget(side)
         self.splitter.addWidget(self.viewport)
         self.transform_panel = TransformPanel(self.project, on_change=self.refresh)
-        self.shape_panel = ShapePanel(self.project, on_change=self.refresh)
+        self.shape_panel = ShapePanel(self.project, on_change=self.refresh,
+                                      on_plane_added=self._frame_after_plane_added)
         self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh, run=self._run_boolean)
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.viewport.model_picked.connect(self._on_viewport_pick)
@@ -692,7 +693,7 @@ class MainWindow(QMainWindow):
                 self._rows[-1].wire.setVisible(False)
                 if not self._planes_collapsed:
                     for plane in self.project.planes:
-                        self._add_row(("plane", plane), f"{plane.name} ({plane.describe()})",
+                        self._add_row(("plane", plane), plane.name,
                                       id(plane) in plane_ids, not plane.hidden, indented=True)
                         self._rows[-1].wire.setVisible(False)
             self._sync_headers()
@@ -714,6 +715,9 @@ class MainWindow(QMainWindow):
         label, offset = answer
         axis = {"XY": "z", "XZ": "y", "YZ": "x"}[label]
         self.project.add_plane(axis, offset)
+        self._frame_after_plane_added()
+
+    def _frame_after_plane_added(self):
         self.refresh()
         self.viewport.frame_scene(self.project.models, self.project.planes)
 
