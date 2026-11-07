@@ -31,3 +31,22 @@ def test_the_left_panel_is_wide_enough_for_plane_rows(window):
     side = window.splitter.widget(0)
 
     assert side.minimumWidth() >= 280
+
+
+def test_adding_a_plane_frames_the_scene_in_a_tall_narrow_window(monkeypatch):
+    QApplication.instance() or QApplication([])
+    project = Project.new()
+    project.add_shape("box")
+    win = MainWindow(project)
+    win.resize(1280, 1000)
+    win.show()
+    for _ in range(5):
+        QApplication.processEvents()
+    monkeypatch.setattr(win, "_ask_plane", lambda: ("XZ", 10.0))
+    try:
+        win.add_plane_action.trigger()
+
+        assert win.viewport.width() < win.viewport.height()
+        assert win.viewport.scene_in_view(win.project.models, win.project.planes)
+    finally:
+        win.close()

@@ -342,7 +342,12 @@ class Viewport(QtInteractor):
         direction = position - focal
         norm = np.linalg.norm(direction)
         direction = direction / norm if norm > 0 else np.array([0.0, 0.0, 1.0])
-        distance = radius / np.sin(np.radians(camera.GetViewAngle()) / 2) * 1.1
+        # The scene must fit both ways: a tall, narrow view is limited by its horizontal angle.
+        vertical = np.radians(camera.GetViewAngle()) / 2
+        width, height = self.width(), self.height()
+        aspect = width / height if width > 0 and height > 0 else 4 / 3
+        horizontal = np.arctan(np.tan(vertical) * aspect)
+        distance = radius / np.sin(min(vertical, horizontal)) * 1.1
         camera.SetFocalPoint(*centre)
         camera.SetPosition(*(centre + direction * distance))
         self._fit_clipping()
