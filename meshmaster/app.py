@@ -572,6 +572,10 @@ class MainWindow(QMainWindow):
         return group is not None and {id(m) for m in self.project.selection} == {id(m) for m in group.members}
 
     def _delete(self):
+        if self.project.plane_selection:
+            self.project.delete_planes()
+            self.refresh()
+            return
         if not self.project.selection:
             return
         if self._selection_is_active_group():
@@ -582,6 +586,10 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def _duplicate(self):
+        if self.project.plane_selection:
+            self.project.duplicate_planes()
+            self.refresh()
+            return
         if not self.project.selection:
             return
         if self._selection_is_active_group():
@@ -842,8 +850,7 @@ class MainWindow(QMainWindow):
     def _on_row_eye(self, entry, visible):
         kind, target = entry
         if kind in ("plane", "planes"):
-            for plane in (self.project.planes if kind == "planes" else [target]):
-                self.project.set_plane_hidden(plane, not visible)
+            self.project.set_planes_hidden(self.project.planes if kind == "planes" else [target], not visible)
             self.refresh()
             return
         members = target.members if kind == "group" else [target]

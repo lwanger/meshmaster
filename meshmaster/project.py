@@ -201,7 +201,40 @@ class Project:
         self.selection = []
 
     def set_plane_hidden(self, plane, hidden):
-        plane.hidden = bool(hidden)
+        self.set_planes_hidden([plane], hidden)
+
+    def set_planes_hidden(self, planes, hidden):
+        """Hide or show planes as one undoable change."""
+        planes = [p for p in planes if p.hidden != bool(hidden)]
+        if not planes:
+            return
+        before = self._snapshot()
+        for plane in planes:
+            plane.hidden = bool(hidden)
+        self._commit(before)
+
+    def duplicate_planes(self, planes=None):
+        targets = list(self.plane_selection if planes is None else planes)
+        if not targets:
+            raise ValueError("no plane selected to duplicate")
+        before = self._snapshot()
+        copies = []
+        for plane in targets:
+            copy = Plane(plane.axis, plane.offset, f"Plane {_next_number('Plane', self.planes + copies)}",
+                         plane.hidden)
+            copies.append(copy)
+        self.planes.extend(copies)
+        self.plane_selection = copies
+        self._commit(before)
+
+    def delete_planes(self, planes=None):
+        targets = list(self.plane_selection if planes is None else planes)
+        if not targets:
+            raise ValueError("no plane selected to delete")
+        before = self._snapshot()
+        self.planes = [p for p in self.planes if not any(p is t for t in targets)]
+        self.plane_selection = []
+        self._commit(before)
 
     def select_all(self):
         self.selection = list(self.models)
@@ -236,6 +269,7 @@ class Project:
             "groups": [(g, g.name, list(g.members)) for g in self.groups],
             "selection": list(self.selection),
             "planes": list(self.planes),
+            "plane_hidden": [(p, p.hidden) for p in self.planes],
         }
 
     def _restore(self, snap):
@@ -250,6 +284,9 @@ class Project:
             group.members = list(members)
         self.selection = list(snap["selection"])
         self.planes = list(snap["planes"])
+        for plane, hidden in snap["plane_hidden"]:
+            plane.hidden = hidden
+        self.plane_selection = [p for p in self.plane_selection if any(p is q for q in self.planes)]
 
     def _commit(self, before):
         self._undo.append((before, self._snapshot()))
