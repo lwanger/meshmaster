@@ -113,6 +113,9 @@ def close_holes(vertices, triangles):
         return vertices, triangles
     # The cap runs the opposite way to the open edge, so each edge ends up used once in each direction.
     cap_next = {int(b): int(a) for a, b in boundary}
+    refused = ValueError("The open edges do not form a single closed loop, so the holes cannot be capped.")
+    if len({int(a) for a, _ in boundary}) != len(boundary) or len(cap_next) != len(boundary):
+        raise refused  # a vertex with two open edges leaving it, so the loops are not simple
     vertices = np.asarray(vertices, dtype=float)
     new_vertices, new_triangles = [], []
     next_index = len(vertices)
@@ -124,6 +127,8 @@ def close_holes(vertices, triangles):
         seen.add(start)
         cur = cap_next[start]
         while cur != start:
+            if cur in seen:
+                raise refused  # the walk ran into a loop that does not come back to its start
             loop.append(cur)
             seen.add(cur)
             cur = cap_next[cur]
