@@ -1,0 +1,92 @@
+import numpy as np
+import pytest
+
+from meshmaster.project import Project
+
+
+def box_project():
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select([box])
+    return project, box
+
+
+def volume(model):
+    v, t = model.mesh.vertices, model.mesh.triangles
+    tri = v[t]
+    return float(np.sum(np.einsum("ij,ij->i", tri[:, 0], np.cross(tri[:, 1], tri[:, 2]))) / 6)
+
+
+def test_a_plane_is_added_with_an_axis_and_an_offset():
+    project = Project.new()
+    plane = project.add_plane("x", 2.5)
+
+    assert plane.axis == "x"
+    assert plane.offset == 2.5
+    assert project.planes == [plane]
+
+
+def test_a_plane_must_be_axis_aligned_to_start():
+    with pytest.raises(ValueError, match="axis"):
+        Project.new().add_plane("w", 0.0)
+
+
+def test_splitting_a_box_gives_two_closed_halves_that_add_up_to_the_box():
+    project, box = box_project()
+    original_volume = volume(box)
+    lo, hi = box.mesh.vertices[:, 0].min(), box.mesh.vertices[:, 0].max()
+    plane = project.add_plane("x", (lo + hi) / 2)
+
+    project.split(plane)
+
+    assert box not in project.models
+    assert len(project.models) == 2
+    assert all(project.is_watertight(m) for m in project.models)
+    assert sum(volume(m) for m in project.models) == pytest.approx(original_volume)
+    assert project.selection == project.models
+
+
+def test_splitting_leaves_the_other_models_alone():
+    project, box = box_project()
+    sphere = project.add_shape("sphere")
+    project.select([box])
+    lo, hi = box.mesh.vertices[:, 0].min(), box.mesh.vertices[:, 0].max()
+    plane = project.add_plane("x", (lo + hi) / 2)
+
+    project.split(plane)
+
+    assert sphere in project.models
+
+
+def test_a_model_that_is_not_closed_is_refused_and_nothing_changes():
+    project, box = box_project()
+    box.mesh.triangles = box.mesh.triangles[1:]
+    plane = project.add_plane("x", 0.0)
+
+    with pytest.raises(ValueError, match="closed"):
+        project.split(plane)
+
+    assert box in project.models
+
+
+def test_undo_brings_back_the_model_that_was_split():
+    project, box = box_project()
+    lo, hi = box.mesh.vertices[:, 0].min(), box.mesh.vertices[:, 0].max()
+    plane = project.add_plane("x", (lo + hi) / 2)
+    project.split(plane)
+
+    project.undo()
+
+    assert box in project.models
+    assert len(project.models) == 1
+
+
+def test_planes_are_saved_with_the_project(tmp_path):
+    project = Project.new()
+    project.add_plane("y", -1.25)
+    path = tmp_path / "planes.meshmaster"
+    project.save(path)
+
+    reopened = Project.open(path)
+
+    assert [(p.axis, p.offset) for p in reopened.planes] == [("y", -1.25)]

@@ -50,6 +50,14 @@ def _decode_models(encoded):
     return models
 
 
+class Plane:
+    """An axis-aligned cutting plane: the points where the axis coordinate equals offset."""
+
+    def __init__(self, axis, offset):
+        self.axis = axis
+        self.offset = float(offset)
+
+
 class Group:
     def __init__(self, name, members=None):
         self.name = name
@@ -140,6 +148,7 @@ class Project:
         self._undo = []
         self._redo = []
         self.scripts = {}
+        self.planes = []
         self.dirty = False  # True once the project has changed since it was last saved or opened
 
     @classmethod
@@ -157,6 +166,7 @@ class Project:
         project.transform_groups = data.get("transform_groups", True)
         project.selection = [project.models[i] for i in data["selection"]]
         project.scripts = data.get("scripts", {})
+        project.planes = [Plane(p["axis"], p["offset"]) for p in data.get("planes", [])]
         return project
 
     def add_script(self, name, source):
@@ -203,6 +213,7 @@ class Project:
             "names": [(m, m.name) for m in self.models],
             "groups": [(g, g.name, list(g.members)) for g in self.groups],
             "selection": list(self.selection),
+            "planes": list(self.planes),
         }
 
     def _restore(self, snap):
@@ -216,6 +227,7 @@ class Project:
             group.name = name
             group.members = list(members)
         self.selection = list(snap["selection"])
+        self.planes = list(snap["planes"])
 
     def _commit(self, before):
         self._undo.append((before, self._snapshot()))
@@ -343,6 +355,58 @@ class Project:
         self.selection = originals + copies
         self._commit(before)
 
+    def add_plane(self, axis, offset):
+        if axis not in ("x", "y", "z"):
+            raise ValueError("A plane's axis must be x, y or z.")
+        before = self._snapshot()
+        plane = Plane(axis, offset)
+        self.planes.append(plane)
+        self._commit(before)
+        return plane
+
+    def split(self, plane, models=None):
+        """Cut each target model with the plane. Each becomes two closed halves, and the halves are selected."""
+        import pyvista as pv
+
+        targets = list(self.selection if models is None else models)
+        if not targets:
+            raise ValueError("nothing selected to split")
+        for model in targets:
+            if not self.is_watertight(model):
+                raise ValueError(f"{model.name} is not closed, so it cannot be split. "
+                                 "Close its holes first.")
+        normal = np.zeros(3)
+        normal["xyz".index(plane.axis)] = 1.0
+        origin = np.zeros(3)
+        origin["xyz".index(plane.axis)] = plane.offset
+        halves_by_model = {}
+        for model in targets:
+            tris = np.asarray(model.mesh.triangles, dtype=np.int64)
+            surface = pv.PolyData(np.asarray(model.mesh.vertices, dtype=float),
+                                  np.hstack([np.full((len(tris), 1), 3), tris]).ravel())
+            low = surface.clip_closed_surface(normal=-normal, origin=origin)
+            high = surface.clip_closed_surface(normal=normal, origin=origin)
+            if low.n_faces == 0 or high.n_faces == 0:
+                raise ValueError(f"The plane does not cut {model.name}.")
+            halves_by_model[id(model)] = [
+                Model(Mesh(np.asarray(half.points, dtype=float),
+                           np.asarray(half.regular_faces, dtype=int)),
+                      load_unit=model.load_unit, hidden=model.hidden, wireframe=model.wireframe,
+                      name=f"{model.name} {side}")
+                for side, half in (("low", low), ("high", high))]
+        before = self._snapshot()
+        new_models = []
+        for model in self.models:
+            new_models.extend(halves_by_model.get(id(model), [model]))
+        self.models = new_models
+        for group in self.groups:
+            members = []
+            for member in group.members:
+                members.extend(halves_by_model.get(id(member), [member]))
+            group.members = members
+        self.selection = [half for pair in halves_by_model.values() for half in pair]
+        self._commit(before)
+
     def is_watertight(self, model):
         tris = model.mesh.triangles
         edges = np.sort(np.vstack([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), axis=1)
@@ -412,7 +476,8 @@ class Project:
         groups = [{"name": g.name, "members": [index[id(m)] for m in g.members if id(m) in index]}
                   for g in self.groups]
         data = {"unit": self.unit, "current": _encode_models(self.models), "selection": selection,
-                "scripts": self.scripts, "groups": groups, "transform_groups": self.transform_groups}
+                "scripts": self.scripts, "groups": groups, "transform_groups": self.transform_groups,
+                "planes": [{"axis": p.axis, "offset": p.offset} for p in self.planes]}
         Path(path).write_text(json.dumps(data))
         self.dirty = False
 
