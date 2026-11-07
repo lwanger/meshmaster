@@ -51,8 +51,9 @@ def _decode_models(encoded):
 
 
 def _named_plane(plane, existing):
-    """A new plane's default name: its number and what it is, e.g. "Plane 2 (XZ at y = 10.00)"."""
-    plane.name = f"Plane {_next_number('Plane', existing)} ({plane.describe()})"
+    """Give a new plane its default name, "Plane 2". Its shown name adds what it is, e.g. "Plane 2 (XZ at y = 10.00)"."""
+    plane.base = f"Plane {_next_number('Plane', existing)}"
+    plane.renamed = False
     return plane
 
 
@@ -62,25 +63,36 @@ class Plane:
 
     LABELS = {"z": "XY", "y": "XZ", "x": "YZ"}
 
-    def __init__(self, axis, offset, name="Plane", hidden=False):
+    def __init__(self, axis, offset, name="Plane", hidden=False, renamed=False):
         normal = np.zeros(3)
         normal["xyz".index(axis)] = 1.0
         origin = np.zeros(3)
         origin["xyz".index(axis)] = float(offset)
-        self._set(origin, normal, name, hidden)
+        self._set(origin, normal, name, hidden, renamed)
 
     @classmethod
-    def at(cls, origin, normal, name="Plane", hidden=False):
+    def at(cls, origin, normal, name="Plane", hidden=False, renamed=False):
         plane = cls.__new__(cls)
         normal = np.asarray(normal, dtype=float)
-        plane._set(np.asarray(origin, dtype=float), normal / np.linalg.norm(normal), name, hidden)
+        plane._set(np.asarray(origin, dtype=float), normal / np.linalg.norm(normal), name, hidden, renamed)
         return plane
 
-    def _set(self, origin, normal, name, hidden):
+    def _set(self, origin, normal, name, hidden, renamed=False):
         self.origin = origin
         self.normal = normal
-        self.name = name
+        self.base = name      # "Plane 2", until the plane is renamed
+        self.renamed = renamed
         self.hidden = hidden
+
+    @property
+    def name(self):
+        """The name shown in the list. Until the plane is renamed it follows the plane's geometry."""
+        return self.base if self.renamed else f"{self.base} ({self.describe()})"
+
+    @name.setter
+    def name(self, value):
+        self.base = value
+        self.renamed = True
 
     @property
     def axis(self):
@@ -116,9 +128,13 @@ def _plane_from_file(data, index):
     """A plane from the file: a point and a normal, or the older axis and offset."""
     name = data.get("name") or f"Plane {index + 1}"
     hidden = data.get("hidden", False)
+    renamed = data.get("renamed")
+    if renamed is None:  # saved before automatic names: a name with its label in brackets was automatic
+        match = re.fullmatch(r"(Plane \d+)(?: \(.*\))?", name)
+        name, renamed = (match.group(1), False) if match else (name, True)
     if "origin" in data:
-        return Plane.at(data["origin"], data["normal"], name, hidden)
-    return Plane(data["axis"], data["offset"], name, hidden)
+        return Plane.at(data["origin"], data["normal"], name, hidden, renamed)
+    return Plane(data["axis"], data["offset"], name, hidden, renamed)
 
 
 class Group:
@@ -271,7 +287,7 @@ class Project:
         before = self._snapshot()
         copies = []
         for plane in targets:
-            copy = _named_plane(plane.copy(plane.name), self.planes + copies)
+            copy = _named_plane(plane.copy(plane.base), self.planes + copies)
             copies.append(copy)
         self.planes.extend(copies)
         self.plane_selection = copies
@@ -320,7 +336,7 @@ class Project:
             "selection": list(self.selection),
             "planes": list(self.planes),
             "plane_hidden": [(p, p.hidden) for p in self.planes],
-            "plane_names": [(p, p.name) for p in self.planes],
+            "plane_names": [(p, p.base, p.renamed) for p in self.planes],
         }
 
     def _restore(self, snap):
@@ -337,8 +353,8 @@ class Project:
         self.planes = list(snap["planes"])
         for plane, hidden in snap["plane_hidden"]:
             plane.hidden = hidden
-        for plane, name in snap["plane_names"]:
-            plane.name = name
+        for plane, base, renamed in snap["plane_names"]:
+            plane.base, plane.renamed = base, renamed
         self.plane_selection = [p for p in self.plane_selection if any(p is q for q in self.planes)]
 
     def _commit(self, before):
@@ -488,6 +504,8 @@ class Project:
         name = name.strip()
         if not name:
             raise ValueError("A plane needs a name.")
+        if name == plane.name:
+            return  # unchanged, so it stays automatic and there is nothing to undo
         before = self._snapshot()
         plane.name = name
         self._commit(before)
@@ -608,7 +626,7 @@ class Project:
         data = {"unit": self.unit, "current": _encode_models(self.models), "selection": selection,
                 "scripts": self.scripts, "groups": groups, "transform_groups": self.transform_groups,
                 "planes": [{"origin": [float(v) for v in p.origin], "normal": [float(v) for v in p.normal],
-                            "name": p.name, "hidden": p.hidden} for p in self.planes]}
+                            "name": p.base, "renamed": p.renamed, "hidden": p.hidden} for p in self.planes]}
         Path(path).write_text(json.dumps(data))
         self.dirty = False
 

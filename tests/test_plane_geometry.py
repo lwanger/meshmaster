@@ -93,3 +93,47 @@ def test_the_add_shape_panel_adds_a_plane_at_the_chosen_kind_and_offset():
 
     assert [(p.axis, p.offset) for p in project.planes] == [("y", 10.0)]
     assert project.planes[0].name == "Plane 1 (XZ at y = 10.00)"
+
+
+def test_an_unrenamed_plane_is_named_transformed_once_it_is_tilted():
+    project = Project.new()
+    plane = project.add_plane("z", 0.0)
+    assert plane.name == "Plane 1 (XY at z = 0.00)"
+
+    plane.normal = np.array([0.0, 1.0, 1.0]) / np.sqrt(2)  # what a rotation would do
+
+    assert plane.name == "Plane 1 (transformed)"
+
+
+def test_a_renamed_plane_keeps_its_name_when_it_is_tilted():
+    project = Project.new()
+    plane = project.add_plane("z", 0.0)
+    project.rename_plane(plane, "Wall")
+
+    plane.normal = np.array([0.0, 1.0, 1.0]) / np.sqrt(2)
+
+    assert plane.name == "Wall"
+
+
+def test_renaming_to_the_shown_name_does_not_make_the_plane_renamed():
+    project = Project.new()
+    plane = project.add_plane("z", 0.0)
+
+    project.rename_plane(plane, "Plane 1 (XY at z = 0.00)")
+
+    assert not plane.renamed
+    assert plane.name == "Plane 1 (XY at z = 0.00)"
+
+
+def test_a_plane_saved_with_its_label_in_the_name_opens_as_automatic(tmp_path):
+    project = Project.new()
+    project.add_plane("z", 1.0)
+    path = tmp_path / "legacy.meshmaster"
+    project.save(path)
+    reopened = Project.open(path)
+    assert not reopened.planes[0].renamed
+
+    from meshmaster.project import _plane_from_file
+    legacy = _plane_from_file({"axis": "z", "offset": 1.0, "name": "Plane 1 (XY at z = 1.00)"}, 0)
+    assert legacy.name == "Plane 1 (XY at z = 1.00)"
+    assert not legacy.renamed
