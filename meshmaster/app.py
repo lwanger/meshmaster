@@ -49,7 +49,7 @@ def eye_icon(visible, color=QColor("#3d4450")):
 
 
 from meshmaster.booleans import BooleanWorker
-from meshmaster.operation_panels import ArrayPanel, BooleanPanel, ShapePanel
+from meshmaster.operation_panels import ArrayPanel, BooleanPanel, ShapePanel, SplitPanel
 from meshmaster import __version__
 from meshmaster.preferences import Preferences
 from meshmaster.project import Project
@@ -173,6 +173,7 @@ class MainWindow(QMainWindow):
         self.shape_panel = ShapePanel(self.project, on_change=self.refresh,
                                       on_plane_added=self._frame_after_plane_added)
         self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh, run=self._run_boolean)
+        self.split_panel = SplitPanel(self.project, on_change=self.refresh)
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.viewport.model_picked.connect(self._on_viewport_pick)
         self.viewport.plane_picked.connect(self._on_viewport_plane_pick)
@@ -182,7 +183,7 @@ class MainWindow(QMainWindow):
         self._planes_collapsed = False  # names of groups collapsed in the list
         column = QWidget()
         column_layout = QVBoxLayout(column)
-        sections = (self.transform_panel, self.shape_panel, self.boolean_panel, self.array_panel)
+        sections = (self.transform_panel, self.shape_panel, self.boolean_panel, self.split_panel, self.array_panel)
         self.separators = []
         for i, section in enumerate(sections):
             column_layout.addWidget(section)
@@ -698,6 +699,7 @@ class MainWindow(QMainWindow):
                         self._rows[-1].wire.setVisible(False)
             self._sync_headers()
             self.transform_panel.update_enabled()
+            self.split_panel.update_enabled()
             self.array_panel.update_enabled()
             self._update_status()
             self.viewport.show_project(self.project, kept=kept, cut=cut)

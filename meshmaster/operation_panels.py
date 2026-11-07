@@ -321,6 +321,53 @@ class BooleanPanel(_Panel):
                   on_error=self._show_error)
 
 
+class SplitPanel(_Panel):
+    """Cut the selected models in two with a plane. Each model must be closed; the halves are selected."""
+
+    def __init__(self, project, on_change, parent=None):
+        super().__init__("Split", parent)
+        self.project = project
+        self._on_change = on_change
+        self.plane_combo = QComboBox()
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Plane"))
+        row.addWidget(self.plane_combo, 1)
+        self.layout_.addLayout(row)
+        self._hint = QLabel("Cuts each selected model in two along the chosen plane. "
+                            "Each model must be closed.")
+        self._hint.setWordWrap(True)
+        self._hint.setStyleSheet("color: #55554f; font-size: 12px;")
+        self.layout_.addWidget(self._hint)
+        self.layout_.addWidget(self.status)
+        self.button = QPushButton("Split")
+        self.button.clicked.connect(self.apply)
+        self.layout_.addWidget(self.button, alignment=Qt.AlignLeft)
+
+    def update_enabled(self):
+        previous = self.plane_combo.currentData()
+        self.plane_combo.blockSignals(True)
+        self.plane_combo.clear()
+        for plane in self.project.planes:
+            self.plane_combo.addItem(plane.name, plane)
+        index = self.plane_combo.findData(previous) if previous is not None else -1
+        self.plane_combo.setCurrentIndex(max(index, 0) if self.project.planes else -1)
+        self.plane_combo.blockSignals(False)
+        self.button.setEnabled(bool(self.project.selection) and bool(self.project.planes))
+
+    def apply(self):
+        plane = self.plane_combo.currentData()
+        if plane is None:
+            self.status.setText("Add a plane first.")
+            return
+        try:
+            self.project.split(plane)
+        except ValueError as error:
+            self._show_error(error)
+            return
+        self.status.setText("")
+        self._on_change()
+
+
 class ArrayPanel(_Panel):
     def __init__(self, project, on_change, parent=None):
         super().__init__("Array", parent)
