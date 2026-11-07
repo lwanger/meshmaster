@@ -53,13 +53,20 @@ def _decode_models(encoded):
 class Plane:
     """An axis-aligned cutting plane: the points where the axis coordinate equals offset."""
 
-    def __init__(self, axis, offset, name="Plane"):
+    def __init__(self, axis, offset, name="Plane", hidden=False):
         self.axis = axis
         self.offset = float(offset)
         self.name = name
+        self.hidden = hidden
+
+    LABELS = {"z": "XY", "y": "XZ", "x": "YZ"}
+
+    @property
+    def label(self):
+        return self.LABELS[self.axis]
 
     def describe(self):
-        return f"{self.axis} = {self.offset:.2f}"
+        return f"{self.label} at {self.axis} = {self.offset:.2f}"
 
 
 class Group:
@@ -153,6 +160,7 @@ class Project:
         self._redo = []
         self.scripts = {}
         self.planes = []
+        self.plane_selection = []  # planes are selected apart from models
         self.dirty = False  # True once the project has changed since it was last saved or opened
 
     @classmethod
@@ -170,7 +178,7 @@ class Project:
         project.transform_groups = data.get("transform_groups", True)
         project.selection = [project.models[i] for i in data["selection"]]
         project.scripts = data.get("scripts", {})
-        project.planes = [Plane(p["axis"], p["offset"], p.get("name") or f"Plane {i + 1}")
+        project.planes = [Plane(p["axis"], p["offset"], p.get("name") or f"Plane {i + 1}", p.get("hidden", False))
                           for i, p in enumerate(data.get("planes", []))]
         return project
 
@@ -185,6 +193,15 @@ class Project:
 
     def select(self, models):
         self.selection = [m for m in self.models if any(m is x for x in models)]
+        self.plane_selection = []
+
+    def select_planes(self, planes):
+        """Select planes. Models are deselected, so a selection is always planes or models."""
+        self.plane_selection = [p for p in self.planes if any(p is x for x in planes)]
+        self.selection = []
+
+    def set_plane_hidden(self, plane, hidden):
+        plane.hidden = bool(hidden)
 
     def select_all(self):
         self.selection = list(self.models)
@@ -487,7 +504,8 @@ class Project:
                   for g in self.groups]
         data = {"unit": self.unit, "current": _encode_models(self.models), "selection": selection,
                 "scripts": self.scripts, "groups": groups, "transform_groups": self.transform_groups,
-                "planes": [{"axis": p.axis, "offset": p.offset, "name": p.name} for p in self.planes]}
+                "planes": [{"axis": p.axis, "offset": p.offset, "name": p.name, "hidden": p.hidden}
+                           for p in self.planes]}
         Path(path).write_text(json.dumps(data))
         self.dirty = False
 

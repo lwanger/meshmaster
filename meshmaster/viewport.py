@@ -11,6 +11,7 @@ SELECTED_COLOR = "#f0a040"
 KEPT_COLOUR = SELECTED_COLOR
 CUT_COLOUR = "#d7301f"
 PLANE_COLOUR = "#5b8fd6"
+PLANE_SELECTED_COLOUR = "#f0a040"
 
 # Direction the camera sits in (from the focus point) and the screen-up direction, for each standard view.
 STANDARD_VIEWS = {
@@ -79,6 +80,7 @@ def moved_display(old_mesh, old_display, new_mesh):
 class Viewport(QtInteractor):
     # Emitted after a click that did not drag: the model under the mouse (or None), and whether Ctrl was held.
     model_picked = Signal(object, bool)
+    plane_picked = Signal(object, bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -134,22 +136,34 @@ class Viewport(QtInteractor):
             press, self._press_at = self._press_at, None
             if (event.position() - press).manhattanLength() < 4:
                 ctrl = bool(event.modifiers() & Qt.ControlModifier)
-                self.model_picked.emit(self.pick_model_at(event.position().x(), event.position().y()), ctrl)
+                kind, target = self.pick_at(event.position().x(), event.position().y())
+                if kind == "plane":
+                    self.plane_picked.emit(target, ctrl)
+                else:
+                    self.model_picked.emit(target, ctrl)
         super().mouseReleaseEvent(event)
 
-    def pick_model_at(self, x, y):
-        """The model drawn under the point (Qt widget coordinates), or None for empty space."""
+    def pick_at(self, x, y):
+        """What is drawn under the point (Qt widget coordinates): ("plane", plane), ("model", model) or (None, None)."""
         ratio = self.devicePixelRatioF()
         picker = vtkCellPicker()
         picker.SetTolerance(0.005)
         picker.Pick(x * ratio, (self.height() - y) * ratio, 0, self.renderer)
         actor = picker.GetActor()
         if actor is None:
-            return None
+            return None, None
+        for key, plane_actor in self._plane_actors.items():
+            if plane_actor is actor:
+                return "plane", self._planes[key]
         for key, drawn in self._actors.items():
             if drawn is actor:
-                return self._models[key]
-        return None
+                return "model", self._models[key]
+        return None, None
+
+    def pick_model_at(self, x, y):
+        """The model drawn under the point (Qt widget coordinates), or None for empty space."""
+        kind, target = self.pick_at(x, y)
+        return target if kind == "model" else None
 
     def wheelEvent(self, event):
         steps = event.angleDelta().y()
@@ -237,7 +251,16 @@ class Viewport(QtInteractor):
             self._colours[id(model)] = colour
             self._shaded[id(model)] = "Normals" in mesh.point_data
         self._display_cache = drawn
-        self._plane_actors = [self._add_plane(plane, project.models) for plane in project.planes]
+        self._plane_actors = {}
+        self._planes = {}
+        self._plane_colours = {}
+        for plane in project.planes:
+            if plane.hidden:
+                continue
+            colour = PLANE_SELECTED_COLOUR if any(plane is p for p in project.plane_selection) else PLANE_COLOUR
+            self._plane_actors[id(plane)] = self._add_plane(plane, project.models, colour)
+            self._planes[id(plane)] = plane
+            self._plane_colours[id(plane)] = colour
         if self._fitted:
             self._set_camera_state(saved)
         elif self._actors:
@@ -246,8 +269,9 @@ class Viewport(QtInteractor):
             self._home = self._camera_state()
         self.render()
 
-    def _add_plane(self, plane, models):
-        """A translucent square through the plane, sized to the models so it can be seen beside them."""
+    @staticmethod
+    def _plane_frame(plane, models):
+        """The square's centre, its size, and its normal, from the models' extent."""
         points = np.vstack([m.mesh.vertices for m in models]) if models else np.zeros((1, 3))
         low, high = points.min(axis=0), points.max(axis=0)
         centre = (low + high) / 2
@@ -257,11 +281,48 @@ class Viewport(QtInteractor):
         origin[index] = plane.offset
         normal = np.zeros(3)
         normal[index] = 1.0
+        return origin, size, normal
+
+    def plane_anchor(self, plane, models):
+        """The point at the middle of a plane's square."""
+        return self._plane_frame(plane, models)[0]
+
+    def _add_plane(self, plane, models, colour):
+        """A translucent square through the plane, sized to the models so it can be seen beside them."""
+        origin, size, normal = self._plane_frame(plane, models)
         square = pv.Plane(center=origin, direction=normal, i_size=size, j_size=size)
-        return self.add_mesh(square, color=PLANE_COLOUR, opacity=0.25, show_edges=False, pickable=False)
+        return self.add_mesh(square, color=colour, opacity=0.25, show_edges=False)
+
+    def point_in_view(self, point):
+        """True when the point is inside the visible part of the view, not behind the camera."""
+        camera = self.renderer.GetActiveCamera()
+        aspect = max(self.width(), 1) / max(self.height(), 1)
+        matrix = camera.GetCompositeProjectionTransformMatrix(aspect, -1, 1)
+        m = np.array([[matrix.GetElement(i, j) for j in range(4)] for i in range(4)])
+        clip = m @ np.append(np.asarray(point, dtype=float), 1.0)
+        if clip[3] <= 0:
+            return False
+        ndc = clip[:3] / clip[3]
+        return bool(np.all(np.abs(ndc[:2]) <= 1))
+
+    def bring_into_view(self, point):
+        """Move the camera's focus to the point, keeping the view direction and distance, if the point is off screen."""
+        if self.point_in_view(point):
+            return
+        camera = self.renderer.GetActiveCamera()
+        focal = np.array(camera.GetFocalPoint(), dtype=float)
+        position = np.array(camera.GetPosition(), dtype=float)
+        target = np.asarray(point, dtype=float)
+        camera.SetFocalPoint(*target)
+        camera.SetPosition(*(position + (target - focal)))
+        self._fit_clipping()
+        self.render()
 
     def drawn_plane_count(self):
         return len(self._plane_actors)
+
+    def plane_colour_of(self, plane):
+        return self._plane_colours.get(id(plane))
 
     def _display_for(self, model, drawn):
         """The drawn polydata for a model, reused from the last redraw whenever its geometry allows.

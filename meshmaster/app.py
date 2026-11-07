@@ -8,8 +8,11 @@ from PySide6.QtWidgets import (
     QFrame,
     QScrollArea,
     QDialog,
+    QComboBox,
     QDialogButtonBox,
+    QDoubleSpinBox,
     QFileDialog,
+    QFormLayout,
     QMessageBox,
     QProgressDialog,
     QTableWidget,
@@ -126,7 +129,6 @@ class MainWindow(QMainWindow):
         self._active_group = None
         self._rows = []
         self._entries = []
-        self._plane_texts = []
         self.setWindowTitle("MeshMaster")
 
         self.select_all_box = QCheckBox("Models")
@@ -172,9 +174,11 @@ class MainWindow(QMainWindow):
         self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh, run=self._run_boolean)
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.viewport.model_picked.connect(self._on_viewport_pick)
+        self.viewport.plane_picked.connect(self._on_viewport_plane_pick)
         self._path = None
         self._boolean = None
-        self._collapsed_groups = set()  # names of groups collapsed in the list
+        self._collapsed_groups = set()
+        self._planes_collapsed = False  # names of groups collapsed in the list
         column = QWidget()
         column_layout = QVBoxLayout(column)
         sections = (self.transform_panel, self.shape_panel, self.boolean_panel, self.array_panel)
@@ -239,13 +243,21 @@ class MainWindow(QMainWindow):
         self.delete_action = QAction("Delete", self, shortcut=QKeySequence.Delete, triggered=self._delete)
         self.group_action = QAction("Group", self, shortcut="Ctrl+G", triggered=self._group)
         self.ungroup_action = QAction("Ungroup", self, shortcut="Ctrl+Shift+G", triggered=self._ungroup)
-        self.add_plane_action = QAction("Add plane...", self, triggered=lambda c=False: self._add_plane_dialog())
         actions = (self.undo_action, self.redo_action, self.select_all_action, self.select_none_action,
-                   self.invert_action, self.duplicate_action, self.delete_action, self.group_action, self.ungroup_action,
-                   self.add_plane_action)
+                   self.invert_action, self.duplicate_action, self.delete_action, self.group_action, self.ungroup_action)
         for action in actions:
             edit.addAction(action)
             self.addAction(action)
+        shapes = self.menuBar().addMenu("Shapes")
+        self.shape_actions = {}
+        for kind, label in (("box", "Box"), ("sphere", "Sphere"), ("cylinder", "Cylinder"),
+                            ("cone", "Cone"), ("pyramid", "Pyramid"), ("teapot", "Teapot")):
+            action = QAction(label, self, triggered=lambda c=False, k=kind: self._add_shape_from_menu(k))
+            shapes.addAction(action)
+            self.shape_actions[kind] = action
+        shapes.addSeparator()
+        self.add_plane_action = QAction("Plane...", self, triggered=lambda c=False: self._add_plane_dialog())
+        shapes.addAction(self.add_plane_action)
         view = self.menuBar().addMenu("View")
         self.reset_view_action = QAction("Reset view", self, shortcut="Home",
                                          triggered=lambda checked=False: self.viewport.reset_view())
@@ -663,14 +675,18 @@ class MainWindow(QMainWindow):
                 if id(model) not in grouped:
                     self._add_row(("model", model), model.name, id(model) in selected, not model.hidden,
                                   wireframe=model.wireframe)
-            self._plane_texts = []
-            for plane in self.project.planes:
-                text = f"{plane.name} ({plane.describe()})"
-                item = QListWidgetItem(text)
-                item.setFlags(Qt.ItemIsEnabled)  # listed for reference; planes are not selected from here yet
-                item.setForeground(QColor("#55554f"))
-                self.model_list.addItem(item)
-                self._plane_texts.append(text)
+            if self.project.planes:
+                plane_ids = {id(p) for p in self.project.plane_selection}
+                all_selected = all(id(p) in plane_ids for p in self.project.planes)
+                any_visible = any(not p.hidden for p in self.project.planes)
+                self._add_row(("planes", None), "Planes", all_selected, any_visible, is_group=True,
+                              expanded=not self._planes_collapsed)
+                self._rows[-1].wire.setVisible(False)
+                if not self._planes_collapsed:
+                    for plane in self.project.planes:
+                        self._add_row(("plane", plane), f"{plane.name} ({plane.describe()})",
+                                      id(plane) in plane_ids, not plane.hidden, indented=True)
+                        self._rows[-1].wire.setVisible(False)
             self._sync_headers()
             self.transform_panel.update_enabled()
             self.array_panel.update_enabled()
@@ -679,19 +695,60 @@ class MainWindow(QMainWindow):
         finally:
             self._syncing = False
 
-    def _add_plane_dialog(self):
-        axis, ok = QInputDialog.getItem(self, "Add plane", "Axis:", ["x", "y", "z"], 0, False)
-        if not ok:
-            return
-        offset, ok = QInputDialog.getDouble(self, "Add plane", f"Offset along {axis} ({self.project.unit}):",
-                                            0.0, -1e9, 1e9, 2)
-        if not ok:
-            return
-        self.project.add_plane(axis, offset)
+    def _add_shape_from_menu(self, kind):
+        self.project.add_shape(kind)
         self.refresh()
 
+    def _add_plane_dialog(self):
+        answer = self._ask_plane()
+        if answer is None:
+            return
+        label, offset = answer
+        axis = {"XY": "z", "XZ": "y", "YZ": "x"}[label]
+        plane = self.project.add_plane(axis, offset)
+        self.refresh()
+        self.viewport.bring_into_view(self.viewport.plane_anchor(plane, self.project.models))
+
+    def _ask_plane(self):
+        """One dialog for the plane's kind and its offset. Returns (label, offset), or None if cancelled."""
+        dialog = QDialog(self)
+        dialog.setWindowTitle("Add plane")
+        kind = QComboBox()
+        kind.addItems(["XY", "XZ", "YZ"])
+        offset = QDoubleSpinBox()
+        offset.setRange(-1e9, 1e9)
+        offset.setDecimals(2)
+        form = QFormLayout()
+        form.addRow("Plane", kind)
+        form.addRow(f"Offset ({self.project.unit})", offset)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(dialog.accept)
+        buttons.rejected.connect(dialog.reject)
+        layout = QVBoxLayout(dialog)
+        layout.addLayout(form)
+        layout.addWidget(buttons)
+        if dialog.exec() != QDialog.Accepted:
+            return None
+        return kind.currentText(), offset.value()
+
     def plane_list_texts(self):
-        return list(self._plane_texts)
+        return [row.label.text() for row, (kind, _) in zip(self._rows, self._entries) if kind == "plane"]
+
+    def toggle_planes_collapsed(self):
+        self._planes_collapsed = not self._planes_collapsed
+        self.refresh()
+
+    def _on_viewport_plane_pick(self, plane, additive):
+        if additive:
+            current = list(self.project.plane_selection)
+            if any(plane is p for p in current):
+                current = [p for p in current if p is not plane]
+            else:
+                current.append(plane)
+            self.project.select_planes(current)
+        else:
+            self.project.select_planes([plane])
+        self.refresh()
 
     def _toggle_group(self, group):
         """Collapse or expand a group in the list. Only the list changes; the group and its members do not."""
@@ -706,12 +763,15 @@ class MainWindow(QMainWindow):
         tag = self._subtract_tags.get(id(entry[1]), "")
         row = ModelRow(name, selected, visible, indented=indented, is_group=is_group, tag=tag,
                        wireframe=wireframe, expanded=expanded)
-        if is_group:
+        if entry[0] == "planes":
+            row.fold.clicked.connect(lambda checked=False: self.toggle_planes_collapsed())
+        elif is_group:
             row.fold.clicked.connect(lambda checked=False, g=entry[1]: self._toggle_group(g))
         row.check.toggled.connect(lambda checked, e=entry: self._on_row_toggled(e, checked))
         row.eye.clicked.connect(lambda checked, e=entry: self._on_row_eye(e, checked))
         row.wire.clicked.connect(lambda checked, e=entry: self._on_row_wire(e, checked))
-        row.label.double_clicked.connect(lambda i=len(self._rows): self._begin_rename(i))
+        if entry[0] in ("model", "group"):
+            row.label.double_clicked.connect(lambda i=len(self._rows): self._begin_rename(i))
         item = QListWidgetItem()
         item.setSizeHint(row.sizeHint())
         self.model_list.addItem(item)
@@ -747,6 +807,16 @@ class MainWindow(QMainWindow):
         if self._syncing:
             return
         kind, target = entry
+        if kind in ("plane", "planes"):
+            targets = self.project.planes if kind == "planes" else [target]
+            current = list(self.project.plane_selection)
+            if checked:
+                current += [p for p in targets if not any(p is c for c in current)]
+            else:
+                current = [p for p in current if not any(p is t for t in targets)]
+            self.project.select_planes(current)
+            self.refresh()
+            return
         current = {id(m) for m in self.project.selection}
         if kind == "group":
             ids = {id(m) for m in target.members}
@@ -771,6 +841,11 @@ class MainWindow(QMainWindow):
 
     def _on_row_eye(self, entry, visible):
         kind, target = entry
+        if kind in ("plane", "planes"):
+            for plane in (self.project.planes if kind == "planes" else [target]):
+                self.project.set_plane_hidden(plane, not visible)
+            self.refresh()
+            return
         members = target.members if kind == "group" else [target]
         for model in members:
             if visible:
