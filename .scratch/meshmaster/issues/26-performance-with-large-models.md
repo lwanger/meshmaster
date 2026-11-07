@@ -52,3 +52,11 @@ Tests in `tests/test_display_normals.py` compare the reused drawing with a fresh
 - Intersection, copy second: crashed
 
 The crash is a native failure in the kernel, not a Python error, so the boolean timing stays open. Related: ticket 33 (kernel order dependence). The Python side now reports a dead worker as an error (commit 15126a9).
+
+**Reference timing on victus (fine spheres, not the finger model):** fine_spheres.meshmaster, two spheres of 199,200 triangles each, offset 0.5. Measured by the user on victus:
+
+- Union: 4.63 s
+- Intersection: 3.71 s
+- Subtraction: 4.17 s
+
+These show the boolean time for large models on victus. The finger model is still open: its union and intersection crash in the kernel (see the notes above).
