@@ -360,11 +360,11 @@ class SplitPanel(_Panel):
             self.status.setText("Add a plane first.")
             return
         try:
-            self.project.split(plane)
+            skipped = self.project.split(plane)
         except ValueError as error:
             self._show_error(error)
             return
-        self.status.setText("")
+        self.status.setText(f"Not cut by the plane, so left as they are: {', '.join(skipped)}" if skipped else "")
         self._on_change()
 
 

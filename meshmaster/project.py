@@ -542,6 +542,7 @@ class Project:
                                  "Close its holes first.")
         normal, origin = plane.normal, plane.origin
         halves_by_model = {}
+        skipped = []  # models the plane does not cut; they are left as they are
         for model in targets:
             tris = np.asarray(model.mesh.triangles, dtype=np.int64)
             surface = pv.PolyData(np.asarray(model.mesh.vertices, dtype=float),
@@ -549,7 +550,8 @@ class Project:
             low = surface.clip_closed_surface(normal=-normal, origin=origin)
             high = surface.clip_closed_surface(normal=normal, origin=origin)
             if low.n_faces == 0 or high.n_faces == 0:
-                raise ValueError(f"The plane does not cut {model.name}.")
+                skipped.append(model.name)
+                continue
             halves = [
                 Model(Mesh(np.asarray(half.points, dtype=float),
                            np.asarray(half.regular_faces, dtype=int)),
@@ -561,6 +563,8 @@ class Project:
                     raise ValueError(f"Cutting {model.name} left an open surface, so nothing was split. "
                                      "Try a different plane position.")
             halves_by_model[id(model)] = halves
+        if not halves_by_model:
+            raise ValueError("The plane does not cut any of the selected models.")
         before = self._snapshot()
         new_models = []
         for model in self.models:
@@ -573,6 +577,7 @@ class Project:
             group.members = members
         self.selection = [half for pair in halves_by_model.values() for half in pair]
         self._commit(before)
+        return skipped
 
     def is_watertight(self, model):
         tris = model.mesh.triangles

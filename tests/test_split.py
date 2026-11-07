@@ -109,3 +109,20 @@ def test_a_cut_that_leaves_an_open_half_is_refused_and_nothing_changes(monkeypat
 
     assert box in project.models
     assert len(project.models) == 1
+
+
+def test_models_the_plane_does_not_cut_are_left_and_the_others_are_split():
+    project = Project.new()
+    cut = project.add_shape("box")
+    far = project.add_shape("box")
+    far_index = project.models.index(far)
+    project.models[far_index].mesh = type(far.mesh)(far.mesh.vertices + [50.0, 0.0, 0.0], far.mesh.triangles)
+    plane = project.add_plane("x", 0.0)
+    project.select([cut, far])
+
+    skipped = project.split(plane)
+
+    assert skipped == [far.name]
+    assert far in project.models
+    assert len(project.models) == 3
+    assert [m.name for m in project.selection] == [f"{cut.name} low", f"{cut.name} high"]
