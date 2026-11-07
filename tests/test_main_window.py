@@ -242,13 +242,13 @@ def test_ctrl_shift_a_selects_none(window):
     assert dict(window.keyboard_shortcuts())["Select none"] == "Ctrl+Shift+A"
 
 
-def test_the_model_panel_is_narrow_and_the_viewport_is_wide(window):
+def test_the_model_panel_fits_plane_labels_and_the_viewport_is_wide(window):
     window.resize(1280, 800)
     window.show()
 
     side, view, panel = window.splitter.sizes()
 
-    assert side <= 260
+    assert 280 <= side <= 400  # wide enough for a plane row's label, tag and eye
     assert view > side
     assert view > panel
 

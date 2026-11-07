@@ -296,7 +296,8 @@ class Viewport(QtInteractor):
     def point_in_view(self, point):
         """True when the point is inside the visible part of the view, not behind the camera."""
         camera = self.renderer.GetActiveCamera()
-        aspect = max(self.width(), 1) / max(self.height(), 1)
+        width, height = self.width(), self.height()
+        aspect = width / height if width > 0 and height > 0 else 4 / 3  # before the widget has a size
         matrix = camera.GetCompositeProjectionTransformMatrix(aspect, -1, 1)
         m = np.array([[matrix.GetElement(i, j) for j in range(4)] for i in range(4)])
         clip = m @ np.append(np.asarray(point, dtype=float), 1.0)
@@ -305,16 +306,45 @@ class Viewport(QtInteractor):
         ndc = clip[:3] / clip[3]
         return bool(np.all(np.abs(ndc[:2]) <= 1))
 
-    def bring_into_view(self, point):
-        """Move the camera's focus to the point, keeping the view direction and distance, if the point is off screen."""
-        if self.point_in_view(point):
+    def _scene_bounds(self, models, planes):
+        """The box around every model and every plane square."""
+        points = [m.mesh.vertices for m in models if len(m.mesh.vertices)]
+        low = np.vstack(points).min(axis=0)
+        high = np.vstack(points).max(axis=0)
+        for plane in planes:
+            origin, size, normal = self._plane_frame(plane, models)
+            for axis in range(3):
+                if normal[axis] == 0:
+                    delta = np.zeros(3)
+                    delta[axis] = size / 2
+                    low = np.minimum(low, origin - delta)
+                    high = np.maximum(high, origin + delta)
+        return low, high
+
+    def scene_in_view(self, models, planes):
+        """True when every corner of the scene's box is inside the view."""
+        low, high = self._scene_bounds(models, planes)
+        corners = [np.array([x, y, z]) for x in (low[0], high[0]) for y in (low[1], high[1]) for z in (low[2], high[2])]
+        return all(self.point_in_view(c) for c in corners)
+
+    def frame_scene(self, models, planes):
+        """If the models or planes are not all in view, move the camera back until they are, keeping the view direction."""
+        if not models and not planes:
             return
+        if self.scene_in_view(models, planes):
+            return
+        low, high = self._scene_bounds(models, planes)
+        centre = (low + high) / 2
+        radius = max(float(np.linalg.norm(high - low)) / 2, 1e-6)
         camera = self.renderer.GetActiveCamera()
-        focal = np.array(camera.GetFocalPoint(), dtype=float)
         position = np.array(camera.GetPosition(), dtype=float)
-        target = np.asarray(point, dtype=float)
-        camera.SetFocalPoint(*target)
-        camera.SetPosition(*(position + (target - focal)))
+        focal = np.array(camera.GetFocalPoint(), dtype=float)
+        direction = position - focal
+        norm = np.linalg.norm(direction)
+        direction = direction / norm if norm > 0 else np.array([0.0, 0.0, 1.0])
+        distance = radius / np.sin(np.radians(camera.GetViewAngle()) / 2) * 1.1
+        camera.SetFocalPoint(*centre)
+        camera.SetPosition(*(centre + direction * distance))
         self._fit_clipping()
         self.render()
 

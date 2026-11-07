@@ -165,7 +165,7 @@ class MainWindow(QMainWindow):
 
         self.viewport = Viewport()
 
-        side.setMinimumWidth(160)  # the splitter handle lets the user widen or narrow it
+        side.setMinimumWidth(280)  # wide enough for a plane row's name, tag and eye; the splitter handle can widen it
         self.splitter = QSplitter()
         self.splitter.addWidget(side)
         self.splitter.addWidget(self.viewport)
@@ -200,7 +200,7 @@ class MainWindow(QMainWindow):
         self.splitter.setStretchFactor(0, 0)
         self.splitter.setStretchFactor(1, 1)
         self.splitter.setStretchFactor(2, 0)
-        self.splitter.setSizes([220, 670, 390])
+        self.splitter.setSizes([330, 600, 390])
         self.setCentralWidget(self.splitter)
 
         self._status_label = QLabel("")
@@ -705,9 +705,9 @@ class MainWindow(QMainWindow):
             return
         label, offset = answer
         axis = {"XY": "z", "XZ": "y", "YZ": "x"}[label]
-        plane = self.project.add_plane(axis, offset)
+        self.project.add_plane(axis, offset)
         self.refresh()
-        self.viewport.bring_into_view(self.viewport.plane_anchor(plane, self.project.models))
+        self.viewport.frame_scene(self.project.models, self.project.planes)
 
     def _ask_plane(self):
         """One dialog for the plane's kind and its offset. Returns (label, offset), or None if cancelled."""
