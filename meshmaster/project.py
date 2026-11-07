@@ -388,12 +388,17 @@ class Project:
             high = surface.clip_closed_surface(normal=normal, origin=origin)
             if low.n_faces == 0 or high.n_faces == 0:
                 raise ValueError(f"The plane does not cut {model.name}.")
-            halves_by_model[id(model)] = [
+            halves = [
                 Model(Mesh(np.asarray(half.points, dtype=float),
                            np.asarray(half.regular_faces, dtype=int)),
                       load_unit=model.load_unit, hidden=model.hidden, wireframe=model.wireframe,
                       name=f"{model.name} {side}")
                 for side, half in (("low", low), ("high", high))]
+            for half in halves:
+                if not self.is_watertight(half):
+                    raise ValueError(f"Cutting {model.name} left an open surface, so nothing was split. "
+                                     "Try a different plane position.")
+            halves_by_model[id(model)] = halves
         before = self._snapshot()
         new_models = []
         for model in self.models:

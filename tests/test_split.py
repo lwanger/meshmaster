@@ -90,3 +90,22 @@ def test_planes_are_saved_with_the_project(tmp_path):
     reopened = Project.open(path)
 
     assert [(p.axis, p.offset) for p in reopened.planes] == [("y", -1.25)]
+
+
+def test_a_cut_that_leaves_an_open_half_is_refused_and_nothing_changes(monkeypatch):
+    import pyvista
+
+    def open_sheet(self, normal, origin, **kwargs):
+        # a single triangle: not a closed surface
+        return pyvista.PolyData(np.array([[0, 0, 0], [1, 0, 0], [0, 1, 0]], dtype=float),
+                                np.array([3, 0, 1, 2]))
+
+    monkeypatch.setattr(pyvista.PolyData, "clip_closed_surface", open_sheet)
+    project, box = box_project()
+    plane = project.add_plane("x", 0.0)
+
+    with pytest.raises(ValueError, match="open"):
+        project.split(plane)
+
+    assert box in project.models
+    assert len(project.models) == 1
