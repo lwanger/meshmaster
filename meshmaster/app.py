@@ -739,6 +739,13 @@ class MainWindow(QMainWindow):
             return None
         return kind.currentText(), offset.value()
 
+    def _rename_plane_dialog(self, plane):
+        text, ok = QInputDialog.getText(self, "Rename plane", "Name:", text=plane.name)
+        if not ok or not text.strip():
+            return
+        self.project.rename_plane(plane, text)
+        self.refresh()
+
     def plane_list_texts(self):
         return [row.label.text() for row, (kind, _) in zip(self._rows, self._entries) if kind == "plane"]
 
@@ -780,6 +787,8 @@ class MainWindow(QMainWindow):
         row.wire.clicked.connect(lambda checked, e=entry: self._on_row_wire(e, checked))
         if entry[0] in ("model", "group"):
             row.label.double_clicked.connect(lambda i=len(self._rows): self._begin_rename(i))
+        elif entry[0] == "plane":
+            row.label.double_clicked.connect(lambda checked=False, p=entry[1]: self._rename_plane_dialog(p))
         item = QListWidgetItem()
         item.setSizeHint(row.sizeHint())
         self.model_list.addItem(item)

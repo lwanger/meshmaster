@@ -271,17 +271,24 @@ class Viewport(QtInteractor):
 
     @staticmethod
     def _plane_frame(plane, models):
-        """The square's centre, its size, and its normal, from the models' extent."""
+        """The square's centre on the plane, its size, and its normal, from the models' extent."""
         points = np.vstack([m.mesh.vertices for m in models]) if models else np.zeros((1, 3))
         low, high = points.min(axis=0), points.max(axis=0)
         centre = (low + high) / 2
         size = float((high - low).max()) * 1.5 or 2.0
-        index = "xyz".index(plane.axis)
-        origin = centre.copy()
-        origin[index] = plane.offset
-        normal = np.zeros(3)
-        normal[index] = 1.0
+        normal = plane.normal
+        origin = centre - ((centre - plane.origin) @ normal) * normal  # the centre, moved onto the plane
         return origin, size, normal
+
+    @staticmethod
+    def _plane_corners(plane, models):
+        origin, size, normal = Viewport._plane_frame(plane, models)
+        helper = np.array([1.0, 0.0, 0.0]) if abs(normal[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+        u = np.cross(normal, helper)
+        u /= np.linalg.norm(u)
+        v = np.cross(normal, u)
+        half = size / 2
+        return [origin + su * half * u + sv * half * v for su in (-1, 1) for sv in (-1, 1)]
 
     def plane_anchor(self, plane, models):
         """The point at the middle of a plane's square."""
@@ -312,13 +319,9 @@ class Viewport(QtInteractor):
         low = np.vstack(points).min(axis=0)
         high = np.vstack(points).max(axis=0)
         for plane in planes:
-            origin, size, normal = self._plane_frame(plane, models)
-            for axis in range(3):
-                if normal[axis] == 0:
-                    delta = np.zeros(3)
-                    delta[axis] = size / 2
-                    low = np.minimum(low, origin - delta)
-                    high = np.maximum(high, origin + delta)
+            for corner in self._plane_corners(plane, models):
+                low = np.minimum(low, corner)
+                high = np.maximum(high, corner)
         return low, high
 
     def scene_in_view(self, models, planes):

@@ -51,22 +51,68 @@ def _decode_models(encoded):
 
 
 class Plane:
-    """An axis-aligned cutting plane: the points where the axis coordinate equals offset."""
-
-    def __init__(self, axis, offset, name="Plane", hidden=False):
-        self.axis = axis
-        self.offset = float(offset)
-        self.name = name
-        self.hidden = hidden
+    """A cutting plane: a point on it and its unit normal. Planes made from XY, XZ or YZ and an offset
+    are axis-aligned; a plane whose normal is not along an axis is described as transformed."""
 
     LABELS = {"z": "XY", "y": "XZ", "x": "YZ"}
 
+    def __init__(self, axis, offset, name="Plane", hidden=False):
+        normal = np.zeros(3)
+        normal["xyz".index(axis)] = 1.0
+        origin = np.zeros(3)
+        origin["xyz".index(axis)] = float(offset)
+        self._set(origin, normal, name, hidden)
+
+    @classmethod
+    def at(cls, origin, normal, name="Plane", hidden=False):
+        plane = cls.__new__(cls)
+        normal = np.asarray(normal, dtype=float)
+        plane._set(np.asarray(origin, dtype=float), normal / np.linalg.norm(normal), name, hidden)
+        return plane
+
+    def _set(self, origin, normal, name, hidden):
+        self.origin = origin
+        self.normal = normal
+        self.name = name
+        self.hidden = hidden
+
+    @property
+    def axis(self):
+        """The axis the normal lies along, or None when the plane is transformed."""
+        for index in range(3):
+            unit = np.zeros(3)
+            unit[index] = 1.0
+            if np.allclose(np.abs(self.normal), unit, atol=1e-9):
+                return "xyz"[index]
+        return None
+
     @property
     def label(self):
-        return self.LABELS[self.axis]
+        return self.LABELS[self.axis] if self.axis else None
+
+    @property
+    def offset(self):
+        """Where the plane crosses its axis (aligned planes only; others use the distance from the origin)."""
+        if self.axis:
+            return float(self.origin["xyz".index(self.axis)])
+        return float(self.origin @ self.normal)
 
     def describe(self):
+        if self.axis is None:
+            return "transformed"
         return f"{self.label} at {self.axis} = {self.offset:.2f}"
+
+    def copy(self, name, hidden=None):
+        return Plane.at(self.origin.copy(), self.normal.copy(), name, self.hidden if hidden is None else hidden)
+
+
+def _plane_from_file(data, index):
+    """A plane from the file: a point and a normal, or the older axis and offset."""
+    name = data.get("name") or f"Plane {index + 1}"
+    hidden = data.get("hidden", False)
+    if "origin" in data:
+        return Plane.at(data["origin"], data["normal"], name, hidden)
+    return Plane(data["axis"], data["offset"], name, hidden)
 
 
 class Group:
@@ -178,8 +224,7 @@ class Project:
         project.transform_groups = data.get("transform_groups", True)
         project.selection = [project.models[i] for i in data["selection"]]
         project.scripts = data.get("scripts", {})
-        project.planes = [Plane(p["axis"], p["offset"], p.get("name") or f"Plane {i + 1}", p.get("hidden", False))
-                          for i, p in enumerate(data.get("planes", []))]
+        project.planes = [_plane_from_file(p, i) for i, p in enumerate(data.get("planes", []))]
         return project
 
     def add_script(self, name, source):
@@ -220,8 +265,7 @@ class Project:
         before = self._snapshot()
         copies = []
         for plane in targets:
-            copy = Plane(plane.axis, plane.offset, f"Plane {_next_number('Plane', self.planes + copies)}",
-                         plane.hidden)
+            copy = plane.copy(f"Plane {_next_number('Plane', self.planes + copies)}")
             copies.append(copy)
         self.planes.extend(copies)
         self.plane_selection = copies
@@ -270,6 +314,7 @@ class Project:
             "selection": list(self.selection),
             "planes": list(self.planes),
             "plane_hidden": [(p, p.hidden) for p in self.planes],
+            "plane_names": [(p, p.name) for p in self.planes],
         }
 
     def _restore(self, snap):
@@ -286,6 +331,8 @@ class Project:
         self.planes = list(snap["planes"])
         for plane, hidden in snap["plane_hidden"]:
             plane.hidden = hidden
+        for plane, name in snap["plane_names"]:
+            plane.name = name
         self.plane_selection = [p for p in self.plane_selection if any(p is q for q in self.planes)]
 
     def _commit(self, before):
@@ -417,11 +464,27 @@ class Project:
     def add_plane(self, axis, offset):
         if axis not in ("x", "y", "z"):
             raise ValueError("A plane's axis must be x, y or z.")
+        return self._add(Plane(axis, offset, f"Plane {_next_number('Plane', self.planes)}"))
+
+    def add_plane_at(self, origin, normal):
+        """Add a plane through a point with a normal, which need not be along an axis."""
+        if not np.linalg.norm(np.asarray(normal, dtype=float)):
+            raise ValueError("A plane needs a normal.")
+        return self._add(Plane.at(origin, normal, f"Plane {_next_number('Plane', self.planes)}"))
+
+    def _add(self, plane):
         before = self._snapshot()
-        plane = Plane(axis, offset, f"Plane {_next_number('Plane', self.planes)}")
         self.planes.append(plane)
         self._commit(before)
         return plane
+
+    def rename_plane(self, plane, name):
+        name = name.strip()
+        if not name:
+            raise ValueError("A plane needs a name.")
+        before = self._snapshot()
+        plane.name = name
+        self._commit(before)
 
     def split(self, plane, models=None):
         """Cut each target model with the plane. Each becomes two closed halves, and the halves are selected."""
@@ -434,10 +497,7 @@ class Project:
             if not self.is_watertight(model):
                 raise ValueError(f"{model.name} is not closed, so it cannot be split. "
                                  "Close its holes first.")
-        normal = np.zeros(3)
-        normal["xyz".index(plane.axis)] = 1.0
-        origin = np.zeros(3)
-        origin["xyz".index(plane.axis)] = plane.offset
+        normal, origin = plane.normal, plane.origin
         halves_by_model = {}
         for model in targets:
             tris = np.asarray(model.mesh.triangles, dtype=np.int64)
@@ -541,8 +601,8 @@ class Project:
                   for g in self.groups]
         data = {"unit": self.unit, "current": _encode_models(self.models), "selection": selection,
                 "scripts": self.scripts, "groups": groups, "transform_groups": self.transform_groups,
-                "planes": [{"axis": p.axis, "offset": p.offset, "name": p.name, "hidden": p.hidden}
-                           for p in self.planes]}
+                "planes": [{"origin": [float(v) for v in p.origin], "normal": [float(v) for v in p.normal],
+                            "name": p.name, "hidden": p.hidden} for p in self.planes]}
         Path(path).write_text(json.dumps(data))
         self.dirty = False
 
