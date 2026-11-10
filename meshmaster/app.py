@@ -293,6 +293,9 @@ class MainWindow(QMainWindow):
         self.watertight_action = QAction("Check watertight...", self,
                                          triggered=lambda c=False: self._check_watertight())
         tools.addAction(self.watertight_action)
+        self.project_unit_action = QAction("Project unit...", self,
+                                           triggered=lambda c=False: self._project_unit_dialog())
+        tools.addAction(self.project_unit_action)
         help_menu = self.menuBar().addMenu("Help")
         help_menu.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
         self.about_action = QAction("About MeshMaster", self, triggered=lambda c=False: self._show_about())
@@ -488,11 +491,28 @@ class MainWindow(QMainWindow):
         self.project.select([model])
         self.refresh()
 
-    def export_selection_to(self, path, binary=True):
-        self.project.export_stl(path, binary=binary)
+    def export_selection_to(self, path, binary=True, unit=None):
+        self.project.export_stl(path, binary=binary, unit=unit)
 
-    def export_each_to(self, folder, keep_groups=True, binary=True):
-        self.project.export_selection_separately(folder, binary=binary, keep_groups=keep_groups)
+    STL_UNITS = ["millimeter", "centimeter", "inch"]  # millimetre first: slicers read STL numbers as millimetres
+
+    def export_each_to(self, folder, keep_groups=True, binary=True, unit=None):
+        self.project.export_selection_separately(folder, binary=binary, keep_groups=keep_groups, unit=unit)
+
+    def _ask_stl_unit(self):
+        """The unit to write the numbers in, or None if cancelled."""
+        unit, ok = QInputDialog.getItem(self, "Export units", "Write the numbers in:", self.STL_UNITS, 0, False)
+        return unit if ok else None
+
+    def _project_unit_dialog(self):
+        units = list(self.STL_UNITS)
+        current = units.index(self.project.unit) if self.project.unit in units else 0
+        unit, ok = QInputDialog.getItem(self, "Project unit",
+                                        "Unit the project is in (models are rescaled to keep their size):",
+                                        units, current, False)
+        if ok and unit != self.project.unit:
+            self._run_file_action(lambda: self.project.set_unit(unit))
+            self.refresh()
 
     def _run_file_action(self, action):
         try:
@@ -523,11 +543,14 @@ class MainWindow(QMainWindow):
             self._run_file_action(lambda: self.import_stl_from(path, unit))
 
     def _export_selection_dialog(self):
+        unit = self._ask_stl_unit()
+        if unit is None:
+            return
         path, chosen = QFileDialog.getSaveFileName(
             self, "Export selection as STL", "", f"{self.BINARY_STL_FILTER};;{self.TEXT_STL_FILTER}")
         if path:
             binary = chosen != self.TEXT_STL_FILTER
-            self._run_file_action(lambda: self.export_selection_to(path, binary=binary))
+            self._run_file_action(lambda: self.export_selection_to(path, binary=binary, unit=unit))
 
     def _export_each_dialog(self):
         folder = QFileDialog.getExistingDirectory(self, "Export each selected model to a folder")
@@ -537,13 +560,16 @@ class MainWindow(QMainWindow):
         if not ok:
             return
         binary = format_ == "Binary"
+        unit = self._ask_stl_unit()
+        if unit is None:
+            return
         answer = QMessageBox.question(self, "Export each selected separately",
                                       "Keep each group as one STL file?\n\n"
                                       "Yes: a group with all its members selected is one file.\n"
                                       "No: every model is its own file.",
                                       QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
         self._run_file_action(lambda: self.export_each_to(folder, keep_groups=answer == QMessageBox.Yes,
-                                                          binary=binary))
+                                                          binary=binary, unit=unit))
 
     def _undo(self):
         self.project.undo()

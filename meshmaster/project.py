@@ -332,6 +332,7 @@ class Project:
 
     def _snapshot(self):
         return {
+            "unit": self.unit,
             "pairs": [(m, m.mesh) for m in self.models],
             "names": [(m, m.name) for m in self.models],
             "groups": [(g, g.name, list(g.members)) for g in self.groups],
@@ -343,6 +344,7 @@ class Project:
         }
 
     def _restore(self, snap):
+        self.unit = snap["unit"]
         self.models = [m for m, _ in snap["pairs"]]
         for model, mesh in snap["pairs"]:
             model.mesh = mesh
@@ -694,10 +696,11 @@ class Project:
         if unit not in UNIT_TO_CM:
             raise ValueError(f"unknown unit: {unit}")
         factor = UNIT_TO_CM[self.unit] / UNIT_TO_CM[unit]
+        before = self._snapshot()
         for model in self.models:
             model.mesh = model.mesh.scale(factor)
         self.unit = unit
-        self.dirty = True
+        self._commit(before)
 
     def set_load_unit(self, model, unit):
         if unit not in UNIT_TO_CM:
@@ -716,13 +719,16 @@ class Project:
         self._commit(before)
         return model
 
-    def _write_stl(self, models, path, binary):
+    def _write_stl(self, models, path, binary, unit=None):
+        """Write the models in `unit`. STL files carry no unit, and slicers read the numbers as millimetres,
+        so a file written in centimetres shows up a tenth of its size."""
         vertices, triangles, offset = [], [], 0
         for model in models:
             vertices.append(model.mesh.vertices)
             triangles.append(model.mesh.triangles + offset)
             offset += len(model.mesh.vertices)
-        combined = Mesh(np.vstack(vertices), np.vstack(triangles))
+        factor = UNIT_TO_CM[self.unit] / UNIT_TO_CM[unit or self.unit]
+        combined = Mesh(np.vstack(vertices) * factor, np.vstack(triangles))
         export_stl(combined, path, ascii=not binary)
 
     def add_shape(self, kind, **sizes):
@@ -843,12 +849,12 @@ class Project:
         self._commit(before)
         return new_group
 
-    def export_stl(self, path, binary=True):
+    def export_stl(self, path, binary=True, unit=None):
         if not self.selection:
             raise ValueError("nothing selected to export")
-        self._write_stl(self.selection, path, binary)
+        self._write_stl(self.selection, path, binary, unit)
 
-    def export_selection_separately(self, folder, binary=True, keep_groups=True):
+    def export_selection_separately(self, folder, binary=True, keep_groups=True, unit=None):
         """One STL per selected model, named after it. With keep_groups, a group whose members are all
         selected is written as one STL named after the group."""
         if not self.selection:
@@ -870,6 +876,6 @@ class Project:
                 k += 1
             used.add(stem)
             path = Path(folder) / f"{stem}.stl"
-            self._write_stl(models, path, binary)
+            self._write_stl(models, path, binary, unit)
             paths.append(path)
         return paths

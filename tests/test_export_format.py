@@ -41,6 +41,7 @@ def test_export_can_write_text(window, tmp_path):
 
 
 def test_the_export_save_dialog_offers_binary_and_text_and_writes_the_chosen_one(window, tmp_path, monkeypatch):
+    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda *a, **k: ("millimeter", True)))
     monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(
         lambda parent, caption, directory, filters: (str(tmp_path / "chosen.stl"), "Text STL (*.stl)")))
 
@@ -50,6 +51,7 @@ def test_the_export_save_dialog_offers_binary_and_text_and_writes_the_chosen_one
 
 
 def test_the_export_save_dialog_lists_both_stl_types_with_binary_first(window, monkeypatch):
+    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda *a, **k: ("millimeter", True)))
     seen = {}
 
     def fake_save(parent, caption, directory, filters):
@@ -67,9 +69,11 @@ def test_export_each_asks_for_binary_or_text_and_defaults_to_binary(window, tmp_
     prompts = {}
 
     def fake_item(parent, title, label, items, current, editable):
-        prompts["items"] = items
-        prompts["current"] = current
-        return "Text", True
+        if label == "Format:":
+            prompts["items"] = items
+            prompts["current"] = current
+            return "Text", True
+        return "millimeter", True  # the unit prompt
 
     monkeypatch.setattr(QFileDialog, "getExistingDirectory", staticmethod(lambda *a, **k: str(tmp_path)))
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.No))
