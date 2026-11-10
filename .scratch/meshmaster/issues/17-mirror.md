@@ -4,9 +4,9 @@
 
 **Blocked by:** 15
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Mirror works across the X, Y, or Z axis through the selection's center.
-- [ ] Mirror works across a plane in the project.
-- [ ] Mirror adds a mirrored copy of each selected model and leaves the original in place.
-- [ ] The mirrored copies become the selection.
+- [x] Mirror works across the X, Y, or Z axis through the selection's center (tests/test_mirror.py).
+- [x] Mirror works across a plane in the project (tests/test_mirror.py).
+- [x] Mirror adds a mirrored copy of each selected model and leaves the original in place.
+- [x] The mirrored copies become the selection.

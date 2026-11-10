@@ -529,6 +529,42 @@ class Project:
         plane.name = name
         self._commit(before)
 
+    def mirror(self, axis=None, plane=None):
+        """Add a mirrored copy of each selected model and select the copies. The originals stay where they are.
+
+        The mirror is across the plane given, or else across the axis (x, y or z) through the centre of the
+        selection. Each copy joins the groups its original is in."""
+        if not self.selection:
+            raise ValueError("nothing selected to mirror")
+        if plane is not None:
+            origin, normal = np.asarray(plane.origin, dtype=float), np.asarray(plane.normal, dtype=float)
+        else:
+            if axis not in ("x", "y", "z"):
+                raise ValueError("A mirror needs an axis (x, y or z) or a plane.")
+            pts = np.vstack([m.mesh.vertices for m in self.selection])
+            origin = (pts.max(axis=0) + pts.min(axis=0)) / 2
+            normal = np.zeros(3)
+            normal["xyz".index(axis)] = 1.0
+        before = self._snapshot()
+        copies = {}
+        for model in self.selection:
+            vertices = np.asarray(model.mesh.vertices, dtype=float)
+            distance = (vertices - origin) @ normal
+            mirrored = vertices - 2 * distance[:, None] * normal[None, :]
+            # Reflection turns the surface inside out unless the triangles are reversed.
+            triangles = np.asarray(model.mesh.triangles)[:, [0, 2, 1]]
+            copies[id(model)] = Model(Mesh(mirrored, triangles), load_unit=model.load_unit,
+                                      hidden=model.hidden, wireframe=model.wireframe,
+                                      name=f"{model.name} mirror")
+        self.models = self.models + list(copies.values())
+        for group in self.groups:
+            for member in list(group.members):
+                if id(member) in copies:
+                    group.members.append(copies[id(member)])
+        self.selection = list(copies.values())
+        self._commit(before)
+        return self.selection
+
     def split(self, plane, models=None):
         """Cut each target model with the plane. Each becomes two closed halves, and the halves are selected."""
         import pyvista as pv
