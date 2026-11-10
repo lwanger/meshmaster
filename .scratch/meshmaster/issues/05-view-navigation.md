@@ -4,9 +4,9 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Left-drag rotates the view, right-drag pans, and the scroll wheel zooms.
-- [ ] Arrow keys rotate the view; Shift with arrow keys pans; + and - zoom.
-- [ ] A View menu snaps to top, bottom, front, back, left, and right.
-- [ ] Standard views are reachable by keys T, B, F, K, L, and R.
+- [x] Left-drag rotates the view, right-drag pans, and the scroll wheel zooms (tests/test_viewport.py).
+- [x] Arrow keys rotate the view; Shift with arrow keys pans; + and - zoom (tests/test_viewport_keys.py).
+- [x] A View menu snaps to top, bottom, front, back, left, and right.
+- [x] Standard views are reachable by keys T, B, F, K, L, and R (tests/test_viewport.py).

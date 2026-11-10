@@ -59,7 +59,13 @@ from meshmaster.viewport import Viewport
 
 
 class NameLabel(QLabel):
+    clicked = Signal()
     double_clicked = Signal()
+
+    def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self.clicked.emit()
+        super().mouseReleaseEvent(event)
 
     def mouseDoubleClickEvent(self, event):
         self.double_clicked.emit()
@@ -745,6 +751,12 @@ class MainWindow(QMainWindow):
             return None
         return kind.currentText(), offset.value()
 
+    def _select_only(self, model):
+        """Clicking a model's name selects that model and nothing else."""
+        self._active_group = None
+        self.project.select([model])
+        self.refresh()
+
     def _rename_plane_dialog(self, plane):
         text, ok = QInputDialog.getText(self, "Rename plane", "Name:", text=plane.name)
         if not ok or not text.strip():
@@ -791,6 +803,8 @@ class MainWindow(QMainWindow):
         row.check.toggled.connect(lambda checked, e=entry: self._on_row_toggled(e, checked))
         row.eye.clicked.connect(lambda checked, e=entry: self._on_row_eye(e, checked))
         row.wire.clicked.connect(lambda checked, e=entry: self._on_row_wire(e, checked))
+        if entry[0] == "model":
+            row.label.clicked.connect(lambda checked=False, m=entry[1]: self._select_only(m))
         if entry[0] in ("model", "group"):
             row.label.double_clicked.connect(lambda i=len(self._rows): self._begin_rename(i))
         elif entry[0] == "plane":

@@ -4,10 +4,10 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The list shows every model, and the selected ones are marked.
-- [ ] Clicking a model selects only that model.
+- [x] The list shows every model, and the selected ones are marked (tests/test_main_window.py).
+- [x] Clicking a model's name selects only that model (tests/test_model_list_click.py).
 - [x] Ctrl-A selects all models, and Ctrl-I inverts the selection.
 - [x] Operations are greyed out when the selection is empty.
 - [x] Hiding a model keeps its geometry and is saved in the project.

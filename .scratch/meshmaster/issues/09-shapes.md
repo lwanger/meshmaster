@@ -4,9 +4,9 @@
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] Each shape can be added from the menu. (Menu comes with the GUI.)
+- [x] Each shape can be added from the Shapes menu (tests/test_shapes_menu.py).
 - [x] Sizes are typed numbers in the project's unit.
 - [x] A new box defaults to 1 by 1 by 1.
 - [x] The new shape becomes the selection.

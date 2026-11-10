@@ -87,6 +87,7 @@ class Viewport(QtInteractor):
         self._actors = {}
         self._models = {}
         self._press_at = None
+        self.setFocusPolicy(Qt.StrongFocus)  # so the arrow and zoom keys reach the view
         self._colours = {}
         self._shaded = {}
         self._display_cache = {}
@@ -164,6 +165,41 @@ class Viewport(QtInteractor):
         """The model drawn under the point (Qt widget coordinates), or None for empty space."""
         kind, target = self.pick_at(x, y)
         return target if kind == "model" else None
+
+    # Keyboard: arrow keys turn the view, Shift with an arrow key pans it, and + and - zoom.
+    KEY_TURN_DEGREES = 5.0
+    KEY_PAN_PIXELS = 40
+
+    def keyPressEvent(self, event):
+        key = event.key()
+        shift = bool(event.modifiers() & Qt.ShiftModifier)
+        across = {Qt.Key_Left: -1, Qt.Key_Right: 1}.get(key, 0)
+        down = {Qt.Key_Up: -1, Qt.Key_Down: 1}.get(key, 0)
+        if across or down:
+            if shift:
+                self.pan_by(across * self.KEY_PAN_PIXELS, down * self.KEY_PAN_PIXELS)
+            else:
+                self.turn_by(across * self.KEY_TURN_DEGREES, down * self.KEY_TURN_DEGREES)
+            event.accept()
+            return
+        if key in (Qt.Key_Plus, Qt.Key_Equal):
+            self.zoom_by(0.9)
+            event.accept()
+            return
+        if key in (Qt.Key_Minus, Qt.Key_Underscore):
+            self.zoom_by(1 / 0.9)
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+    def turn_by(self, across_degrees, down_degrees):
+        """Turn the camera about its focus: across rotates about the view's up direction, down about its side."""
+        camera = self.renderer.GetActiveCamera()
+        camera.Azimuth(across_degrees)
+        camera.Elevation(down_degrees)
+        camera.OrthogonalizeViewUp()
+        self._fit_clipping()
+        self.render()
 
     def wheelEvent(self, event):
         steps = event.angleDelta().y()

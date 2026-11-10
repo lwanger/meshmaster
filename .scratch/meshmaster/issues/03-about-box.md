@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done
 
-- [ ] The About box opens from the menu. (Deferred until the main window exists, in ticket 07.)
+- [x] The About box opens from the menu (Help > About MeshMaster; tests/test_file_menu.py).
 - [x] It shows the app name, app version, and license.
