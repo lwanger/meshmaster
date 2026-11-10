@@ -616,9 +616,16 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def _ungroup(self):
-        if self._active_group is None:
+        group = self._active_group
+        selected = {id(m) for m in self.project.selection}
+        whole_group = (group is not None and any(g is group for g in self.project.groups)
+                       and {id(m) for m in group.members} == selected)
+        if whole_group:
+            self.project.ungroup(group)
+        elif self.project.selection:
+            self.project.ungroup_models()
+        else:
             return
-        self.project.ungroup(self._active_group)
         self._active_group = None
         self.refresh()
 

@@ -780,6 +780,17 @@ class Project:
         self.groups = [g for g in self.groups if g is not group]
         self._commit(before)
 
+    def ungroup_models(self, models=None):
+        """Take the selected models out of whatever groups they are in; they are then outside every group."""
+        models = list(self.selection if models is None else models)
+        if not models:
+            raise ValueError("nothing selected to ungroup")
+        before = self._snapshot()
+        for group in self.groups:
+            group.members = [m for m in group.members if not any(m is x for x in models)]
+        self.groups = [g for g in self.groups if g.members]
+        self._commit(before)
+
     def rename_model(self, model, name):
         if not name.strip():
             raise ValueError("a name cannot be empty")
