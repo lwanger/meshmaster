@@ -329,6 +329,8 @@ class MainWindow(QMainWindow):
     # ---- files ---------------------------------------------------------
 
     PROJECT_SUFFIX = ".meshmaster"
+    BINARY_STL_FILTER = "Binary STL (*.stl)"  # the default, first in the list
+    TEXT_STL_FILTER = "Text STL (*.stl)"
 
     def _set_title(self):
         self.setWindowTitle(f"MeshMaster - {Path(self._path).name}" if self._path else "MeshMaster")
@@ -486,11 +488,11 @@ class MainWindow(QMainWindow):
         self.project.select([model])
         self.refresh()
 
-    def export_selection_to(self, path):
-        self.project.export_stl(path)
+    def export_selection_to(self, path, binary=True):
+        self.project.export_stl(path, binary=binary)
 
-    def export_each_to(self, folder, keep_groups=True):
-        self.project.export_selection_separately(folder, keep_groups=keep_groups)
+    def export_each_to(self, folder, keep_groups=True, binary=True):
+        self.project.export_selection_separately(folder, binary=binary, keep_groups=keep_groups)
 
     def _run_file_action(self, action):
         try:
@@ -521,20 +523,27 @@ class MainWindow(QMainWindow):
             self._run_file_action(lambda: self.import_stl_from(path, unit))
 
     def _export_selection_dialog(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export selection as STL", "", "STL files (*.stl)")
+        path, chosen = QFileDialog.getSaveFileName(
+            self, "Export selection as STL", "", f"{self.BINARY_STL_FILTER};;{self.TEXT_STL_FILTER}")
         if path:
-            self._run_file_action(lambda: self.export_selection_to(path))
+            binary = chosen != self.TEXT_STL_FILTER
+            self._run_file_action(lambda: self.export_selection_to(path, binary=binary))
 
     def _export_each_dialog(self):
         folder = QFileDialog.getExistingDirectory(self, "Export each selected model to a folder")
         if not folder:
             return
+        format_, ok = QInputDialog.getItem(self, "Export format", "Format:", ["Binary", "Text"], 0, False)
+        if not ok:
+            return
+        binary = format_ == "Binary"
         answer = QMessageBox.question(self, "Export each selected separately",
                                       "Keep each group as one STL file?\n\n"
                                       "Yes: a group with all its members selected is one file.\n"
                                       "No: every model is its own file.",
                                       QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
-        self._run_file_action(lambda: self.export_each_to(folder, keep_groups=answer == QMessageBox.Yes))
+        self._run_file_action(lambda: self.export_each_to(folder, keep_groups=answer == QMessageBox.Yes,
+                                                          binary=binary))
 
     def _undo(self):
         self.project.undo()
