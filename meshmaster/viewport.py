@@ -175,10 +175,15 @@ class Viewport(QtInteractor):
         return None, None
 
     def pick_face_at(self, x, y):
-        """The model and triangle index under the point, or (None, None)."""
+        """The model and triangle index under the point, or (None, None). Only model surfaces are
+        picked, so the face highlight itself can never be what was clicked."""
         ratio = self.devicePixelRatioF()
         picker = vtkCellPicker()
         picker.SetTolerance(0.005)
+        picker.InitializePickList()
+        for drawn in self._actors.values():
+            picker.AddPickList(drawn)
+        picker.PickFromListOn()
         picker.Pick(x * ratio, (self.height() - y) * ratio, 0, self.renderer)
         actor = picker.GetActor()
         if actor is None:
@@ -202,8 +207,13 @@ class Viewport(QtInteractor):
             cells += [3, len(points), len(points) + 1, len(points) + 2]
             points += list(corners)
         highlight = pv.PolyData(np.asarray(points, dtype=float), np.asarray(cells))
-        self._face_actor = self.add_mesh(highlight, color="#f0a040", opacity=0.9, show_edges=True,
+        self._face_actor = self.add_mesh(highlight, color="#ff5000", opacity=1.0, show_edges=True,
+                                         edge_color="#000000", line_width=3, lighting=False,
                                          reset_camera=False)
+        # The highlight lies exactly on the surface; push it forward so it isn't hidden by it.
+        mapper = self._face_actor.GetMapper()
+        mapper.SetResolveCoincidentTopologyToPolygonOffset()
+        mapper.SetRelativeCoincidentTopologyPolygonOffsetParameters(-2, -2)
         self.render()
 
     def pick_model_at(self, x, y):

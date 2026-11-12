@@ -162,3 +162,29 @@ def test_shift_click_on_a_model_picks_the_face_under_the_cursor():
         assert window.face_plane_panel.button.isEnabled()
     finally:
         window.close()
+
+
+def test_shift_clicking_the_same_face_again_deselects_it():
+    from PySide6.QtCore import Qt, QPointF
+    from PySide6.QtTest import QTest
+    QApplication.instance() or QApplication([])
+    project = Project.new()
+    project.add_shape("box")
+    window = MainWindow(project)
+    window.resize(1200, 800)
+    window.show()
+    QApplication.processEvents()
+    try:
+        window.refresh()
+        viewport = window.viewport
+        centre = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
+        QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, centre)
+        QApplication.processEvents()
+        assert len(project.face_selection) == 1
+
+        QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, centre)
+        QApplication.processEvents()
+
+        assert project.face_selection == []
+    finally:
+        window.close()
