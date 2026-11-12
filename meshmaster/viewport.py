@@ -81,6 +81,7 @@ class Viewport(QtInteractor):
     # Emitted after a click that did not drag: the model under the mouse (or None), and whether Ctrl was held.
     model_picked = Signal(object, bool)
     plane_picked = Signal(object, bool)
+    face_picked = Signal(object, int)  # (model, triangle index), from Shift-click on a model
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -137,6 +138,12 @@ class Viewport(QtInteractor):
             press, self._press_at = self._press_at, None
             if (event.position() - press).manhattanLength() < 4:
                 ctrl = bool(event.modifiers() & Qt.ControlModifier)
+                if event.modifiers() & Qt.ShiftModifier:
+                    model, index = self.pick_face_at(event.position().x(), event.position().y())
+                    if model is not None:
+                        self.face_picked.emit(model, index)
+                    super().mouseReleaseEvent(event)
+                    return
                 kind, target = self.pick_at(event.position().x(), event.position().y())
                 if kind == "plane":
                     self.plane_picked.emit(target, ctrl)
@@ -160,6 +167,38 @@ class Viewport(QtInteractor):
             if drawn is actor:
                 return "model", self._models[key]
         return None, None
+
+    def pick_face_at(self, x, y):
+        """The model and triangle index under the point, or (None, None)."""
+        ratio = self.devicePixelRatioF()
+        picker = vtkCellPicker()
+        picker.SetTolerance(0.005)
+        picker.Pick(x * ratio, (self.height() - y) * ratio, 0, self.renderer)
+        actor = picker.GetActor()
+        if actor is None:
+            return None, None
+        for key, drawn in self._actors.items():
+            if drawn is actor:
+                return self._models[key], int(picker.GetCellId())
+        return None, None
+
+    def show_face_selection(self, faces):
+        """Highlight the selected triangles (a list of (model, triangle index))."""
+        if getattr(self, "_face_actor", None) is not None:
+            self.remove_actor(self._face_actor, reset_camera=False)
+            self._face_actor = None
+        if not faces:
+            self.render()
+            return
+        points, cells = [], []
+        for model, index in faces:
+            corners = np.asarray(model.mesh.vertices)[np.asarray(model.mesh.triangles)[index]]
+            cells += [3, len(points), len(points) + 1, len(points) + 2]
+            points += list(corners)
+        highlight = pv.PolyData(np.asarray(points, dtype=float), np.asarray(cells))
+        self._face_actor = self.add_mesh(highlight, color="#f0a040", opacity=0.9, show_edges=True,
+                                         reset_camera=False)
+        self.render()
 
     def pick_model_at(self, x, y):
         """The model drawn under the point (Qt widget coordinates), or None for empty space."""

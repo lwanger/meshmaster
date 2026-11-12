@@ -229,6 +229,7 @@ class Project:
         self.scripts = {}
         self.planes = []
         self.plane_selection = []  # planes are selected apart from models
+        self.face_selection = []  # (model, triangle index) pairs; a face is one triangle
         self.dirty = False  # True once the project has changed since it was last saved or opened
 
     @classmethod
@@ -261,11 +262,13 @@ class Project:
     def select(self, models):
         self.selection = [m for m in self.models if any(m is x for x in models)]
         self.plane_selection = []
+        self.face_selection = []
 
     def select_planes(self, planes):
         """Select planes. Models are deselected, so a selection is always planes or models."""
         self.plane_selection = [p for p in self.planes if any(p is x for x in planes)]
         self.selection = []
+        self.face_selection = []
 
     def set_plane_hidden(self, plane, hidden):
         self.set_planes_hidden([plane], hidden)
@@ -301,6 +304,26 @@ class Project:
         self.planes = [p for p in self.planes if not any(p is t for t in targets)]
         self.plane_selection = []
         self._commit(before)
+
+    def select_face(self, model, index):
+        """Toggle one triangle of a model as a selected face."""
+        key = (id(model), int(index))
+        if any((id(m), i) == key for m, i in self.face_selection):
+            self.face_selection = [(m, i) for m, i in self.face_selection if (id(m), i) != key]
+        else:
+            self.face_selection = self.face_selection + [(model, int(index))]
+
+    def add_plane_on_face(self):
+        """A plane through the centre of the one selected face, parallel to it, facing the same way."""
+        if len(self.face_selection) != 1:
+            raise ValueError("Select one face first.")
+        model, index = self.face_selection[0]
+        corners = np.asarray(model.mesh.vertices)[np.asarray(model.mesh.triangles)[index]]
+        normal = np.cross(corners[1] - corners[0], corners[2] - corners[0])
+        normal = normal / np.linalg.norm(normal)
+        origin = corners.mean(axis=0)
+        self.face_selection = []
+        return self.add_plane_at(origin, normal)
 
     def select_all(self):
         self.selection = list(self.models)
@@ -345,6 +368,7 @@ class Project:
 
     def _restore(self, snap):
         self.unit = snap["unit"]
+        self.face_selection = []
         self.models = [m for m, _ in snap["pairs"]]
         for model, mesh in snap["pairs"]:
             model.mesh = mesh

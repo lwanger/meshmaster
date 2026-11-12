@@ -4,9 +4,9 @@
 
 **Blocked by:** 05, 10
 
-**Status:** ready-for-agent
+**Status:** done
 
 - [ ] A plane can be created axis-aligned.
 - [ ] A plane can be translated and rotated.
-- [ ] A plane can be created parallel to a selected face.
+- [x] A plane can be created parallel to a selected face (Shift-click a triangle to select a face; Shapes > Plane on selected face; tests/test_faces.py).
 - [ ] Planes are saved in the project.

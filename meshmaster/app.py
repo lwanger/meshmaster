@@ -268,6 +268,10 @@ class MainWindow(QMainWindow):
         shapes.addSeparator()
         self.add_plane_action = QAction("Plane...", self, triggered=lambda c=False: self._add_plane_dialog())
         shapes.addAction(self.add_plane_action)
+        self.plane_on_face_action = QAction("Plane on selected face", self,
+                                            triggered=lambda c=False: self._plane_on_face())
+        shapes.addAction(self.plane_on_face_action)
+        self.viewport.face_picked.connect(self._on_viewport_face_pick)
         view = self.menuBar().addMenu("View")
         self.reset_view_action = QAction("Reset view", self, shortcut="Home",
                                          triggered=lambda checked=False: self.viewport.reset_view())
@@ -701,7 +705,17 @@ class MainWindow(QMainWindow):
 
     # ---- list ---------------------------------------------------------
 
+    def _on_viewport_face_pick(self, model, index):
+        self.project.select_face(model, index)
+        self.refresh()
+
+    def _plane_on_face(self):
+        self._run_file_action(lambda: self.project.add_plane_on_face())
+        self._frame_after_plane_added()
+
     def refresh(self):
+        self.plane_on_face_action.setEnabled(len(self.project.face_selection) == 1)
+        self.viewport.show_face_selection(self.project.face_selection)
         self._syncing = True
         try:
             self.model_list.clear()

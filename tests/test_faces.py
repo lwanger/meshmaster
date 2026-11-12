@@ -1,0 +1,87 @@
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import numpy as np
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from meshmaster.app import MainWindow
+from meshmaster.project import Project
+
+
+def triangle_normal(model, index):
+    v = model.mesh.vertices[model.mesh.triangles[index]]
+    n = np.cross(v[1] - v[0], v[2] - v[0])
+    return n / np.linalg.norm(n)
+
+
+def top_face(model):
+    """A triangle on the top of the model, facing +z."""
+    tops = [i for i in range(len(model.mesh.triangles)) if triangle_normal(model, i)[2] > 0.99]
+    return tops[0]
+
+
+def test_shift_click_style_selection_toggles_a_face():
+    project = Project.new()
+    box = project.add_shape("box")
+
+    project.select_face(box, 0)
+    assert project.face_selection == [(box, 0)]
+    project.select_face(box, 0)
+    assert project.face_selection == []
+
+
+def test_a_plane_on_a_flat_face_sits_on_that_face():
+    project = Project.new()
+    box = project.add_shape("box")
+    index = top_face(box)
+    top_z = box.mesh.vertices[:, 2].max()
+    project.select_face(box, index)
+
+    plane = project.add_plane_on_face()
+
+    assert plane.axis == "z"
+    assert plane.offset == pytest.approx(top_z)
+    assert plane.name == f"Plane 1 (XY at z = {top_z:.2f})"
+
+
+def test_a_plane_on_a_tilted_face_takes_the_face_normal():
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select([box])
+    project.rotate("x", 30.0)
+    index = 0
+    project.select_face(box, index)
+    expected = triangle_normal(box, index)
+
+    plane = project.add_plane_on_face()
+
+    assert np.allclose(plane.normal, expected, atol=1e-9)
+    assert plane.name.endswith("(transformed)")
+
+
+def test_a_plane_on_a_face_needs_exactly_one_face():
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_face(box, 0)
+    project.select_face(box, 1)
+
+    with pytest.raises(ValueError, match="one face"):
+        project.add_plane_on_face()
+
+
+def test_the_plane_on_a_face_action_is_enabled_only_with_one_face():
+    QApplication.instance() or QApplication([])
+    project = Project.new()
+    box = project.add_shape("box")
+    window = MainWindow(project)
+    try:
+        window.refresh()
+        assert not window.plane_on_face_action.isEnabled()
+
+        project.select_face(box, 0)
+        window.refresh()
+        assert window.plane_on_face_action.isEnabled()
+    finally:
+        window.close()
