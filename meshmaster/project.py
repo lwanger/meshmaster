@@ -313,15 +313,16 @@ class Project:
         else:
             self.face_selection = self.face_selection + [(model, int(index))]
 
-    def add_plane_on_face(self):
-        """A plane through the centre of the one selected face, parallel to it, facing the same way."""
+    def add_plane_on_face(self, offset=0.0):
+        """A plane through the centre of the one selected face, parallel to it, facing the same way.
+        The offset moves it along the face normal (positive is the way the face faces)."""
         if len(self.face_selection) != 1:
             raise ValueError("Select one face first.")
         model, index = self.face_selection[0]
         corners = np.asarray(model.mesh.vertices)[np.asarray(model.mesh.triangles)[index]]
         normal = np.cross(corners[1] - corners[0], corners[2] - corners[0])
         normal = normal / np.linalg.norm(normal)
-        origin = corners.mean(axis=0)
+        origin = corners.mean(axis=0) + float(offset) * normal
         self.face_selection = []
         return self.add_plane_at(origin, normal)
 

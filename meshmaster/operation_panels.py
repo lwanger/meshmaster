@@ -368,6 +368,52 @@ class SplitPanel(_Panel):
         self._on_change()
 
 
+class FacePlanePanel(_Panel):
+    """A plane parallel to the selected face, moved along its normal by the offset."""
+
+    def __init__(self, project, on_change, parent=None, on_plane_added=None):
+        super().__init__("Plane on face", parent)
+        self.project = project
+        self._on_change = on_change
+        self._on_plane_added = on_plane_added or on_change
+        self._hint = QLabel("")
+        self._hint.setWordWrap(True)
+        self._hint.setStyleSheet("color: #55554f; font-size: 12px;")
+        self.layout_.addWidget(self._hint)
+        self.offset = FieldEdit("0")
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Offset along normal"))
+        row.addWidget(self.offset, 1)
+        self.layout_.addLayout(row)
+        self.layout_.addWidget(self.status)
+        self.button = QPushButton("Add plane")
+        self.button.clicked.connect(self.apply)
+        self.layout_.addWidget(self.button, alignment=Qt.AlignLeft)
+
+    def show_message(self, text):
+        self._hint.setText(text)
+
+    def update_enabled(self):
+        count = len(self.project.face_selection)
+        self.button.setEnabled(count == 1)
+        if count == 0:
+            self._hint.setText("Shift-click a triangle on a model to select a face.")
+        elif count == 1:
+            self._hint.setText("One face selected. The plane is parallel to it, through its centre.")
+        else:
+            self._hint.setText(f"{count} faces selected. Select just one face.")
+
+    def apply(self):
+        try:
+            offset = _number(self.offset, default=0.0)
+            self.project.add_plane_on_face(offset=offset)
+        except ValueError as error:
+            self._show_error(error)
+            return
+        self.status.setText("")
+        self._on_plane_added()
+
+
 class MirrorPanel(_Panel):
     """Add a mirrored copy of each selected model, across an axis through the selection's centre or a plane."""
 

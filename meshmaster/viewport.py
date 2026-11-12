@@ -82,12 +82,14 @@ class Viewport(QtInteractor):
     model_picked = Signal(object, bool)
     plane_picked = Signal(object, bool)
     face_picked = Signal(object, int)  # (model, triangle index), from Shift-click on a model
+    face_missed = Signal()  # a Shift-click that found no face
 
     def __init__(self, parent=None):
         super().__init__(parent)
         self._actors = {}
         self._models = {}
         self._press_at = None
+        self._press_shift = False
         self.setFocusPolicy(Qt.StrongFocus)  # so the arrow and zoom keys reach the view
         self._colours = {}
         self._shaded = {}
@@ -118,6 +120,8 @@ class Viewport(QtInteractor):
             return
         if event.button() == Qt.LeftButton:
             self._press_at = event.position()
+            # Remember Shift as it was pressed: people often let go of Shift before the button.
+            self._press_shift = bool(event.modifiers() & Qt.ShiftModifier)
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
@@ -138,10 +142,12 @@ class Viewport(QtInteractor):
             press, self._press_at = self._press_at, None
             if (event.position() - press).manhattanLength() < 4:
                 ctrl = bool(event.modifiers() & Qt.ControlModifier)
-                if event.modifiers() & Qt.ShiftModifier:
+                if self._press_shift:
                     model, index = self.pick_face_at(event.position().x(), event.position().y())
-                    if model is not None:
+                    if model is not None and index >= 0:
                         self.face_picked.emit(model, index)
+                    else:
+                        self.face_missed.emit()
                     super().mouseReleaseEvent(event)
                     return
                 kind, target = self.pick_at(event.position().x(), event.position().y())
