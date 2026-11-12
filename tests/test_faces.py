@@ -85,3 +85,27 @@ def test_the_plane_on_a_face_action_is_enabled_only_with_one_face():
         assert window.plane_on_face_action.isEnabled()
     finally:
         window.close()
+
+
+def test_shift_click_on_a_model_picks_the_face_under_the_cursor():
+    from PySide6.QtCore import Qt, QPointF
+    from PySide6.QtTest import QTest
+    QApplication.instance() or QApplication([])
+    project = Project.new()
+    project.add_shape("box")
+    window = MainWindow(project)
+    window.resize(1200, 800)
+    window.show()
+    QApplication.processEvents()
+    try:
+        window.refresh()
+        viewport = window.viewport
+        centre = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
+        QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, centre)
+        QApplication.processEvents()
+
+        assert len(project.face_selection) == 1
+        assert viewport._face_actor is not None
+        assert window.plane_on_face_action.isEnabled()
+    finally:
+        window.close()
