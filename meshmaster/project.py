@@ -356,6 +356,17 @@ class Project:
         else:
             self.face_selection = [(model, region)]
 
+    def shift_pick_plane(self, plane, add=False):
+        """A Shift-click on a plane: it replaces the other selected planes, or with add (Ctrl-Shift) joins
+        them or leaves them if it is already selected. Selected faces and models are kept, as a Shift-click
+        on a face keeps the planes."""
+        if add and any(plane is p for p in self.plane_selection):
+            self.plane_selection = [p for p in self.plane_selection if p is not plane]
+        elif add:
+            self.plane_selection = self.plane_selection + [plane]
+        else:
+            self.plane_selection = [plane]
+
     def measurement(self):
         """Angle and distances between the two selected items (faces or planes), or None unless exactly
         two are selected. Worked out from the selection each time; it is not saved with the project."""

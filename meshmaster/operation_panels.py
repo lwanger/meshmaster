@@ -70,6 +70,9 @@ class ShapePanel(_Panel):
         self.kind.addItems(list(SHAPE_KINDS))
         self.plane_kind = QComboBox()
         self.plane_kind.addItems(["XY", "XZ", "YZ"])
+        self._hint = QLabel("")  # what the Plane kind will do with the current selection
+        self._hint.setWordWrap(True)
+        self._hint.setStyleSheet("color: #55554f; font-size: 12px;")
         self.uniform = QCheckBox("Uniform")
         self.uniform.setChecked(True)
 
@@ -98,6 +101,7 @@ class ShapePanel(_Panel):
         size_row.addWidget(self.size_reset)
         size_row.addStretch(1)
         self.layout_.addLayout(size_row)
+        self.layout_.addWidget(self._hint)
         self.layout_.addWidget(self.status)
         self.layout_.addWidget(self.button, alignment=Qt.AlignLeft)
 
@@ -113,13 +117,48 @@ class ShapePanel(_Panel):
         keys = SHAPE_KINDS[self.kind.currentText()][1]
         is_box = self.kind.currentText() == "Box"
         self.uniform.setVisible(is_box)
-        self.plane_kind.setVisible(self.kind.currentText() == "Plane")
         for key in FIELD_LABELS:
             shown = key in keys
             if key in ("size_y", "size_z") and is_box and self.uniform.isChecked():
                 shown = False
             self.fields[key].setVisible(shown)
             self.labels[key].setVisible(shown)
+        self.update_enabled()
+
+    def update_enabled(self):
+        """The Plane kind works on the selection: no face or plane gives an XY, XZ or YZ plane; one face or
+        plane gives a plane parallel to it, offset along its normal."""
+        is_plane = self.kind.currentText() == "Plane"
+        total = len(self.project.face_selection) + len(self.project.plane_selection)
+        self.plane_kind.setVisible(is_plane and total == 0)
+        self.button.setEnabled(not is_plane or total <= 1)
+        if not is_plane:
+            self._hint.setText("")
+        elif total == 0:
+            self._hint.setText("Nothing selected: an XY, XZ or YZ plane at the offset. "
+                               "Select a face or plane to make one parallel to it instead.")
+        elif total == 1:
+            self._hint.setText("One face or plane selected: a plane parallel to it, offset along its normal.")
+        else:
+            self._hint.setText("Select just one face or one plane.")
+
+    def show_message(self, text):
+        self._hint.setText(text)
+
+    def _add_plane(self, offset):
+        faces = len(self.project.face_selection)
+        planes = len(self.project.plane_selection)
+        if faces + planes == 0:
+            axis = {"XY": "z", "XZ": "y", "YZ": "x"}[self.plane_kind.currentText()]
+            self.project.add_plane(axis, offset)
+        elif faces + planes > 1:
+            raise ValueError("Select just one face or one plane.")
+        elif faces:
+            self.project.add_plane_on_face(offset=offset)
+        else:
+            self.project.add_plane_parallel(offset=offset)
+        self.status.setText("")
+        self._on_plane_added()
 
     def add(self):
         kind = self.kind.currentText()
@@ -142,10 +181,7 @@ class ShapePanel(_Panel):
                 self.project.add_shape("pyramid", sides=sides, base=_number(self.fields["base"]),
                                        height=_number(self.fields["height"]))
             elif kind == "Plane":
-                axis = {"XY": "z", "XZ": "y", "YZ": "x"}[self.plane_kind.currentText()]
-                self.project.add_plane(axis, _number(self.fields["offset"]))
-                self.status.setText("")
-                self._on_plane_added()
+                self._add_plane(_number(self.fields["offset"]))
                 return
             else:
                 self.project.add_shape("teapot", size=_number(self.fields["size"]))
@@ -356,59 +392,6 @@ class SplitPanel(_Panel):
             return
         self.status.setText(f"Not cut by the plane, so left as they are: {', '.join(skipped)}" if skipped else "")
         self._on_change()
-
-
-class FacePlanePanel(_Panel):
-    """A plane from the selection: parallel to one selected face, or parallel to one selected plane,
-    moved along its normal by the offset."""
-
-    def __init__(self, project, on_change, parent=None, on_plane_added=None):
-        super().__init__("Add plane", parent)
-        self.project = project
-        self._on_change = on_change
-        self._on_plane_added = on_plane_added or on_change
-        self._hint = QLabel("")
-        self._hint.setWordWrap(True)
-        self._hint.setStyleSheet("color: #55554f; font-size: 12px;")
-        self.layout_.addWidget(self._hint)
-        self.offset = FieldEdit("0")
-        row = QHBoxLayout()
-        row.addWidget(QLabel("Offset along normal"))
-        row.addWidget(self.offset, 1)
-        self.layout_.addLayout(row)
-        self.layout_.addWidget(self.status)
-        self.button = QPushButton("Add plane")
-        self.button.clicked.connect(self.apply)
-        self.layout_.addWidget(self.button, alignment=Qt.AlignLeft)
-
-    def show_message(self, text):
-        self._hint.setText(text)
-
-    def update_enabled(self):
-        faces = len(self.project.face_selection)
-        planes = len(self.project.plane_selection)
-        self.button.setEnabled((faces, planes) in ((1, 0), (0, 1)))  # exactly one face, or exactly one plane
-        if faces == 1 and planes == 0:
-            self._hint.setText("One face selected. The plane is parallel to it, through its centre.")
-        elif planes == 1 and faces == 0:
-            self._hint.setText("One plane selected. The new plane is parallel to it, offset along its normal.")
-        elif faces == 0 and planes == 0:
-            self._hint.setText("Shift-click a face on a model, or select one plane, to add a parallel plane.")
-        else:
-            self._hint.setText("Select just one face or one plane.")
-
-    def apply(self):
-        try:
-            offset = _number(self.offset, default=0.0)
-            if len(self.project.face_selection) == 1:
-                self.project.add_plane_on_face(offset=offset)
-            else:
-                self.project.add_plane_parallel(offset=offset)
-        except ValueError as error:
-            self._show_error(error)
-            return
-        self.status.setText("")
-        self._on_plane_added()
 
 
 class MirrorPanel(_Panel):

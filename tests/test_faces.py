@@ -125,18 +125,21 @@ def test_a_plane_on_a_face_needs_exactly_one_face():
         project.add_plane_on_face()
 
 
-def test_the_face_plane_panel_is_enabled_only_with_one_face():
+def test_the_plane_kind_is_refused_with_two_selected_faces():
     QApplication.instance() or QApplication([])
     project = Project.new()
     box = project.add_shape("box")
     window = MainWindow(project)
     try:
+        window.shape_panel.kind.setCurrentText("Plane")
+        project.select_face(box, top_face(box))
+        project.select_face(box, triangle_facing(box, [1, 0, 0]), add=True)
         window.refresh()
-        assert not window.face_plane_panel.button.isEnabled()
+        assert not window.shape_panel.button.isEnabled()
 
         project.select_face(box, 0)
         window.refresh()
-        assert window.face_plane_panel.button.isEnabled()
+        assert window.shape_panel.button.isEnabled()
     finally:
         window.close()
 
@@ -153,7 +156,7 @@ def test_the_offset_moves_the_plane_along_the_face_normal():
     assert plane.offset == pytest.approx(top_z + 0.5)
 
 
-def test_the_face_plane_panel_adds_a_plane_at_the_typed_offset():
+def test_the_plane_kind_adds_a_parallel_plane_at_the_typed_offset_on_a_selected_face():
     QApplication.instance() or QApplication([])
     project = Project.new()
     box = project.add_shape("box")
@@ -162,11 +165,69 @@ def test_the_face_plane_panel_adds_a_plane_at_the_typed_offset():
     project.select_face(box, index)
     window = MainWindow(project)
     try:
-        window.refresh()
-        window.face_plane_panel.offset.setText("0.5")
-        window.face_plane_panel.apply()
+        window.shape_panel.kind.setCurrentText("Plane")
+        window.shape_panel.fields["offset"].setText("0.5")
+        window.shape_panel.add()
 
         assert project.planes[-1].offset == pytest.approx(top_z + 0.5)
+    finally:
+        window.close()
+
+
+def test_the_plane_kind_with_nothing_selected_adds_an_axis_plane_at_the_offset():
+    QApplication.instance() or QApplication([])
+    project = Project.new()
+    window = MainWindow(project)
+    try:
+        window.shape_panel.kind.setCurrentText("Plane")
+        window.shape_panel.plane_kind.setCurrentText("XZ")
+        window.shape_panel.fields["offset"].setText("2")
+        window.shape_panel.add()
+
+        assert project.planes[-1].axis == "y"
+        assert project.planes[-1].offset == pytest.approx(2.0)
+    finally:
+        window.close()
+
+
+def test_the_plane_kind_with_a_selected_plane_adds_one_parallel_to_it():
+    QApplication.instance() or QApplication([])
+    project = Project.new()
+    base = project.add_plane_at([0, 0, 1], [0, 0, 1])
+    project.select_items([], [base])
+    window = MainWindow(project)
+    try:
+        window.shape_panel.kind.setCurrentText("Plane")
+        window.shape_panel.fields["offset"].setText("0.5")
+        window.shape_panel.add()
+
+        new = project.planes[-1]
+        assert np.allclose(new.normal, [0, 0, 1])
+        assert np.allclose(new.origin, [0, 0, 1.5])
+    finally:
+        window.close()
+
+
+def test_a_shift_click_on_a_plane_keeps_the_selected_face(monkeypatch):
+    from PySide6.QtCore import Qt, QPointF
+    from PySide6.QtTest import QTest
+
+    QApplication.instance() or QApplication([])
+    project = Project.new()
+    box = project.add_shape("box")
+    plane = project.add_plane_at([0, 0, 5], [0, 0, 1])
+    project.select_face(box, top_face(box))
+    window = MainWindow(project)
+    window.show()
+    try:
+        viewport = window.viewport
+        monkeypatch.setattr(viewport, "pick_at", lambda x, y: ("plane", plane))
+        monkeypatch.setattr(viewport, "pick_face_at", lambda x, y: (None, -1))
+        centre = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
+        QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, centre)
+
+        assert len(project.face_selection) == 1
+        assert [p is plane for p in project.plane_selection] == [True]
     finally:
         window.close()
 
@@ -213,7 +274,8 @@ def test_shift_click_on_a_model_picks_the_face_under_the_cursor():
 
         assert len(project.face_selection) == 1
         assert viewport._face_actor is not None
-        assert window.face_plane_panel.button.isEnabled()
+        window.shape_panel.kind.setCurrentText("Plane")
+        assert window.shape_panel.button.isEnabled()  # one face: the Plane kind is ready
     finally:
         window.close()
 

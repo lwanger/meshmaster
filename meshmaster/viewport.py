@@ -85,6 +85,7 @@ class Viewport(QtInteractor):
     # Emitted after a click that did not drag: the model under the mouse (or None), and whether Ctrl was held.
     model_picked = Signal(object, bool)
     plane_picked = Signal(object, bool)
+    plane_shift_picked = Signal(object, bool)  # a Shift or Ctrl-Shift click on a plane: only planes change
     face_picked = Signal(object, int, bool)  # (model, triangle index, Ctrl held), from Shift-click on a model
     face_missed = Signal()  # a Shift-click that found no face
 
@@ -160,8 +161,8 @@ class Viewport(QtInteractor):
                 ctrl = bool(event.modifiers() & Qt.ControlModifier)
                 if self._press_shift:
                     kind, target = self.pick_at(event.position().x(), event.position().y())
-                    if kind == "plane":  # Shift and Ctrl-Shift pick planes as Ctrl and plain clicks do
-                        self.plane_picked.emit(target, self._press_ctrl)
+                    if kind == "plane":
+                        self.plane_shift_picked.emit(target, self._press_ctrl)
                         super().mouseReleaseEvent(event)
                         return
                     model, index = self.pick_face_at(event.position().x(), event.position().y())

@@ -49,7 +49,7 @@ def eye_icon(visible, color=QColor("#3d4450")):
 
 
 from meshmaster.booleans import BooleanWorker
-from meshmaster.operation_panels import (ArrayPanel, BooleanPanel, FacePlanePanel, MirrorPanel, ShapePanel,
+from meshmaster.operation_panels import (ArrayPanel, BooleanPanel, MirrorPanel, ShapePanel,
                                          SplitPanel)
 from meshmaster import __version__
 from meshmaster.preferences import Preferences
@@ -182,14 +182,13 @@ class MainWindow(QMainWindow):
         self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh, run=self._run_boolean)
         self.split_panel = SplitPanel(self.project, on_change=self.refresh)
         self.mirror_panel = MirrorPanel(self.project, on_change=self.refresh)
-        self.face_plane_panel = FacePlanePanel(self.project, on_change=self.refresh,
-                                               on_plane_added=self._frame_after_plane_added)
         self.measure_hint = QLabel("")  # the readings, on the right of the status line
         self.measure_hint.setTextFormat(Qt.RichText)
         self.measure_hint.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.viewport.model_picked.connect(self._on_viewport_pick)
         self.viewport.plane_picked.connect(self._on_viewport_plane_pick)
+        self.viewport.plane_shift_picked.connect(self._on_viewport_plane_shift_pick)
         self._path = None
         self._boolean = None
         self._collapsed_groups = set()
@@ -197,7 +196,7 @@ class MainWindow(QMainWindow):
         column = QWidget()
         column_layout = QVBoxLayout(column)
         sections = (self.transform_panel, self.shape_panel, self.boolean_panel, self.split_panel,
-                    self.mirror_panel, self.face_plane_panel, self.array_panel)
+                    self.mirror_panel, self.array_panel)
         self.separators = []
         for i, section in enumerate(sections):
             column_layout.addWidget(section)
@@ -276,7 +275,7 @@ class MainWindow(QMainWindow):
         self.add_plane_action = QAction("Plane...", self, triggered=lambda c=False: self._add_plane_dialog())
         shapes.addAction(self.add_plane_action)
         self.viewport.face_picked.connect(self._on_viewport_face_pick)
-        self.viewport.face_missed.connect(lambda: self.face_plane_panel.show_message(
+        self.viewport.face_missed.connect(lambda: self.shape_panel.show_message(
             "No face under the cursor. Shift-click on the surface of a model."))
         view = self.menuBar().addMenu("View")
         self.reset_view_action = QAction("Reset view", self, shortcut="Home",
@@ -765,7 +764,7 @@ class MainWindow(QMainWindow):
             self.transform_panel.update_enabled()
             self.split_panel.update_enabled()
             self.mirror_panel.update_enabled()
-            self.face_plane_panel.update_enabled()
+            self.shape_panel.update_enabled()
             self.array_panel.update_enabled()
             self._update_status()
             self.viewport.show_project(self.project, kept=kept, cut=cut)
@@ -833,6 +832,10 @@ class MainWindow(QMainWindow):
 
     def _on_viewport_plane_pick(self, plane, additive):
         self.project.pick(plane, add=additive)
+        self.refresh()
+
+    def _on_viewport_plane_shift_pick(self, plane, additive):
+        self.project.shift_pick_plane(plane, add=additive)
         self.refresh()
 
     def _toggle_group(self, group):
