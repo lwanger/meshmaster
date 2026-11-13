@@ -4,8 +4,8 @@
 
 **Blocked by:** 07, 10
 
-**Status:** ready-for-agent
+**Status:** built; waiting for a check on victus
 
-- [ ] Move, rotate, and scale work on the selection on screen.
-- [ ] Pressing X, Y, or Z constrains the operation to that axis.
-- [ ] Shift with X, Y, or Z constrains the operation to the plane perpendicular to that axis.
+- [x] Move, rotate, and scale work on the selection on screen (Move / Rotate / Scale buttons in the corner of the 3D view; drag a handle; one undo step per drag; tests/test_gizmo.py).
+- [x] Pressing X, Y, or Z constrains the operation to that axis (hold the key while dragging; tests/test_gizmo.py).
+- [x] Shift with X, Y, or Z constrains the operation to the plane perpendicular to that axis (for rotation this is the same as turning about that axis; tests/test_gizmo.py).

@@ -492,6 +492,11 @@ class Project:
             raise ValueError("nothing selected to transform")
         center = self._selection_center()
         before = self._snapshot()
+        self._apply(change, center, reflects)
+        self._commit(before)
+
+    def _apply(self, change, center, reflects=False):
+        """Change the selected models and planes about the centre. Nothing is recorded for undo."""
         for model in self._targets():
             triangles = model.mesh.triangles[:, [0, 2, 1]] if reflects else model.mesh.triangles
             model.mesh = Mesh(change(model.mesh.vertices, center), triangles)
@@ -501,7 +506,33 @@ class Project:
             normal = tip - origin
             plane.origin = origin
             plane.normal = normal / np.linalg.norm(normal)
-        self._commit(before)
+
+    def begin_transform(self):
+        """Start a drag on the selection. Pair with preview_transform for each move and end_transform at the end."""
+        if not self.selection and not self.plane_selection:
+            raise ValueError("nothing selected to transform")
+        return {"before": self._snapshot(), "center": self._selection_center()}
+
+    def preview_transform(self, drag, change, reflects=False):
+        """Show one move of a drag. It starts again from the state the drag began in, so moves do not add up."""
+        self._restore(drag["before"])
+        self._apply(change, drag["center"], reflects)
+
+    def end_transform(self, drag, moved=True):
+        """Finish a drag: one undo step if anything moved, otherwise the selection is put back as it was."""
+        if moved:
+            self._commit(drag["before"])
+        else:
+            self._restore(drag["before"])
+
+    def selection_extent(self):
+        """The middle and the diagonal of the selected models and planes together, for drawing controls."""
+        points = [m.mesh.vertices for m in self._targets()]
+        points += [np.asarray(p.origin, dtype=float)[None, :] for p in self.plane_selection]
+        if not points:
+            raise ValueError("nothing selected")
+        pts = np.vstack(points)
+        return (pts.max(axis=0) + pts.min(axis=0)) / 2, float(np.linalg.norm(pts.max(axis=0) - pts.min(axis=0)))
 
     def boolean(self, operation, keep_originals=False, base=None):
         """Combine the selection. For difference, the base is kept and every other selected model is cut away.

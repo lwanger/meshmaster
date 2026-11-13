@@ -54,6 +54,7 @@ from meshmaster.operation_panels import (ArrayPanel, BooleanPanel, MirrorPanel, 
 from meshmaster import __version__
 from meshmaster.preferences import Preferences
 from meshmaster.project import Project
+from meshmaster.gizmo import Gizmo
 from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
 from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import Viewport
@@ -191,6 +192,9 @@ class MainWindow(QMainWindow):
         self.viewport.model_picked.connect(self._on_viewport_pick)
         self.viewport.plane_picked.connect(self._on_viewport_plane_pick)
         self.viewport.plane_shift_picked.connect(self._on_viewport_plane_shift_pick)
+        self.gizmo = Gizmo(self.project, self.viewport)
+        self.viewport.set_gizmo(self.gizmo)
+        self.viewport.gizmo_changed.connect(self.refresh)
         self._path = None
         self._boolean = None
         self._collapsed_groups = set()
@@ -716,6 +720,7 @@ class MainWindow(QMainWindow):
         self.viewport.show_face_selection(self.project.face_selection)
         measurement = self.project.measurement()
         self.viewport.show_measurement(measurement)
+        self.viewport.show_gizmo()
         self.measure_hint.setText(measure_status(measurement, UNIT_SHORT.get(self.project.unit, "")))
         self._syncing = True
         try:

@@ -2,6 +2,7 @@
 import numpy as np
 import pyvista as pv
 from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QWidget
 from pyvistaqt import QtInteractor
 from vtkmodules.vtkRenderingCore import vtkActor, vtkCellPicker, vtkPolyDataMapper, vtkRenderer
 
@@ -86,6 +87,7 @@ class Viewport(QtInteractor):
     model_picked = Signal(object, bool)
     plane_picked = Signal(object, bool)
     plane_shift_picked = Signal(object, bool)  # a Shift or Ctrl-Shift click on a plane: only planes change
+    gizmo_changed = Signal()  # a drag on the on-screen controls moved the selection (on each step and at the end)
     face_picked = Signal(object, int, bool)  # (model, triangle index, Ctrl held), from Shift-click on a model
     face_missed = Signal()  # a Shift-click that found no face
 
@@ -98,6 +100,26 @@ class Viewport(QtInteractor):
         self._overlay.SetPreserveDepthBuffer(0)
         self.ren_win.SetNumberOfLayers(2)
         self.ren_win.AddRenderer(self._overlay)
+        self.gizmo = None  # set by the window: the on-screen move, rotate and scale controls
+        self._gizmo_actors = []
+        self._gizmo_drag = False
+        self._held_letter = None  # X, Y or Z while held: constrains a drag
+        self._mode_bar = QWidget(self)
+        bar = QHBoxLayout(self._mode_bar)
+        bar.setContentsMargins(0, 0, 0, 0)
+        self.mode_buttons = {}
+        group = QButtonGroup(self._mode_bar)
+        group.setExclusive(True)
+        for label, mode in (("Move", "move"), ("Rotate", "rotate"), ("Scale", "scale")):
+            button = QPushButton(label)
+            button.setCheckable(True)
+            button.setFocusPolicy(Qt.NoFocus)  # keep the keys going to the view
+            button.clicked.connect(lambda checked=False, m=mode: self._set_mode(m))
+            group.addButton(button)
+            bar.addWidget(button)
+            self.mode_buttons[label] = button
+        self._mode_bar.move(8, 8)
+        self._mode_bar.show()
         self._actors = {}
         self._models = {}
         self._press_at = None
@@ -131,6 +153,11 @@ class Viewport(QtInteractor):
     # so they do not depend on VTK's own button mapping.
 
     def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton and self.gizmo is not None:
+            if self.gizmo.begin(event.position().x(), event.position().y()):
+                self._gizmo_drag = True
+                event.accept()
+                return
         if event.button() == Qt.RightButton:
             self._pan_from = event.position()
             return
@@ -142,6 +169,12 @@ class Viewport(QtInteractor):
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
+        if self._gizmo_drag:
+            shift = bool(event.modifiers() & Qt.ShiftModifier)
+            self.gizmo.move(event.position().x(), event.position().y(), letter=self._held_letter, shift=shift)
+            self.gizmo_changed.emit()
+            event.accept()
+            return
         if self._pan_from is not None and event.buttons() & Qt.RightButton:
             here = event.position()
             self.pan_by(here.x() - self._pan_from.x(), here.y() - self._pan_from.y())
@@ -152,6 +185,12 @@ class Viewport(QtInteractor):
         self._fit_clipping()
 
     def mouseReleaseEvent(self, event):
+        if self._gizmo_drag and event.button() == Qt.LeftButton:
+            self._gizmo_drag = False
+            self.gizmo.end()
+            self.gizmo_changed.emit()
+            event.accept()
+            return
         if event.button() == Qt.RightButton and self._pan_from is not None:
             self._pan_from = None
             return
@@ -280,6 +319,8 @@ class Viewport(QtInteractor):
 
     def keyPressEvent(self, event):
         key = event.key()
+        if key in (Qt.Key_X, Qt.Key_Y, Qt.Key_Z):
+            self._held_letter = {Qt.Key_X: "x", Qt.Key_Y: "y", Qt.Key_Z: "z"}[key]
         shift = bool(event.modifiers() & Qt.ShiftModifier)
         across = {Qt.Key_Left: -1, Qt.Key_Right: 1}.get(key, 0)
         down = {Qt.Key_Up: -1, Qt.Key_Down: 1}.get(key, 0)
@@ -299,6 +340,72 @@ class Viewport(QtInteractor):
             event.accept()
             return
         super().keyPressEvent(event)
+
+    def keyReleaseEvent(self, event):
+        if event.key() in (Qt.Key_X, Qt.Key_Y, Qt.Key_Z) and not event.isAutoRepeat():
+            self._held_letter = None
+        super().keyReleaseEvent(event)
+
+    def _set_mode(self, mode):
+        if self.gizmo is not None:
+            self.gizmo.set_mode(mode)
+            self.show_gizmo()
+
+    def set_gizmo(self, gizmo):
+        self.gizmo = gizmo
+        self.mode_buttons[{"move": "Move", "rotate": "Rotate", "scale": "Scale"}[gizmo.mode]].setChecked(True)
+        self.show_gizmo()
+
+    def _projection(self):
+        """World to normalised screen coordinates (-1 to 1), from the camera and the widget's shape. Worked
+        out here, not by the render window, so it does not depend on the window's pixel scaling."""
+        aspect = self.width() / max(self.height(), 1)
+        matrix = self.renderer.GetActiveCamera().GetCompositeProjectionTransformMatrix(aspect, -1.0, 1.0)
+        return np.array([[matrix.GetElement(r, c) for c in range(4)] for r in range(4)])
+
+    def to_display(self, point):
+        """Widget pixels for a world point."""
+        clip = self._projection() @ np.array([point[0], point[1], point[2], 1.0])
+        ndc = clip[:3] / clip[3]
+        return (ndc[0] + 1) / 2 * self.width(), (1 - ndc[1]) / 2 * self.height()
+
+    def ray(self, x, y):
+        """The world ray through widget pixel (x, y): where it starts, and its unit direction."""
+        inverse = np.linalg.inv(self._projection())
+        nx, ny = 2 * x / self.width() - 1, 1 - 2 * y / self.height()
+        near = inverse @ np.array([nx, ny, -1.0, 1.0])
+        far = inverse @ np.array([nx, ny, 1.0, 1.0])
+        near, far = near[:3] / near[3], far[:3] / far[3]
+        direction = far - near
+        return near, direction / np.linalg.norm(direction)
+
+    def view_direction(self):
+        """The unit direction the camera looks in."""
+        direction = np.array(self.renderer.GetActiveCamera().GetDirectionOfProjection(), dtype=float)
+        return direction / np.linalg.norm(direction)
+
+    def show_gizmo(self):
+        """Draw the handles of the on-screen controls, in the overlay so they show over the solid."""
+        for actor in self._gizmo_actors:
+            self._overlay.RemoveActor(actor)
+        self._gizmo_actors = []
+        if self.gizmo is not None:
+            for handle in self.gizmo.handles():
+                points = np.asarray(handle.polyline, dtype=float)
+                mesh = pv.lines_from_points(points) if len(points) > 1 else pv.PolyData(points)
+                actor = vtkActor()
+                mapper = vtkPolyDataMapper()
+                mapper.SetInputData(mesh)
+                mapper.ScalarVisibilityOff()
+                actor.SetMapper(mapper)
+                actor.GetProperty().SetColor(*_hex_to_rgb(handle.colour))
+                actor.GetProperty().SetLineWidth(3)
+                actor.GetProperty().SetPointSize(14)
+                actor.GetProperty().SetRenderPointsAsSpheres(True)
+                actor.GetProperty().SetLighting(False)
+                self._overlay.AddActor(actor)
+                self._gizmo_actors.append(actor)
+        self.render()
 
     def turn_by(self, across_degrees, down_degrees):
         """Turn the camera about its focus: across rotates about the view's up direction, down about its side."""
@@ -409,6 +516,7 @@ class Viewport(QtInteractor):
         self._face_actor = None
         self.show_face_selection(self._faces)
         self.show_measurement(self._measurement)  # replaces the lines from before the redraw
+        self.show_gizmo()
         if self._fitted:
             self._set_camera_state(saved)
         elif self._actors:

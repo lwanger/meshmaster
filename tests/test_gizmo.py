@@ -1,0 +1,262 @@
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+import numpy as np
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QApplication
+
+from meshmaster.app import MainWindow
+from meshmaster.gizmo import Gizmo, move_vector, rotate_angle, scale_factors
+from meshmaster.project import Project
+
+VIEW = np.array([0.0, 0.0, -1.0])  # looking straight down
+CENTRE = np.zeros(3)
+
+
+def ray(x, y, z=10.0):
+    """A ray from above, straight down, through the point (x, y)."""
+    return (np.array([x, y, z], dtype=float), np.array([0.0, 0.0, -1.0]))
+
+
+def sideways(y, z, x=-4.0):
+    """A ray along +x through the point (y, z) on the x = -4 side."""
+    return (np.array([x, y, z], dtype=float), np.array([1.0, 0.0, 0.0]))
+
+
+class FakeView:
+    """Looks straight down: a point (x, y, z) shows at screen (100 + 10x, 100 - 10y)."""
+
+    def to_display(self, point):
+        return (100 + 10 * point[0], 100 - 10 * point[1])
+
+    def ray(self, x, y):
+        return ray((x - 100) / 10, (100 - y) / 10)
+
+    def view_direction(self):
+        return VIEW
+
+
+# The drag maths. Each case has an answer worked out by hand.
+
+def test_moving_along_an_axis_follows_the_mouse_along_that_axis():
+    v = move_vector(("axis", 0), CENTRE, VIEW, ray(0, 0), ray(2, 5))
+    assert np.allclose(v, [2, 0, 0])
+
+
+def test_a_free_move_slides_in_the_plane_facing_the_view():
+    v = move_vector(("free",), CENTRE, VIEW, ray(0, 0), ray(2, 1))
+    assert np.allclose(v, [2, 1, 0])
+
+
+def test_shift_with_an_axis_moves_in_the_plane_perpendicular_to_it():
+    v = move_vector(("plane", 0), CENTRE, VIEW, sideways(1, 0), sideways(2, 3))
+    assert np.allclose(v, [0, 1, 3])  # the plane x = 0 is hit at (0, 1, 0), then at (0, 2, 3)
+
+
+def test_rotating_about_z_by_a_quarter_turn_is_ninety_degrees_counterclockwise():
+    axis, degrees = rotate_angle(("axis", 2), CENTRE, VIEW, ray(1, 0), ray(0, 1))
+    assert np.allclose(axis, [0, 0, 1])
+    assert degrees == pytest.approx(90.0)
+
+
+def test_scaling_along_an_axis_scales_only_that_axis():
+    factors = scale_factors(("axis", 0), CENTRE, VIEW, ray(2, 0), ray(4, 0))
+    assert np.allclose(factors, [2, 1, 1])
+
+
+def test_a_free_scale_is_uniform():
+    factors = scale_factors(("free",), CENTRE, VIEW, ray(1, 0), ray(2, 0))
+    assert np.allclose(factors, [2, 2, 2])
+
+
+def test_shift_with_an_axis_scales_in_the_plane_perpendicular_to_it():
+    factors = scale_factors(("plane", 0), CENTRE, VIEW, sideways(1, 0), sideways(2, 0))
+    assert np.allclose(factors, [1, 2, 2])
+
+
+def test_a_scale_that_would_flip_the_shape_is_held_at_a_small_positive_factor():
+    factors = scale_factors(("axis", 0), CENTRE, VIEW, ray(2, 0), ray(-1, 0))
+    assert np.all(factors > 0)
+
+
+# A drag is one undo step, and the moves in between do not pile up.
+
+def test_a_drag_is_one_undo_step_however_many_moves_it_has():
+    from meshmaster.gizmo import move_change
+
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_items([box])
+    steps = len(project._undo)
+    drag = project.begin_transform()
+    for step in (1, 2, 3):
+        project.preview_transform(drag, move_change(np.array([step, 0.0, 0.0])))
+    project.end_transform(drag, moved=True)
+
+    assert box.mesh.vertices[:, 0].min() == pytest.approx(2.5)  # moved by 3 in all
+    assert len(project._undo) == steps + 1
+    project.undo()
+    assert box.mesh.vertices[:, 0].min() == pytest.approx(-0.5)
+
+
+def test_a_preview_starts_from_where_the_drag_began():
+    from meshmaster.gizmo import move_change
+
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_items([box])
+    drag = project.begin_transform()
+    project.preview_transform(drag, move_change(np.array([3.0, 0, 0])))
+    project.preview_transform(drag, move_change(np.array([1.0, 0, 0])))
+    project.end_transform(drag, moved=True)
+
+    assert box.mesh.vertices[:, 0].min() == pytest.approx(0.5)  # 1 from the start, not 4
+
+
+def test_a_drag_that_did_not_move_leaves_no_undo_step():
+    from meshmaster.gizmo import move_change
+
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_items([box])
+    steps = len(project._undo)
+    drag = project.begin_transform()
+    project.preview_transform(drag, move_change(np.array([3.0, 0, 0])))
+    project.end_transform(drag, moved=False)
+
+    assert box.mesh.vertices[:, 0].min() == pytest.approx(-0.5)
+    assert len(project._undo) == steps
+
+
+# The controls on screen.
+
+def test_the_move_handles_are_the_three_axes_and_a_centre():
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_items([box])
+    gizmo = Gizmo(project, FakeView())
+    names = [h.name for h in gizmo.handles()]
+    assert names == ["X", "Y", "Z", "free"]
+
+
+def test_grabbing_an_arrow_tip_moves_the_selection_along_that_axis_and_undoes_in_one_step():
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_items([box])
+    view = FakeView()
+    gizmo = Gizmo(project, view)
+    tip = gizmo.handles()[0].polyline[-1]
+    x, y = view.to_display(tip)
+
+    assert gizmo.begin(x, y)
+    gizmo.move(x + 30, y)  # 30 pixels is 3 units at this scale
+    gizmo.end()
+
+    assert box.mesh.vertices[:, 0].min() == pytest.approx(2.5)
+    assert box.mesh.vertices[:, 1].min() == pytest.approx(-0.5)
+    project.undo()
+    assert box.mesh.vertices[:, 0].min() == pytest.approx(-0.5)
+
+
+def test_holding_x_while_dragging_the_centre_constrains_the_move_to_x():
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_items([box])
+    view = FakeView()
+    gizmo = Gizmo(project, view)
+    x, y = view.to_display(gizmo.handles()[3].polyline[0])
+
+    assert gizmo.begin(x, y)
+    gizmo.move(x + 20, y + 20, letter="x")  # a free drag would be (2, 2, 0); X keeps (2, 0, 0)
+    gizmo.end()
+
+    assert box.mesh.vertices[:, 0].min() == pytest.approx(1.5)
+    assert box.mesh.vertices[:, 1].min() == pytest.approx(-0.5)
+
+
+def test_scale_is_not_offered_when_planes_are_selected():
+    project = Project.new()
+    box = project.add_shape("box")
+    plane = project.add_plane_at([0, 0, 0], [0, 0, 1])
+    project.select_items([box], [plane])
+    gizmo = Gizmo(project, FakeView())
+    gizmo.set_mode("scale")
+    assert not gizmo.available()
+    gizmo.set_mode("move")
+    assert gizmo.available()
+
+
+def test_the_mode_buttons_switch_the_gizmo_mode(monkeypatch):
+    QApplication.instance() or QApplication([])
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_items([box])
+    window = MainWindow(project)
+    try:
+        window.viewport.mode_buttons["Scale"].click()
+        assert window.viewport.gizmo.mode == "scale"
+        window.viewport.mode_buttons["Rotate"].click()
+        assert window.viewport.gizmo.mode == "rotate"
+        assert window.viewport.mode_buttons["Rotate"].isChecked()
+    finally:
+        window.close()
+
+
+# The view's own screen maths, and a real drag through the window.
+
+@pytest.fixture
+def shown_window():
+    QApplication.instance() or QApplication([])
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_items([box])
+    window = MainWindow(project)
+    window.resize(1200, 800)
+    window.show()
+    QApplication.processEvents()
+    window.refresh()
+    yield window, project, box
+    window.close()
+
+
+def test_the_view_maps_its_focus_to_the_middle_and_rays_back_to_their_pixel(shown_window):
+    window, project, box = shown_window
+    viewport = window.viewport
+    focus = np.array(viewport.renderer.GetActiveCamera().GetFocalPoint())
+    x, y = viewport.to_display(focus)
+    assert x == pytest.approx(viewport.width() / 2, abs=0.5)
+    assert y == pytest.approx(viewport.height() / 2, abs=0.5)
+
+    origin, direction = viewport.ray(120, 300)
+    back = viewport.to_display(origin + 2.0 * direction)
+    assert back[0] == pytest.approx(120, abs=0.5)
+    assert back[1] == pytest.approx(300, abs=0.5)
+
+
+def test_dragging_the_x_arrow_with_the_mouse_moves_the_box_along_x_and_the_arrow_follows(shown_window):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+
+    window, project, box = shown_window
+    viewport = window.viewport
+    before = box.mesh.vertices.copy()
+    tip = window.gizmo.handles()[0].polyline[-1]
+    x, y = viewport.to_display(tip)
+    # Drag along the arrow's own direction on screen, so the pointer stays on the axis.
+    along = np.subtract(viewport.to_display(tip + np.array([0.2, 0, 0])), (x, y))
+    along = along / np.linalg.norm(along)
+    end = (x + 60 * along[0], y + 60 * along[1])
+
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, QPoint(round(x), round(y)))
+    QTest.mouseMove(viewport, QPoint(round(end[0]), round(end[1])))
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, QPoint(round(end[0]), round(end[1])))
+
+    moved = box.mesh.vertices - before
+    assert np.allclose(moved[:, 1:], 0, atol=1e-9)  # only along X
+    assert moved[0, 0] > 0 and np.allclose(moved[:, 0], moved[0, 0])
+    new_tip = window.gizmo.handles()[0].polyline[-1]
+    assert np.allclose(viewport.to_display(new_tip), end, atol=2.0)  # the tip is under the pointer
+    project.undo()
+    assert np.allclose(box.mesh.vertices, before)

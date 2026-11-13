@@ -334,4 +334,5 @@ def test_measurement_lines_are_drawn_over_the_solid_they_cross(window):
     window.refresh()
     overlay = window.viewport._overlay
     assert overlay.GetLayer() > window.viewport.renderer.GetLayer()
-    assert overlay.GetActors().GetNumberOfItems() == 1  # the one centre-to-centre line
+    (line,) = window.viewport._measure_actors  # the one centre-to-centre line
+    assert overlay.GetActors().IsItemPresent(line)
