@@ -912,6 +912,36 @@ class Project:
         self._remove_models(models)
         self._commit(before)
 
+    def delete_selection(self):
+        """Delete the selected models and planes together, as one undo step."""
+        if not self.selection and not self.plane_selection:
+            raise ValueError("nothing selected to delete")
+        before = self._snapshot()
+        if self.plane_selection:
+            targets = list(self.plane_selection)
+            self.planes = [p for p in self.planes if not any(p is t for t in targets)]
+            self.plane_selection = []
+        if self.selection:
+            self._remove_models(list(self.selection))
+        self._commit(before)
+
+    def duplicate_selection(self):
+        """Duplicate the selected models and planes together, as one undo step. The copies are selected."""
+        if not self.selection and not self.plane_selection:
+            raise ValueError("nothing selected to duplicate")
+        before = self._snapshot()
+        model_copies = []
+        for m in self.selection:
+            model_copies.append(self._copy_model(m, taken=self.models + model_copies))
+        self.models.extend(model_copies)
+        plane_copies = []
+        for p in self.plane_selection:
+            plane_copies.append(_named_plane(p.copy(p.base), self.planes + plane_copies))
+        self.planes.extend(plane_copies)
+        self.selection = model_copies
+        self.plane_selection = plane_copies
+        self._commit(before)
+
     def delete_group(self, group):
         before = self._snapshot()
         self._remove_models(list(group.members))

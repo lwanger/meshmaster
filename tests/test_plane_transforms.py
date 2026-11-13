@@ -99,17 +99,31 @@ def test_the_split_panel_cuts_the_selected_model_with_the_chosen_plane():
     project.add_shape("box", size=(2.0, 2.0, 2.0))
     box = project.models[0]
     plane = project.add_plane("x", 0.0)
-    project.select([box])
+    project.select_items(models=[box], planes=[plane])
     window = MainWindow(project)
     try:
         window.refresh()
         panel = window.split_panel
         assert panel.button.isEnabled()
 
-        panel.plane_combo.setCurrentIndex(panel.plane_combo.findData(plane))
         panel.apply()
 
         assert len(project.models) == 2
         assert [m.name for m in project.selection] == [f"{box.name} low", f"{box.name} high"]
     finally:
         window.close()
+
+
+def test_undoing_a_delete_of_a_model_and_a_plane_restores_both_in_one_step():
+    project = Project.new()
+    box = project.add_shape("box")
+    plane = project.add_plane("z", 1.0)
+    project.select_items(models=[box], planes=[plane])
+
+    project.delete_selection()
+    assert project.models == [] and project.planes == []
+
+    project.undo()
+
+    assert project.models == [box]
+    assert project.planes == [plane]

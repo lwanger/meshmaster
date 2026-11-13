@@ -620,27 +620,30 @@ class MainWindow(QMainWindow):
     def _delete(self):
         if not self.project.selection and not self.project.plane_selection:
             return
-        if self.project.plane_selection:
+        if self.project.selection and self.project.plane_selection:
+            self.project.delete_selection()
+        elif self.project.plane_selection:
             self.project.delete_planes()
-        if self.project.selection:
-            if self._selection_is_active_group():
-                self.project.delete_group(self._active_group)
-            else:
-                self.project.delete()
+        elif self._selection_is_active_group():
+            self.project.delete_group(self._active_group)
+        else:
+            self.project.delete()
         self._active_group = None
         self.refresh()
 
     def _duplicate(self):
         if not self.project.selection and not self.project.plane_selection:
             return
-        if self.project.selection:
-            if self._selection_is_active_group():
-                self._active_group = self.project.duplicate_group(self._active_group)
-            else:
-                self.project.duplicate()
-                self._active_group = None
-        if self.project.plane_selection:
+        if self.project.selection and self.project.plane_selection:
+            self.project.duplicate_selection()
+            self._active_group = None
+        elif self.project.plane_selection:
             self.project.duplicate_planes()
+        elif self._selection_is_active_group():
+            self._active_group = self.project.duplicate_group(self._active_group)
+        else:
+            self.project.duplicate()
+            self._active_group = None
         self.refresh()
 
     def _group(self):
