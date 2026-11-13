@@ -260,3 +260,17 @@ def test_dragging_the_x_arrow_with_the_mouse_moves_the_box_along_x_and_the_arrow
     assert np.allclose(viewport.to_display(new_tip), end, atol=2.0)  # the tip is under the pointer
     project.undo()
     assert np.allclose(box.mesh.vertices, before)
+
+
+def test_a_shift_click_on_a_handle_still_picks_the_face_under_it(shown_window):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+
+    window, project, box = shown_window
+    viewport = window.viewport
+    x, y = viewport.to_display(window.gizmo.handles()[3].polyline[0])  # the centre handle
+
+    QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, QPoint(round(x), round(y)))
+
+    assert not viewport._gizmo_drag
+    assert len(project.face_selection) == 1

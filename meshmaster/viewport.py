@@ -153,7 +153,8 @@ class Viewport(QtInteractor):
     # so they do not depend on VTK's own button mapping.
 
     def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton and self.gizmo is not None:
+        shift = bool(event.modifiers() & Qt.ShiftModifier)  # Shift-click picks a face, even over a handle
+        if event.button() == Qt.LeftButton and self.gizmo is not None and not shift:
             if self.gizmo.begin(event.position().x(), event.position().y()):
                 self._gizmo_drag = True
                 event.accept()
