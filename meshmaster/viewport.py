@@ -2,7 +2,7 @@
 import numpy as np
 import pyvista as pv
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QWidget
+from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QWidget
 from pyvistaqt import QtInteractor
 from vtkmodules.vtkRenderingCore import vtkActor, vtkCellPicker, vtkPolyDataMapper, vtkRenderer
 
@@ -87,6 +87,7 @@ class Viewport(QtInteractor):
     model_picked = Signal(object, bool)
     plane_picked = Signal(object, bool)
     plane_shift_picked = Signal(object, bool)  # a Shift or Ctrl-Shift click on a plane: only planes change
+    MODE_HINT = "Drag a handle. Hold X, Y or Z to keep to that axis; add Shift for the plane across it."
     gizmo_changed = Signal()  # a drag on the on-screen controls moved the selection (on each step and at the end)
     face_picked = Signal(object, int, bool)  # (model, triangle index, Ctrl held), from Shift-click on a model
     face_missed = Signal()  # a Shift-click that found no face
@@ -118,6 +119,10 @@ class Viewport(QtInteractor):
             group.addButton(button)
             bar.addWidget(button)
             self.mode_buttons[label] = button
+        # Says what the keys do; while a key is held during a drag, says what the drag is kept to.
+        self.mode_hint = QLabel(self.MODE_HINT)
+        self.mode_hint.setStyleSheet("background: rgba(255, 255, 255, 200); color: #1d1d1b; padding: 2px 6px;")
+        bar.addWidget(self.mode_hint)
         self._mode_bar.move(8, 8)
         self._mode_bar.show()
         self._actors = {}
@@ -173,6 +178,7 @@ class Viewport(QtInteractor):
         if self._gizmo_drag:
             shift = bool(event.modifiers() & Qt.ShiftModifier)
             self.gizmo.move(event.position().x(), event.position().y(), letter=self._held_letter, shift=shift)
+            self._show_hint(self.gizmo.constraint_text(self._held_letter, shift) or self.MODE_HINT)
             self.gizmo_changed.emit()
             event.accept()
             return
@@ -189,6 +195,7 @@ class Viewport(QtInteractor):
         if self._gizmo_drag and event.button() == Qt.LeftButton:
             self._gizmo_drag = False
             self.gizmo.end()
+            self._show_hint(self.MODE_HINT)
             self.gizmo_changed.emit()
             event.accept()
             return
@@ -346,6 +353,10 @@ class Viewport(QtInteractor):
         if event.key() in (Qt.Key_X, Qt.Key_Y, Qt.Key_Z) and not event.isAutoRepeat():
             self._held_letter = None
         super().keyReleaseEvent(event)
+
+    def _show_hint(self, text):
+        self.mode_hint.setText(text)
+        self._mode_bar.adjustSize()
 
     def _set_mode(self, mode):
         if self.gizmo is not None:

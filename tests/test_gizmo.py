@@ -61,24 +61,37 @@ def test_rotating_about_z_by_a_quarter_turn_is_ninety_degrees_counterclockwise()
     assert degrees == pytest.approx(90.0)
 
 
-def test_scaling_along_an_axis_scales_only_that_axis():
-    factors = scale_factors(("axis", 0), CENTRE, VIEW, ray(2, 0), ray(4, 0))
-    assert np.allclose(factors, [2, 1, 1])
+HALF = np.array([1.0, 1.0, 1.0])  # the selection reaches 1 unit each way from its middle
+
+
+def test_scaling_along_an_axis_grows_that_side_by_the_distance_dragged():
+    factors = scale_factors(("axis", 0), CENTRE, VIEW, ray(2, 0), ray(4, 0), HALF)
+    assert np.allclose(factors, [3, 1, 1])  # dragged out by 2: the half size goes from 1 to 3
 
 
 def test_a_free_scale_is_uniform():
-    factors = scale_factors(("free",), CENTRE, VIEW, ray(1, 0), ray(2, 0))
-    assert np.allclose(factors, [2, 2, 2])
+    factors = scale_factors(("free",), CENTRE, VIEW, ray(1, 0), ray(2, 0), HALF)
+    expected = (np.sqrt(3) + 1) / np.sqrt(3)  # the corner is sqrt(3) away; dragged out by 1
+    assert np.allclose(factors, [expected] * 3)
 
 
 def test_shift_with_an_axis_scales_in_the_plane_perpendicular_to_it():
-    factors = scale_factors(("plane", 0), CENTRE, VIEW, sideways(1, 0), sideways(2, 0))
-    assert np.allclose(factors, [1, 2, 2])
+    factors = scale_factors(("plane", 0), CENTRE, VIEW, sideways(1, 0), sideways(2, 0), HALF)
+    expected = (np.sqrt(2) + 1) / np.sqrt(2)  # the corner in the YZ plane is sqrt(2) away; dragged out by 1
+    assert np.allclose(factors, [1, expected, expected])
 
 
 def test_a_scale_that_would_flip_the_shape_is_held_at_a_small_positive_factor():
-    factors = scale_factors(("axis", 0), CENTRE, VIEW, ray(2, 0), ray(-1, 0))
+    factors = scale_factors(("axis", 0), CENTRE, VIEW, ray(2, 0), ray(-1, 0), HALF)
     assert np.all(factors > 0)
+
+
+def test_a_flattened_shape_scales_back_out_with_an_ordinary_drag():
+    thin = np.array([1.0, 1.0, 0.005])
+    side = (np.array([-4.0, 0.0, 0.2]), np.array([1.0, 0.0, 0.0]))  # passes the Z axis at height 0.2
+    higher = (np.array([-4.0, 0.0, 0.7]), np.array([1.0, 0.0, 0.0]))
+    factors = scale_factors(("axis", 2), CENTRE, VIEW, side, higher, thin)
+    assert factors[2] == pytest.approx(101.0)  # half size 0.005 grows by 0.5 to 0.505
 
 
 # A drag is one undo step, and the moves in between do not pile up.
@@ -274,3 +287,56 @@ def test_a_shift_click_on_a_handle_still_picks_the_face_under_it(shown_window):
 
     assert not viewport._gizmo_drag
     assert len(project.face_selection) == 1
+
+
+def test_a_lone_plane_gets_handles_sized_from_the_scene_not_dots():
+    project = Project.new()
+    project.add_shape("box", size=(4, 4, 4))
+    plane = project.add_plane_at([0, 0, 1], [0, 0, 1])
+    project.select_items([], [plane])
+    gizmo = Gizmo(project, FakeView())
+    arrow = gizmo.handles()[0].polyline
+    assert np.linalg.norm(arrow[-1] - arrow[0]) > 0.5
+
+
+def test_a_lone_plane_in_an_empty_scene_still_gets_usable_handles():
+    project = Project.new()
+    plane = project.add_plane_at([0, 0, 1], [0, 0, 1])
+    project.select_items([], [plane])
+    arrow = Gizmo(project, FakeView()).handles()[0].polyline
+    assert np.linalg.norm(arrow[-1] - arrow[0]) == pytest.approx(1.0)
+
+
+def test_the_gizmo_says_what_a_held_key_does():
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_items([box])
+    gizmo = Gizmo(project, FakeView())
+    assert gizmo.constraint_text("x", False) == "Along X"
+    assert gizmo.constraint_text("x", True) == "In the YZ plane"
+    gizmo.set_mode("rotate")
+    assert gizmo.constraint_text("z", False) == "About Z"
+    assert gizmo.constraint_text("z", True) == "About Z"
+    gizmo.set_mode("scale")
+    assert gizmo.constraint_text("y", False) == "Along Y"
+    assert gizmo.constraint_text("y", True) == "In the XZ plane"
+
+
+def test_the_view_shows_a_key_hint_and_the_active_constraint_while_dragging(shown_window):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtCore import QEvent
+    from PySide6.QtTest import QTest
+
+    window, project, box = shown_window
+    viewport = window.viewport
+    assert "Hold X, Y or Z" in viewport.mode_hint.text()
+
+    x, y = viewport.to_display(window.gizmo.handles()[3].polyline[0])
+    QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, QPoint(round(x), round(y)))
+    QTest.keyPress(viewport, Qt.Key_X)
+    QTest.mouseMove(viewport, QPoint(round(x) + 20, round(y) + 5))
+    assert viewport.mode_hint.text() == "Along X"
+    QTest.keyRelease(viewport, Qt.Key_X)
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, QPoint(round(x) + 20, round(y) + 5))
+    assert "Hold X, Y or Z" in viewport.mode_hint.text()

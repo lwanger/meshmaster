@@ -19,6 +19,7 @@ MODES = ("move", "rotate", "scale")
 GRAB_PIXELS = 9
 MIN_FACTOR = 0.01
 EXTENT_FRACTION = 0.3  # handles reach this fraction of the selection's diagonal from its middle
+SCENE_FRACTION = 0.15  # for a selection with no size (a lone plane): this fraction of the whole scene instead
 _EPS = 1e-9
 
 
@@ -75,28 +76,36 @@ def rotate_angle(constraint, centre, view, start, now):
     return normal, float(np.degrees(angle))
 
 
-def scale_factors(constraint, centre, view, start, now):
-    """Factors per axis for a drag from `start` to `now`. Along an axis only that factor changes; in a plane,
-    the two axes in the plane change together; free scales all three alike. Never flips the shape."""
+def scale_factors(constraint, centre, view, start, now, half):
+    """Factors per axis for a drag from `start` to `now`. `half` is how far the selection reaches from its
+    middle along X, Y and Z. The edge follows the pointer: dragging out by a distance grows that side by the
+    same distance, so a flattened shape pulls back out with an ordinary drag. Along an axis only that factor
+    changes; in a plane, the two axes in the plane change together; free scales all three alike. Never flips
+    the shape."""
     ones = np.ones(3)
+    half = np.asarray(half, dtype=float)
     if constraint[0] == "axis":
         axis = constraint[1]
         t0 = _axis_param(start[0], start[1], centre, AXES[axis])
         t1 = _axis_param(now[0], now[1], centre, AXES[axis])
-        if t0 is None or t1 is None or abs(t0) < _EPS:
+        if t0 is None or t1 is None or half[axis] < _EPS:
             return ones
         factors = ones.copy()
-        factors[axis] = max(t1 / t0, MIN_FACTOR)
+        factors[axis] = max((half[axis] + (t1 - t0)) / half[axis], MIN_FACTOR)
         return factors
     normal = _plane_normal(constraint, view)
     p0 = _ray_plane(start[0], start[1], centre, normal)
     p1 = _ray_plane(now[0], now[1], centre, normal)
     if p0 is None or p1 is None:
         return ones
-    d0, d1 = np.linalg.norm(p0 - centre), np.linalg.norm(p1 - centre)
-    if d0 < _EPS:
+    reach = half.copy()  # how far the corner is from the middle, within the plane being scaled
+    if constraint[0] == "plane":
+        reach[constraint[1]] = 0.0
+    corner = float(np.linalg.norm(reach))
+    if corner < _EPS:
         return ones
-    f = max(d1 / d0, MIN_FACTOR)
+    dragged = float(np.linalg.norm(p1 - centre) - np.linalg.norm(p0 - centre))
+    f = max((corner + dragged) / corner, MIN_FACTOR)
     if constraint[0] == "plane":
         factors = np.full(3, f)
         factors[constraint[1]] = 1.0
@@ -166,8 +175,8 @@ class Gizmo:
     def handles(self):
         if not self.available():
             return []
-        centre, diagonal = self.project.selection_extent()
-        radius = max(EXTENT_FRACTION * diagonal, 1e-3)
+        centre, size = self.project.selection_extent()
+        radius = self._radius(float(np.linalg.norm(size)))
         handles = []
         for i, name in enumerate(("X", "Y", "Z")):
             axis = AXES[i]
@@ -182,6 +191,27 @@ class Gizmo:
         else:
             handles.append(Handle("free", ("free",), FREE_COLOUR, np.array([centre])))
         return handles
+
+    def _radius(self, diagonal):
+        """How far the handles reach. A selection with no size of its own (a lone plane) borrows the scene's."""
+        if diagonal > _EPS:
+            return EXTENT_FRACTION * diagonal
+        points = [m.mesh.vertices for m in self.project.models]
+        points += [np.asarray(p.origin, dtype=float)[None, :] for p in self.project.planes]
+        pts = np.vstack(points)
+        scene = float(np.linalg.norm(pts.max(axis=0) - pts.min(axis=0)))
+        return SCENE_FRACTION * scene if scene > _EPS else 1.0
+
+    def constraint_text(self, letter, shift):
+        """What holding a key does in the current mode, in words. Empty with no key held."""
+        if letter not in ("x", "y", "z"):
+            return ""
+        name = letter.upper()
+        if self.mode == "rotate":
+            return f"About {name}"
+        if shift:
+            return f"In the {'XYZ'.replace(name, '')} plane"
+        return f"Along {name}"
 
     def hit(self, x, y):
         """The handle under the pointer, or None. Nearest first."""
@@ -205,6 +235,7 @@ class Gizmo:
         self._grip = handle
         self._start = self.view.ray(x, y)
         self._drag = self.project.begin_transform()
+        self._half = self.project.selection_extent()[1] / 2
         self._moved = False
         return True
 
@@ -222,7 +253,7 @@ class Gizmo:
             axis, degrees = rotate_angle(constraint, centre, view, self._start, now)
             change = rotate_change(axis, degrees)
         else:
-            change = scale_change(scale_factors(constraint, centre, view, self._start, now))
+            change = scale_change(scale_factors(constraint, centre, view, self._start, now, self._half))
         self.project.preview_transform(self._drag, change)
         self._moved = True
 

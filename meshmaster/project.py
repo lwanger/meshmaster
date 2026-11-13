@@ -526,13 +526,13 @@ class Project:
             self._restore(drag["before"])
 
     def selection_extent(self):
-        """The middle and the diagonal of the selected models and planes together, for drawing controls."""
+        """The middle and the size along X, Y and Z of the selected models and planes together."""
         points = [m.mesh.vertices for m in self._targets()]
         points += [np.asarray(p.origin, dtype=float)[None, :] for p in self.plane_selection]
         if not points:
             raise ValueError("nothing selected")
         pts = np.vstack(points)
-        return (pts.max(axis=0) + pts.min(axis=0)) / 2, float(np.linalg.norm(pts.max(axis=0) - pts.min(axis=0)))
+        return (pts.max(axis=0) + pts.min(axis=0)) / 2, pts.max(axis=0) - pts.min(axis=0)
 
     def boolean(self, operation, keep_originals=False, base=None):
         """Combine the selection. For difference, the base is kept and every other selected model is cut away.
