@@ -202,6 +202,12 @@ def test_the_status_line_asks_for_two_faces_or_planes_when_there_are_not_two(win
     assert window.measure_hint.text() == STATUS_EMPTY
 
 
+def test_the_status_line_has_room_for_three_digit_readings(window):
+    from meshmaster.status import MEASURE_WIDTH_SAMPLE
+    fits = window.measure_hint.fontMetrics().horizontalAdvance(MEASURE_WIDTH_SAMPLE)
+    assert window.measure_hint.minimumWidth() >= fits
+
+
 def test_there_is_no_measure_section_in_the_right_panel(window):
     assert not hasattr(window, "measure_panel")
 

@@ -54,7 +54,7 @@ from meshmaster.operation_panels import (ArrayPanel, BooleanPanel, MirrorPanel, 
 from meshmaster import __version__
 from meshmaster.preferences import Preferences
 from meshmaster.project import Project
-from meshmaster.status import UNIT_SHORT, format_status, measure_status, summarize, watertight_report
+from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
 from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import Viewport
 
@@ -185,6 +185,8 @@ class MainWindow(QMainWindow):
         self.measure_hint = QLabel("")  # the readings, on the right of the status line
         self.measure_hint.setTextFormat(Qt.RichText)
         self.measure_hint.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        # Room for three-digit readings on all three distances, so the line does not clip when they grow.
+        self.measure_hint.setMinimumWidth(self.measure_hint.fontMetrics().horizontalAdvance(MEASURE_WIDTH_SAMPLE))
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.viewport.model_picked.connect(self._on_viewport_pick)
         self.viewport.plane_picked.connect(self._on_viewport_plane_pick)

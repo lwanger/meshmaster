@@ -23,6 +23,7 @@ def summarize(project, warn_mb=25.0):
 
 UNIT_SHORT = {"millimeter": "mm", "centimeter": "cm", "inch": "in"}
 MEASURE_EMPTY = "Select two faces (polygons) or planes to measure."
+MEASURE_WIDTH_SAMPLE = "Angle 180.0°   Minimum 999.99 cm   Maximum 999.99 cm   Centre to centre 999.99 cm"
 
 
 def measure_status(measurement, unit):
