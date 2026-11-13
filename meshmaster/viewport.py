@@ -81,7 +81,7 @@ class Viewport(QtInteractor):
     # Emitted after a click that did not drag: the model under the mouse (or None), and whether Ctrl was held.
     model_picked = Signal(object, bool)
     plane_picked = Signal(object, bool)
-    face_picked = Signal(object, int)  # (model, triangle index), from Shift-click on a model
+    face_picked = Signal(object, int, bool)  # (model, triangle index, Ctrl held), from Shift-click on a model
     face_missed = Signal()  # a Shift-click that found no face
 
     def __init__(self, parent=None):
@@ -90,6 +90,8 @@ class Viewport(QtInteractor):
         self._models = {}
         self._press_at = None
         self._press_shift = False
+        self._press_ctrl = False
+        self._faces = []
         self.setFocusPolicy(Qt.StrongFocus)  # so the arrow and zoom keys reach the view
         self._colours = {}
         self._shaded = {}
@@ -122,6 +124,7 @@ class Viewport(QtInteractor):
             self._press_at = event.position()
             # Remember Shift as it was pressed: people often let go of Shift before the button.
             self._press_shift = bool(event.modifiers() & Qt.ShiftModifier)
+            self._press_ctrl = bool(event.modifiers() & Qt.ControlModifier)
         super().mousePressEvent(event)
 
     def mouseMoveEvent(self, event):
@@ -145,7 +148,7 @@ class Viewport(QtInteractor):
                 if self._press_shift:
                     model, index = self.pick_face_at(event.position().x(), event.position().y())
                     if model is not None and index >= 0:
-                        self.face_picked.emit(model, index)
+                        self.face_picked.emit(model, index, self._press_ctrl)
                     else:
                         self.face_missed.emit()
                     super().mouseReleaseEvent(event)
@@ -194,7 +197,8 @@ class Viewport(QtInteractor):
         return None, None
 
     def show_face_selection(self, faces):
-        """Highlight the selected triangles (a list of (model, triangle index))."""
+        """Highlight the selected faces (a list of (model, triangle indices))."""
+        self._faces = list(faces)
         if getattr(self, "_face_actor", None) is not None:
             self.remove_actor(self._face_actor, reset_camera=False)
             self._face_actor = None
@@ -202,10 +206,10 @@ class Viewport(QtInteractor):
             self.render()
             return
         points, cells = [], []
-        for model, index in faces:
-            corners = np.asarray(model.mesh.vertices)[np.asarray(model.mesh.triangles)[index]]
-            cells += [3, len(points), len(points) + 1, len(points) + 2]
-            points += list(corners)
+        for model, region in faces:
+            for corners in np.asarray(model.mesh.vertices)[np.asarray(model.mesh.triangles)[list(region)]]:
+                cells += [3, len(points), len(points) + 1, len(points) + 2]
+                points += list(corners)
         highlight = pv.PolyData(np.asarray(points, dtype=float), np.asarray(cells))
         self._face_actor = self.add_mesh(highlight, color="#ff5000", opacity=1.0, show_edges=True,
                                          edge_color="#000000", line_width=3, lighting=False,
@@ -352,6 +356,9 @@ class Viewport(QtInteractor):
             self._plane_actors[id(plane)] = self._add_plane(plane, project.models, colour)
             self._planes[id(plane)] = plane
             self._plane_colours[id(plane)] = colour
+        # The redraw cleared the scene, including the face highlight: draw it again.
+        self._face_actor = None
+        self.show_face_selection(self._faces)
         if self._fitted:
             self._set_camera_state(saved)
         elif self._actors:

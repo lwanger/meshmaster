@@ -389,15 +389,32 @@ class FacePlanePanel(_Panel):
         self.button = QPushButton("Add plane")
         self.button.clicked.connect(self.apply)
         self.layout_.addWidget(self.button, alignment=Qt.AlignLeft)
+        self.parallel_button = QPushButton("Add parallel plane")
+        self.parallel_button.clicked.connect(self.apply_parallel)
+        self.layout_.addWidget(self.parallel_button, alignment=Qt.AlignLeft)
+
+    def apply_parallel(self):
+        try:
+            offset = _number(self.offset, default=0.0)
+            self.project.add_plane_parallel(offset=offset)
+        except ValueError as error:
+            self._show_error(error)
+            return
+        self.status.setText("")
+        self._on_plane_added()
 
     def show_message(self, text):
         self._hint.setText(text)
 
     def update_enabled(self):
         count = len(self.project.face_selection)
+        planes = len(self.project.plane_selection)
         self.button.setEnabled(count == 1)
-        if count == 0:
-            self._hint.setText("Shift-click a triangle on a model to select a face.")
+        self.parallel_button.setEnabled(planes == 1 and count == 0)
+        if planes == 1 and count == 0:
+            self._hint.setText("One plane selected. The new plane is parallel to it, offset along its normal.")
+        elif count == 0:
+            self._hint.setText("Shift-click a face on a model to select it, or select one plane.")
         elif count == 1:
             self._hint.setText("One face selected. The plane is parallel to it, through its centre.")
         else:

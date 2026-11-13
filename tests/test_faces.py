@@ -16,20 +16,74 @@ def triangle_normal(model, index):
     return n / np.linalg.norm(n)
 
 
+def triangle_facing(model, direction):
+    """Any triangle whose normal points along direction (a unit vector)."""
+    for i in range(len(model.mesh.triangles)):
+        if np.dot(triangle_normal(model, i), direction) > 0.99:
+            return i
+    raise AssertionError("no triangle faces that way")
+
+
 def top_face(model):
     """A triangle on the top of the model, facing +z."""
     tops = [i for i in range(len(model.mesh.triangles)) if triangle_normal(model, i)[2] > 0.99]
     return tops[0]
 
 
-def test_shift_click_style_selection_toggles_a_face():
+def test_a_flat_face_is_all_the_connected_triangles_facing_the_same_way():
     project = Project.new()
     box = project.add_shape("box")
+    project.select_face(box, top_face(box))
 
-    project.select_face(box, 0)
-    assert project.face_selection == [(box, 0)]
-    project.select_face(box, 0)
+    (model, region), = project.face_selection
+    assert len(region) == 2  # a box's top is two triangles
+    assert all(np.allclose(triangle_normal(box, i), [0, 0, 1]) for i in region)
+
+
+def test_a_plain_shift_click_replaces_the_selection_with_the_new_face():
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_face(box, top_face(box))
+    project.select_face(box, triangle_facing(box, [1, 0, 0]))
+
+    (model, region), = project.face_selection
+    assert all(np.allclose(triangle_normal(box, i), [1, 0, 0]) for i in region)
+
+
+def test_a_plain_shift_click_on_the_only_selected_face_deselects_it():
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_face(box, top_face(box))
+    project.select_face(box, top_face(box))
+
     assert project.face_selection == []
+
+
+def test_ctrl_shift_adds_faces_and_clicking_another_triangle_of_a_selected_face_removes_that_face():
+    project = Project.new()
+    box = project.add_shape("box")
+    first = top_face(box)
+    project.select_face(box, first)
+    project.select_face(box, triangle_facing(box, [1, 0, 0]), add=True)
+    assert len(project.face_selection) == 2
+
+    other_triangle_of_top = [i for i in range(len(box.mesh.triangles))
+                             if i != first and np.allclose(triangle_normal(box, i), [0, 0, 1])][0]
+    project.select_face(box, other_triangle_of_top, add=True)  # the same face again: it is removed
+
+    assert len(project.face_selection) == 1
+    assert all(np.allclose(triangle_normal(box, i), [1, 0, 0]) for i in project.face_selection[0][1])
+
+
+def test_ctrl_shift_on_a_selected_face_removes_it():
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_face(box, top_face(box))
+    project.select_face(box, triangle_facing(box, [1, 0, 0]), add=True)
+
+    project.select_face(box, top_face(box), add=True)
+
+    assert len(project.face_selection) == 1
 
 
 def test_a_plane_on_a_flat_face_sits_on_that_face():
@@ -64,8 +118,8 @@ def test_a_plane_on_a_tilted_face_takes_the_face_normal():
 def test_a_plane_on_a_face_needs_exactly_one_face():
     project = Project.new()
     box = project.add_shape("box")
-    project.select_face(box, 0)
-    project.select_face(box, 1)
+    project.select_face(box, top_face(box))
+    project.select_face(box, triangle_facing(box, [1, 0, 0]), add=True)
 
     with pytest.raises(ValueError, match="one face"):
         project.add_plane_on_face()
@@ -188,3 +242,42 @@ def test_shift_clicking_the_same_face_again_deselects_it():
         assert project.face_selection == []
     finally:
         window.close()
+
+
+def test_the_highlight_survives_a_redraw():
+    from PySide6.QtCore import Qt, QPointF
+    from PySide6.QtTest import QTest
+    QApplication.instance() or QApplication([])
+    project = Project.new()
+    box = project.add_shape("box")
+    window = MainWindow(project)
+    window.resize(1200, 800)
+    window.show()
+    QApplication.processEvents()
+    try:
+        window.refresh()
+        project.select_face(box, top_face(box))
+        window.refresh()
+
+        assert window.viewport._face_actor is not None
+        assert window.viewport.renderer.HasViewProp(window.viewport._face_actor)
+    finally:
+        window.close()
+
+
+def test_a_plane_parallel_to_a_selected_plane_is_offset_along_its_normal():
+    project = Project.new()
+    plane = project.add_plane("z", 1.0)
+    project.select_planes([plane])
+
+    new = project.add_plane_parallel(offset=0.5)
+
+    assert new.axis == "z"
+    assert new.offset == pytest.approx(1.5)
+    assert plane.offset == pytest.approx(1.0)
+
+
+def test_a_parallel_plane_needs_exactly_one_selected_plane():
+    project = Project.new()
+    with pytest.raises(ValueError, match="one plane"):
+        project.add_plane_parallel()

@@ -707,8 +707,8 @@ class MainWindow(QMainWindow):
 
     # ---- list ---------------------------------------------------------
 
-    def _on_viewport_face_pick(self, model, index):
-        self.project.select_face(model, index)
+    def _on_viewport_face_pick(self, model, index, add):
+        self.project.select_face(model, index, add=add)
         self.refresh()
 
     def refresh(self):
