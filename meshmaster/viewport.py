@@ -159,6 +159,11 @@ class Viewport(QtInteractor):
             if (event.position() - press).manhattanLength() < 4:
                 ctrl = bool(event.modifiers() & Qt.ControlModifier)
                 if self._press_shift:
+                    kind, target = self.pick_at(event.position().x(), event.position().y())
+                    if kind == "plane":  # Shift and Ctrl-Shift pick planes as Ctrl and plain clicks do
+                        self.plane_picked.emit(target, self._press_ctrl)
+                        super().mouseReleaseEvent(event)
+                        return
                     model, index = self.pick_face_at(event.position().x(), event.position().y())
                     if model is not None and index >= 0:
                         self.face_picked.emit(model, index, self._press_ctrl)
@@ -228,6 +233,7 @@ class Viewport(QtInteractor):
                 actor = vtkActor()
                 mapper = vtkPolyDataMapper()
                 mapper.SetInputData(line)
+                mapper.ScalarVisibilityOff()  # one solid colour along the line, not a blend of point colours
                 actor.SetMapper(mapper)
                 actor.GetProperty().SetColor(*_hex_to_rgb(distance.color))
                 actor.GetProperty().SetLineWidth(4)

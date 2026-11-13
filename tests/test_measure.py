@@ -147,51 +147,86 @@ def test_the_measurement_is_worked_out_from_the_selection_and_not_stored(tmp_pat
 
 # The measure section in the right pane and the lines in the 3D view.
 
-def test_the_measure_section_lists_values_in_the_project_unit_right_aligned(window):
+STATUS_EMPTY = "Select two faces (polygons) or planes to measure."
+
+
+def test_the_status_line_shows_each_reading_in_its_colour_and_the_project_unit(window):
     project = window.project
     box = project.add_shape("box", size=(2, 1, 1))
     select_faces(project, (box, [0, 0, 1]), (box, [1, 0, 0]))
     window.refresh()
 
-    panel = window.measure_panel
-    rows = [(name.text(), value.text()) for name, value in panel.rows]
-    assert rows == [("Angle", "90.0°"), ("Minimum", "0.00 cm"),
-                    ("Maximum", "2.45 cm"), ("Centre to centre", "1.12 cm")]
-    for name, value in panel.rows:
-        assert value.alignment() & Qt.AlignRight
-    minimum_name, minimum_value = panel.rows[1]
-    assert MINIMUM_COLOR in minimum_name.styleSheet()
-    assert MINIMUM_COLOR in minimum_value.styleSheet()
+    text = window.measure_hint.text()
+    assert "Angle 90.0°" in text
+    assert "Minimum 0.00 cm" in text
+    assert "Maximum 2.45 cm" in text
+    assert "Centre to centre 1.12 cm" in text
+    for colour in (MINIMUM_COLOR, MAXIMUM_COLOR, CENTRE_COLOR):
+        assert colour in text
 
 
-def test_the_measure_section_asks_for_two_faces_when_there_are_not_two(window):
-    window.refresh()
-    assert window.measure_panel.rows == []
-    assert window.measure_hint.text() == (
-        "Shift-click two faces (polygons) to measure the angle and distances between them.")
-
-
-def test_the_measure_hint_describes_parallel_and_other_faces(window):
+def test_parallel_faces_show_the_angle_and_one_centre_distance(window):
     project = window.project
     box = project.add_shape("box", size=(2, 1, 1))
     select_faces(project, (box, [0, 0, 1]), (box, [0, 0, -1]))
     window.refresh()
-    assert window.measure_hint.text() == (
-        "Parallel faces: centre-to-centre distance, in cm. Angle is 0° when they're parallel.")
-
-    project.select_face(box, face_index(box, [0, 0, 1]))  # a plain click replaces the selection
-    project.select_face(box, face_index(box, [1, 0, 0]), add=True)  # top and the +x side
-    window.refresh()
-    assert window.measure_hint.text().startswith("Minimum is the closest gap")
+    assert "Angle 0.0°" in window.measure_hint.text()
+    assert "Centre to centre 1.00 cm" in window.measure_hint.text()
+    assert "Minimum" not in window.measure_hint.text()
 
 
-def test_three_selected_faces_show_the_same_hint_as_no_faces(window):
+def test_a_face_and_a_plane_show_the_gap_when_parallel_and_only_the_angle_otherwise(window):
     project = window.project
+    box = project.add_shape("box", size=(2, 1, 1))
+    plane = project.add_plane_at([0, 0, 3], [0, 0, 1])
+    project.select_items([], [plane])
+    project.select_face(box, face_index(box, [0, 0, 1]))
+    window.refresh()
+    assert "Centre to plane 2.00 cm" in window.measure_hint.text()
+
+    project.select_items([], [project.add_plane_at([3, 0, 0], [1, 0, 0])])
+    project.select_face(box, face_index(box, [0, 0, 1]))
+    window.refresh()
+    assert "Angle 90.0°" in window.measure_hint.text()
+    assert "Centre to plane" not in window.measure_hint.text()
+
+
+def test_the_status_line_asks_for_two_faces_or_planes_when_there_are_not_two(window):
+    project = window.project
+    window.refresh()
+    assert window.measure_hint.text() == STATUS_EMPTY
+
     box = project.add_shape("box", size=(2, 1, 1))
     select_faces(project, (box, [0, 0, 1]), (box, [0, 0, -1]), (box, [1, 0, 0]))
     window.refresh()
-    assert window.measure_panel.rows == []
-    assert window.measure_hint.text().startswith("Shift-click two faces (polygons)")
+    assert window.measure_hint.text() == STATUS_EMPTY
+
+
+def test_there_is_no_measure_section_in_the_right_panel(window):
+    assert not hasattr(window, "measure_panel")
+
+
+def test_ctrl_shift_click_adds_a_second_plane_to_the_selection(window, monkeypatch):
+    from PySide6.QtCore import QPointF
+    from PySide6.QtTest import QTest
+
+    window.show()
+    project = window.project
+    first = project.add_plane_at([0, 0, 0], [0, 0, 1])
+    second = project.add_plane_at([0, 0, 5], [0, 0, 1])
+    viewport = window.viewport
+    target = {"plane": first}
+    monkeypatch.setattr(viewport, "pick_at", lambda x, y: ("plane", target["plane"]))
+    monkeypatch.setattr(viewport, "pick_face_at", lambda x, y: (None, -1))
+    centre = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
+    both = Qt.ShiftModifier | Qt.ControlModifier
+
+    QTest.mouseClick(viewport, Qt.LeftButton, both, centre)
+    target["plane"] = second
+    QTest.mouseClick(viewport, Qt.LeftButton, both, centre)
+
+    assert len(project.plane_selection) == 2
+    assert project.plane_selection[0] is first and project.plane_selection[1] is second
 
 
 def hex_to_rgb(color):
@@ -208,6 +243,7 @@ def test_the_measurement_lines_are_drawn_in_their_colours_and_cleared(window):
     assert len(actors) == 3
     for actor, color in zip(actors, [MINIMUM_COLOR, MAXIMUM_COLOR, CENTRE_COLOR]):
         assert np.allclose(actor.GetProperty().GetColor(), hex_to_rgb(color), atol=0.01)
+        assert actor.GetMapper().GetScalarVisibility() == 0  # one solid colour, not a blend along the line
 
     project.select_items()
     window.refresh()
@@ -271,20 +307,6 @@ def test_planes_that_cross_give_only_an_angle():
     assert m.angle == pytest.approx(90.0)
     assert not m.parallel
     assert m.distances == ()
-
-
-def test_the_hint_describes_a_face_and_a_plane(window):
-    project = window.project
-    box = project.add_shape("box", size=(2, 1, 1))
-    plane = project.add_plane_at([3, 0, 0], [1, 0, 0])
-    project.select_items([], [plane])
-    project.select_face(box, face_index(box, [0, 0, 1]))
-    window.refresh()
-    assert window.measure_hint.text() == "Planes cross the face at an angle, so only the angle is shown."
-
-    project.select_items([], [plane, project.add_plane_at([0, 0, 0], [0, 0, 1])])
-    window.refresh()
-    assert window.measure_hint.text() == "Planes cross, so only the angle between them is shown."
 
 
 # Drawing: the highlight is see-through, and the lines are drawn over the solid they cross.

@@ -182,7 +182,7 @@ def test_black_separator_lines_sit_between_the_sections(window):
 
     separators = window.separators
 
-    assert len(separators) == 7
+    assert len(separators) == 6
     for line in separators:
         assert line.frameShape() == QFrame.HLine
         assert "black" in line.styleSheet()

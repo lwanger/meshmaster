@@ -1,5 +1,7 @@
 """Facts for the status bar. Pure functions over the Project, so they are tested without the window."""
 
+from meshmaster.measure import ANGLE_COLOR
+
 BINARY_STL_HEADER_BYTES = 84
 BINARY_STL_BYTES_PER_TRIANGLE = 50
 
@@ -17,6 +19,21 @@ def summarize(project, warn_mb=25.0):
         "est_mb": est_mb,
         "over_warning": est_mb is not None and est_mb > warn_mb,
     }
+
+
+UNIT_SHORT = {"millimeter": "mm", "centimeter": "cm", "inch": "in"}
+MEASURE_EMPTY = "Select two faces (polygons) or planes to measure."
+
+
+def measure_status(measurement, unit):
+    """The readings for the status line, each in its colour, labelled and in the project unit."""
+    if measurement is None:
+        return MEASURE_EMPTY
+    readings = [("Angle", f"{measurement.angle:.1f}°", ANGLE_COLOR)]
+    readings += [(d.label, f"{d.value:.2f} {unit}", d.color) for d in measurement.distances]
+    return "&nbsp;&nbsp;&nbsp;".join(
+        f'<span style="color:{colour}; font-weight:600;">{label} {text}</span>'
+        for label, text, colour in readings)
 
 
 def format_status(summary):
