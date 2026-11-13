@@ -168,7 +168,7 @@ class MainWindow(QMainWindow):
         layout = QVBoxLayout(side)
         layout.addLayout(header)
         layout.addWidget(self.model_list)
-        layout.addWidget(QLabel("Click a row to select it. Ctrl-click adds to the selection. Double-click a name to rename it."))
+        layout.addWidget(QLabel("Click a row to select it. Ctrl-click adds to the selection.\nDouble-click a name to rename it."))
 
         self.viewport = Viewport()
 
@@ -184,7 +184,9 @@ class MainWindow(QMainWindow):
         self.mirror_panel = MirrorPanel(self.project, on_change=self.refresh)
         self.face_plane_panel = FacePlanePanel(self.project, on_change=self.refresh,
                                                on_plane_added=self._frame_after_plane_added)
-        self.measure_panel = MeasurePanel(self.project)
+        self.measure_hint = QLabel("")  # on the right of the status line, right-aligned
+        self.measure_hint.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self.measure_panel = MeasurePanel(self.project, on_hint=lambda text: self.measure_hint.setText(text))
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.viewport.model_picked.connect(self._on_viewport_pick)
         self.viewport.plane_picked.connect(self._on_viewport_plane_pick)
@@ -219,6 +221,7 @@ class MainWindow(QMainWindow):
 
         self._status_label = QLabel("")
         self.statusBar().addWidget(self._status_label, 1)
+        self.statusBar().addPermanentWidget(self.measure_hint)
 
         self._build_menus()
         self.refresh()

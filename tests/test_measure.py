@@ -19,9 +19,7 @@ def qapp():
 
 @pytest.fixture
 def window(qapp):
-    project = Project.new()
-    project.add_shape("box")
-    win = MainWindow(project)
+    win = MainWindow(Project.new())
     win.resize(1280, 800)
     yield win
     win.close()
@@ -169,7 +167,7 @@ def test_the_measure_section_lists_values_in_the_project_unit_right_aligned(wind
 def test_the_measure_section_asks_for_two_faces_when_there_are_not_two(window):
     window.refresh()
     assert window.measure_panel.rows == []
-    assert window.measure_panel._hint.text() == (
+    assert window.measure_hint.text() == (
         "Shift-click two faces (polygons) to measure the angle and distances between them.")
 
 
@@ -178,13 +176,22 @@ def test_the_measure_hint_describes_parallel_and_other_faces(window):
     box = project.add_shape("box", size=(2, 1, 1))
     select_faces(project, (box, [0, 0, 1]), (box, [0, 0, -1]))
     window.refresh()
-    assert window.measure_panel._hint.text() == (
+    assert window.measure_hint.text() == (
         "Parallel faces: centre-to-centre distance, in cm. Angle is 0° when they're parallel.")
 
     project.select_face(box, face_index(box, [0, 0, 1]))  # a plain click replaces the selection
     project.select_face(box, face_index(box, [1, 0, 0]), add=True)  # top and the +x side
     window.refresh()
-    assert window.measure_panel._hint.text().startswith("Minimum is the closest gap")
+    assert window.measure_hint.text().startswith("Minimum is the closest gap")
+
+
+def test_three_selected_faces_show_the_same_hint_as_no_faces(window):
+    project = window.project
+    box = project.add_shape("box", size=(2, 1, 1))
+    select_faces(project, (box, [0, 0, 1]), (box, [0, 0, -1]), (box, [1, 0, 0]))
+    window.refresh()
+    assert window.measure_panel.rows == []
+    assert window.measure_hint.text().startswith("Shift-click two faces (polygons)")
 
 
 def hex_to_rgb(color):
@@ -205,3 +212,98 @@ def test_the_measurement_lines_are_drawn_in_their_colours_and_cleared(window):
     project.select_items()
     window.refresh()
     assert window.viewport._measure_actors == []
+
+
+# Planes: a face and a plane, or two planes.
+
+def test_a_face_and_a_parallel_plane_give_one_distance_from_the_face_centre_to_the_plane():
+    project = Project.new()
+    box = project.add_shape("box", size=(2, 1, 1))  # top face at z = 1
+    plane = project.add_plane_at([0, 0, 3], [0, 0, 1])
+    project.select_items([], [plane])
+    project.select_face(box, face_index(box, [0, 0, 1]))
+
+    m = project.measurement()
+    assert m.kind == "face-plane"
+    assert m.parallel and m.angle == pytest.approx(0.0)
+    (distance,) = m.distances
+    assert distance.label == "Centre to plane"
+    assert distance.value == pytest.approx(2.0)  # z = 1 to z = 3
+    assert np.allclose(distance.start, [0, 0, 1])
+    assert np.allclose(distance.end, [0, 0, 3])
+
+
+def test_a_face_tilted_to_a_plane_gives_only_the_angle():
+    project = Project.new()
+    box = project.add_shape("box", size=(2, 1, 1))
+    plane = project.add_plane_at([3, 0, 0], [1, 0, 0])  # the top face is perpendicular to it
+    project.select_items([], [plane])
+    project.select_face(box, face_index(box, [0, 0, 1]))
+
+    m = project.measurement()
+    assert m.kind == "face-plane"
+    assert m.angle == pytest.approx(90.0)
+    assert not m.parallel
+    assert m.distances == ()
+
+
+def test_parallel_planes_give_the_distance_between_them():
+    project = Project.new()
+    first = project.add_plane_at([0, 0, 0], [0, 0, 1])
+    second = project.add_plane_at([0, 0, 4], [0, 0, -1])
+    project.select_items([], [first, second])
+
+    m = project.measurement()
+    assert m.kind == "planes"
+    assert m.parallel and m.angle == pytest.approx(0.0)
+    (distance,) = m.distances
+    assert distance.label == "Between planes"
+    assert distance.value == pytest.approx(4.0)
+
+
+def test_planes_that_cross_give_only_an_angle():
+    project = Project.new()
+    first = project.add_plane_at([0, 0, 0], [0, 0, 1])
+    second = project.add_plane_at([0, 0, 0], [1, 0, 0])
+    project.select_items([], [first, second])
+
+    m = project.measurement()
+    assert m.angle == pytest.approx(90.0)
+    assert not m.parallel
+    assert m.distances == ()
+
+
+def test_the_hint_describes_a_face_and_a_plane(window):
+    project = window.project
+    box = project.add_shape("box", size=(2, 1, 1))
+    plane = project.add_plane_at([3, 0, 0], [1, 0, 0])
+    project.select_items([], [plane])
+    project.select_face(box, face_index(box, [0, 0, 1]))
+    window.refresh()
+    assert window.measure_hint.text() == "Planes cross the face at an angle, so only the angle is shown."
+
+    project.select_items([], [plane, project.add_plane_at([0, 0, 0], [0, 0, 1])])
+    window.refresh()
+    assert window.measure_hint.text() == "Planes cross, so only the angle between them is shown."
+
+
+# Drawing: the highlight is see-through, and the lines are drawn over the solid they cross.
+
+def test_selected_faces_are_translucent(window):
+    project = window.project
+    box = project.add_shape("box", size=(2, 1, 1))
+    select_faces(project, (box, [0, 0, 1]))
+    window.refresh()
+    assert window.viewport._face_actor.GetProperty().GetOpacity() < 1.0
+
+
+def test_measurement_lines_are_drawn_over_the_solid_they_cross(window):
+    """The line between two opposite faces runs through the box, so it is drawn in an overlay layer
+    that is not hidden by the solid's surface."""
+    project = window.project
+    box = project.add_shape("box", size=(2, 1, 1))
+    select_faces(project, (box, [0, 0, 1]), (box, [0, 0, -1]))
+    window.refresh()
+    overlay = window.viewport._overlay
+    assert overlay.GetLayer() > window.viewport.renderer.GetLayer()
+    assert overlay.GetActors().GetNumberOfItems() == 1  # the one centre-to-centre line

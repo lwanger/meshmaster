@@ -3,7 +3,7 @@ import numpy as np
 import pyvista as pv
 from PySide6.QtCore import Qt, Signal
 from pyvistaqt import QtInteractor
-from vtkmodules.vtkRenderingCore import vtkCellPicker
+from vtkmodules.vtkRenderingCore import vtkActor, vtkCellPicker, vtkPolyDataMapper, vtkRenderer
 
 DEFAULT_COLOR = "#b8c4d6"
 SELECTED_COLOR = "#f0a040"
@@ -77,6 +77,10 @@ def moved_display(old_mesh, old_display, new_mesh):
     return moved
 
 
+def _hex_to_rgb(colour):
+    return tuple(int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+
 class Viewport(QtInteractor):
     # Emitted after a click that did not drag: the model under the mouse (or None), and whether Ctrl was held.
     model_picked = Signal(object, bool)
@@ -86,6 +90,13 @@ class Viewport(QtInteractor):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        # Measurement lines go in a second layer whose depth is cleared first, so a line inside a solid still shows.
+        self._overlay = vtkRenderer()
+        self._overlay.SetLayer(1)
+        self._overlay.SetPreserveColorBuffer(1)
+        self._overlay.SetPreserveDepthBuffer(0)
+        self.ren_win.SetNumberOfLayers(2)
+        self.ren_win.AddRenderer(self._overlay)
         self._actors = {}
         self._models = {}
         self._press_at = None
@@ -203,7 +214,10 @@ class Viewport(QtInteractor):
         self._measurement = measurement
         for actor in self._measure_actors:
             self.remove_actor(actor, reset_camera=False)
+        for actor in self._measure_actors:
+            self._overlay.RemoveActor(actor)
         self._measure_actors = []
+        self._overlay.SetActiveCamera(self.renderer.GetActiveCamera())
         if measurement is not None:
             for distance in measurement.distances:
                 start, end = np.asarray(distance.start, dtype=float), np.asarray(distance.end, dtype=float)
@@ -211,9 +225,17 @@ class Viewport(QtInteractor):
                     line = pv.Line(start, end)
                 else:
                     line = pv.PolyData(np.array([start]))  # touching faces: a dot where they meet
-                self._measure_actors.append(self.add_mesh(
-                    line, color=distance.color, line_width=4, point_size=12,
-                    render_points_as_spheres=True, lighting=False, reset_camera=False))
+                actor = vtkActor()
+                mapper = vtkPolyDataMapper()
+                mapper.SetInputData(line)
+                actor.SetMapper(mapper)
+                actor.GetProperty().SetColor(*_hex_to_rgb(distance.color))
+                actor.GetProperty().SetLineWidth(4)
+                actor.GetProperty().SetPointSize(12)
+                actor.GetProperty().SetRenderPointsAsSpheres(True)
+                actor.GetProperty().SetLighting(False)
+                self._overlay.AddActor(actor)
+                self._measure_actors.append(actor)
         self.render()
 
     def show_face_selection(self, faces):
@@ -231,7 +253,7 @@ class Viewport(QtInteractor):
                 cells += [3, len(points), len(points) + 1, len(points) + 2]
                 points += list(corners)
         highlight = pv.PolyData(np.asarray(points, dtype=float), np.asarray(cells))
-        self._face_actor = self.add_mesh(highlight, color="#ff5000", opacity=1.0, show_edges=True,
+        self._face_actor = self.add_mesh(highlight, color="#ff5000", opacity=0.5, show_edges=True,
                                          edge_color="#000000", line_width=3, lighting=False,
                                          reset_camera=False)
         # The highlight lies exactly on the surface; push it forward so it isn't hidden by it.
@@ -379,8 +401,7 @@ class Viewport(QtInteractor):
         # The redraw cleared the scene, including the face highlight and measurement lines: draw them again.
         self._face_actor = None
         self.show_face_selection(self._faces)
-        self._measure_actors = []
-        self.show_measurement(self._measurement)
+        self.show_measurement(self._measurement)  # replaces the lines from before the redraw
         if self._fitted:
             self._set_camera_state(saved)
         elif self._actors:

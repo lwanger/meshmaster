@@ -416,17 +416,17 @@ class FacePlanePanel(_Panel):
 UNIT_SHORT = {"millimeter": "mm", "centimeter": "cm", "inch": "in"}
 
 
-class MeasurePanel(_Panel):
-    """Angle and distances between the two selected faces. Shown read-only, in the project unit.
-    The lines are drawn in the 3D view in the same colours."""
+MEASURE_EMPTY_HINT = "Shift-click two faces (polygons) to measure the angle and distances between them."
 
-    def __init__(self, project, parent=None):
+
+class MeasurePanel(_Panel):
+    """Angle and distances between two selected faces or planes, in the project unit. The lines are drawn
+    in the 3D view in the same colours. The description of the readings goes to the status bar via on_hint."""
+
+    def __init__(self, project, parent=None, on_hint=None):
         super().__init__("Measure", parent)
         self.project = project
-        self._hint = QLabel("")
-        self._hint.setWordWrap(True)
-        self._hint.setStyleSheet("color: #55554f; font-size: 12px;")
-        self.layout_.addWidget(self._hint)
+        self._on_hint = on_hint or (lambda text: None)
         self._grid_host = QWidget()
         self._grid = QGridLayout(self._grid_host)
         self._grid.setContentsMargins(0, 0, 0, 0)
@@ -443,16 +443,10 @@ class MeasurePanel(_Panel):
         self.rows = []
         measurement = self.project.measurement()
         if measurement is None:
-            self._hint.setText("Shift-click two faces (polygons) to measure the angle and distances between them.")
+            self._on_hint(MEASURE_EMPTY_HINT)
             return
         unit = UNIT_SHORT.get(self.project.unit, "")
-        if measurement.parallel:
-            self._hint.setText(f"Parallel faces: centre-to-centre distance, in {unit}. "
-                               "Angle is 0° when they're parallel.")
-        else:
-            self._hint.setText("Minimum is the closest gap (0 if they touch), maximum is the farthest pair "
-                               "of corners, and centre-to-centre joins the face centres. "
-                               "Lines are drawn in the same colours.")
+        self._on_hint(_measure_hint(measurement, unit))
         readings = [("Angle", f"{measurement.angle:.1f}°", ANGLE_COLOR)]
         readings += [(d.label, f"{d.value:.2f} {unit}", d.color) for d in measurement.distances]
         for line, (label, text, colour) in enumerate(readings):
@@ -464,6 +458,23 @@ class MeasurePanel(_Panel):
             self._grid.addWidget(name, line, 0)
             self._grid.addWidget(value, line, 1)
             self.rows.append((name, value))
+
+
+def _measure_hint(measurement, unit):
+    if measurement.kind == "faces":
+        if measurement.parallel:
+            return (f"Parallel faces: centre-to-centre distance, in {unit}. "
+                    "Angle is 0° when they're parallel.")
+        return ("Minimum is the closest gap (0 if they touch), maximum is the farthest pair "
+                "of corners, and centre-to-centre joins the face centres. Lines are drawn in the same colours.")
+    if measurement.kind == "face-plane":
+        if measurement.parallel:
+            return (f"Parallel to the plane: distance from the face centre to the plane, in {unit}. "
+                    "Angle is 0° when parallel.")
+        return "Planes cross the face at an angle, so only the angle is shown."
+    if measurement.parallel:
+        return f"Parallel planes: distance between them, in {unit}."
+    return "Planes cross, so only the angle between them is shown."
 
 
 class MirrorPanel(_Panel):

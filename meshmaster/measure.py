@@ -22,25 +22,63 @@ class Distance:
 
 @dataclass(frozen=True)
 class Measurement:
-    angle: float  # degrees between the faces, ignoring which way each faces; 0 for parallel faces
+    kind: str  # "faces", "face-plane" or "planes"
+    angle: float  # degrees between the two, ignoring which way each faces; 0 when parallel
     parallel: bool
-    distances: tuple  # one distance for parallel faces; minimum, maximum and centre otherwise
+    distances: tuple  # see measure(): empty when the two only cross
 
 
-def measure_faces(model_a, region_a, model_b, region_b):
-    triangles_a, normal_a, centre_a = _face(model_a, region_a)
-    triangles_b, normal_b, centre_b = _face(model_b, region_b)
-    cos = abs(float(np.dot(normal_a, normal_b)))
-    angle = float(np.degrees(np.arccos(min(cos, 1.0))))
-    parallel = cos >= PARALLEL_COS
-    centre = _distance("Centre to centre", centre_a, centre_b, CENTRE_COLOR)
+@dataclass(frozen=True)
+class Item:
+    """A face (its triangles and centre) or a plane (a point on it, and its normal)."""
+    kind: str  # "face" or "plane"
+    normal: np.ndarray
+    centre: np.ndarray  # a face's centre, or a plane's origin
+    triangles: np.ndarray | None  # faces only
+
+
+def face_item(model, region):
+    triangles = np.asarray(model.mesh.vertices)[np.asarray(model.mesh.triangles)[list(region)]]
+    first = triangles[0]
+    normal = np.cross(first[1] - first[0], first[2] - first[0])
+    normal = normal / np.linalg.norm(normal)
+    centre = np.unique(triangles.reshape(-1, 3), axis=0).mean(axis=0)
+    return Item("face", normal, centre, triangles)
+
+
+def plane_item(plane):
+    return Item("plane", np.asarray(plane.normal, dtype=float), np.asarray(plane.origin, dtype=float), None)
+
+
+def measure(first, second):
+    """Angle and distances between two items. Two faces: angle, and when parallel one centre-to-centre
+    distance, otherwise minimum, maximum and centre-to-centre distances. A face and a plane: angle, and when
+    the face is parallel to the plane the distance from the face centre to the plane (the gap). Two planes:
+    angle, and when parallel the distance between them. Planes that cross only have an angle."""
+    kinds = sorted([first.kind, second.kind])
+    if kinds == ["face", "face"]:
+        return _faces(first, second)
+    if kinds == ["face", "plane"]:
+        face, plane = (first, second) if first.kind == "face" else (second, first)
+        return _face_plane(face, plane)
+    return _planes(first, second)
+
+
+def _angle(a, b):
+    cos = abs(float(np.dot(a.normal, b.normal)))
+    return float(np.degrees(np.arccos(min(cos, 1.0)))), cos >= PARALLEL_COS
+
+
+def _faces(face_a, face_b):
+    angle, parallel = _angle(face_a, face_b)
+    centre = _distance("Centre to centre", face_a.centre, face_b.centre, CENTRE_COLOR)
     if parallel:
-        return Measurement(angle=angle, parallel=True, distances=(centre,))
-    minimum_value, closest_a, closest_b = _minimum(triangles_a, triangles_b)
-    maximum_value, far_a, far_b = _maximum(triangles_a, triangles_b)
+        return Measurement("faces", angle, True, (centre,))
+    minimum_value, closest_a, closest_b = _minimum(face_a.triangles, face_b.triangles)
+    maximum_value, far_a, far_b = _maximum(face_a.triangles, face_b.triangles)
     return Measurement(
-        angle=angle, parallel=False,
-        distances=(
+        "faces", angle, False,
+        (
             Distance("Minimum", minimum_value, tuple(closest_a), tuple(closest_b), MINIMUM_COLOR),
             Distance("Maximum", maximum_value, tuple(far_a), tuple(far_b), MAXIMUM_COLOR),
             centre,
@@ -48,13 +86,24 @@ def measure_faces(model_a, region_a, model_b, region_b):
     )
 
 
-def _face(model, region):
-    triangles = np.asarray(model.mesh.vertices)[np.asarray(model.mesh.triangles)[list(region)]]
-    first = triangles[0]
-    normal = np.cross(first[1] - first[0], first[2] - first[0])
-    normal = normal / np.linalg.norm(normal)
-    centre = np.unique(triangles.reshape(-1, 3), axis=0).mean(axis=0)
-    return triangles, normal, centre
+def _face_plane(face, plane):
+    angle, parallel = _angle(face, plane)
+    if not parallel:
+        return Measurement("face-plane", angle, False, ())
+    offset = float(np.dot(face.centre - plane.centre, plane.normal))
+    foot = face.centre - offset * plane.normal
+    gap = Distance("Centre to plane", abs(offset), tuple(face.centre), tuple(foot), CENTRE_COLOR)
+    return Measurement("face-plane", angle, True, (gap,))
+
+
+def _planes(first, second):
+    angle, parallel = _angle(first, second)
+    if not parallel:
+        return Measurement("planes", angle, False, ())
+    offset = float(np.dot(second.centre - first.centre, second.normal))
+    foot = first.centre + offset * second.normal  # the first origin, moved onto the second plane
+    gap = Distance("Between planes", abs(offset), tuple(first.centre), tuple(foot), CENTRE_COLOR)
+    return Measurement("planes", angle, True, (gap,))
 
 
 def _distance(label, a, b, color):
