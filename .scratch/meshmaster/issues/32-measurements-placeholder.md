@@ -4,7 +4,7 @@
 
 **Blocked by:** Discussion with the user
 
-**Status:** needs-triage
+**Status:** done (superseded by ticket 12, measurements between faces and planes)
 
 **Open question:** A measurement may need picking two vertices in the viewport. The app has no vertex selection yet, only model picking, so that would be new work. Other options (for example, measuring a size between two model bounds) need no vertex picking. To be decided.
 

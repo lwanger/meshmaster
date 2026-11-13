@@ -6,7 +6,7 @@
 
 **Status:** done
 
-- [ ] A plane can be created axis-aligned.
-- [ ] A plane can be translated and rotated.
+- [x] A plane can be created axis-aligned (tests/test_plane_geometry.py, tests/test_planes.py).
+- [x] A plane can be translated and rotated (tests/test_plane_transforms.py).
 - [x] A plane can be created parallel to a selected face (Shift-click a triangle to select a face; Shapes > Plane on selected face; tests/test_faces.py).
-- [ ] Planes are saved in the project.
+- [x] Planes are saved in the project (tests/test_plane_geometry.py, tests/test_planes.py).
