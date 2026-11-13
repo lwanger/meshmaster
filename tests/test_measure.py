@@ -169,7 +169,22 @@ def test_the_measure_section_lists_values_in_the_project_unit_right_aligned(wind
 def test_the_measure_section_asks_for_two_faces_when_there_are_not_two(window):
     window.refresh()
     assert window.measure_panel.rows == []
-    assert "two faces" in window.measure_panel._hint.text()
+    assert window.measure_panel._hint.text() == (
+        "Shift-click two faces (polygons) to measure the angle and distances between them.")
+
+
+def test_the_measure_hint_describes_parallel_and_other_faces(window):
+    project = window.project
+    box = project.add_shape("box", size=(2, 1, 1))
+    select_faces(project, (box, [0, 0, 1]), (box, [0, 0, -1]))
+    window.refresh()
+    assert window.measure_panel._hint.text() == (
+        "Parallel faces: centre-to-centre distance, in cm. Angle is 0° when they're parallel.")
+
+    project.select_face(box, face_index(box, [0, 0, 1]))  # a plain click replaces the selection
+    project.select_face(box, face_index(box, [1, 0, 0]), add=True)  # top and the +x side
+    window.refresh()
+    assert window.measure_panel._hint.text().startswith("Minimum is the closest gap")
 
 
 def hex_to_rgb(color):

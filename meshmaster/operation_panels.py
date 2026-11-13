@@ -443,10 +443,16 @@ class MeasurePanel(_Panel):
         self.rows = []
         measurement = self.project.measurement()
         if measurement is None:
-            self._hint.setText("Select two faces (Shift-click each one) to measure between them.")
+            self._hint.setText("Shift-click two faces (polygons) to measure the angle and distances between them.")
             return
-        self._hint.setText("")
         unit = UNIT_SHORT.get(self.project.unit, "")
+        if measurement.parallel:
+            self._hint.setText(f"Parallel faces: centre-to-centre distance, in {unit}. "
+                               "Angle is 0° when they're parallel.")
+        else:
+            self._hint.setText("Minimum is the closest gap (0 if they touch), maximum is the farthest pair "
+                               "of corners, and centre-to-centre joins the face centres. "
+                               "Lines are drawn in the same colours.")
         readings = [("Angle", f"{measurement.angle:.1f}°", ANGLE_COLOR)]
         readings += [(d.label, f"{d.value:.2f} {unit}", d.color) for d in measurement.distances]
         for line, (label, text, colour) in enumerate(readings):
