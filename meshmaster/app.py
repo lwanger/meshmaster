@@ -49,7 +49,7 @@ def eye_icon(visible, color=QColor("#3d4450")):
 
 
 from meshmaster.booleans import BooleanWorker
-from meshmaster.operation_panels import (ArrayPanel, BooleanPanel, FacePlanePanel, MirrorPanel, ShapePanel,
+from meshmaster.operation_panels import (ArrayPanel, BooleanPanel, FacePlanePanel, MeasurePanel, MirrorPanel, ShapePanel,
                                          SplitPanel)
 from meshmaster import __version__
 from meshmaster.preferences import Preferences
@@ -184,6 +184,7 @@ class MainWindow(QMainWindow):
         self.mirror_panel = MirrorPanel(self.project, on_change=self.refresh)
         self.face_plane_panel = FacePlanePanel(self.project, on_change=self.refresh,
                                                on_plane_added=self._frame_after_plane_added)
+        self.measure_panel = MeasurePanel(self.project)
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.viewport.model_picked.connect(self._on_viewport_pick)
         self.viewport.plane_picked.connect(self._on_viewport_plane_pick)
@@ -194,7 +195,7 @@ class MainWindow(QMainWindow):
         column = QWidget()
         column_layout = QVBoxLayout(column)
         sections = (self.transform_panel, self.shape_panel, self.boolean_panel, self.split_panel,
-                    self.mirror_panel, self.face_plane_panel, self.array_panel)
+                    self.mirror_panel, self.face_plane_panel, self.measure_panel, self.array_panel)
         self.separators = []
         for i, section in enumerate(sections):
             column_layout.addWidget(section)
@@ -709,6 +710,7 @@ class MainWindow(QMainWindow):
 
     def refresh(self):
         self.viewport.show_face_selection(self.project.face_selection)
+        self.viewport.show_measurement(self.project.measurement())
         self._syncing = True
         try:
             self.model_list.clear()
@@ -759,6 +761,7 @@ class MainWindow(QMainWindow):
             self.split_panel.update_enabled()
             self.mirror_panel.update_enabled()
             self.face_plane_panel.update_enabled()
+            self.measure_panel.update_enabled()
             self.array_panel.update_enabled()
             self._update_status()
             self.viewport.show_project(self.project, kept=kept, cut=cut)

@@ -92,6 +92,8 @@ class Viewport(QtInteractor):
         self._press_shift = False
         self._press_ctrl = False
         self._faces = []
+        self._measurement = None
+        self._measure_actors = []
         self.setFocusPolicy(Qt.StrongFocus)  # so the arrow and zoom keys reach the view
         self._colours = {}
         self._shaded = {}
@@ -195,6 +197,24 @@ class Viewport(QtInteractor):
             if drawn is actor:
                 return self._models[key], int(picker.GetCellId())
         return None, None
+
+    def show_measurement(self, measurement):
+        """Draw the measurement lines between two faces, each in its colour. None clears them."""
+        self._measurement = measurement
+        for actor in self._measure_actors:
+            self.remove_actor(actor, reset_camera=False)
+        self._measure_actors = []
+        if measurement is not None:
+            for distance in measurement.distances:
+                start, end = np.asarray(distance.start, dtype=float), np.asarray(distance.end, dtype=float)
+                if np.linalg.norm(end - start) > 1e-9:
+                    line = pv.Line(start, end)
+                else:
+                    line = pv.PolyData(np.array([start]))  # touching faces: a dot where they meet
+                self._measure_actors.append(self.add_mesh(
+                    line, color=distance.color, line_width=4, point_size=12,
+                    render_points_as_spheres=True, lighting=False, reset_camera=False))
+        self.render()
 
     def show_face_selection(self, faces):
         """Highlight the selected faces (a list of (model, triangle indices))."""
@@ -356,9 +376,11 @@ class Viewport(QtInteractor):
             self._plane_actors[id(plane)] = self._add_plane(plane, project.models, colour)
             self._planes[id(plane)] = plane
             self._plane_colours[id(plane)] = colour
-        # The redraw cleared the scene, including the face highlight: draw it again.
+        # The redraw cleared the scene, including the face highlight and measurement lines: draw them again.
         self._face_actor = None
         self.show_face_selection(self._faces)
+        self._measure_actors = []
+        self.show_measurement(self._measurement)
         if self._fitted:
             self._set_camera_state(saved)
         elif self._actors:

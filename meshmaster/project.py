@@ -10,6 +10,7 @@ from smlibpy import Mesh, ModelingError, export_stl, import_stl
 
 from meshmaster import shapes
 from meshmaster.booleans import combine
+from meshmaster.measure import measure_faces
 from meshmaster.shells import overlapping_shells
 
 UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
@@ -354,6 +355,14 @@ class Project:
             self.face_selection = []
         else:
             self.face_selection = [(model, region)]
+
+    def measurement(self):
+        """Distances and angle between the two selected faces, or None unless exactly two are selected.
+        Worked out from the selection each time; it is not saved with the project."""
+        if len(self.face_selection) != 2:
+            return None
+        (model_a, region_a), (model_b, region_b) = self.face_selection
+        return measure_faces(model_a, region_a, model_b, region_b)
 
     def add_plane_on_face(self, offset=0.0):
         """A plane through the centre of the one selected face, parallel to it, facing the same way.

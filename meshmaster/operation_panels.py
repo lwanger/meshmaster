@@ -4,6 +4,7 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QComboBox,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QPushButton,
@@ -12,6 +13,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from meshmaster.measure import ANGLE_COLOR
 from meshmaster.project import Group
 from meshmaster.widgets import FieldEdit, reset_button
 
@@ -409,6 +411,53 @@ class FacePlanePanel(_Panel):
             return
         self.status.setText("")
         self._on_plane_added()
+
+
+UNIT_SHORT = {"millimeter": "mm", "centimeter": "cm", "inch": "in"}
+
+
+class MeasurePanel(_Panel):
+    """Angle and distances between the two selected faces. Shown read-only, in the project unit.
+    The lines are drawn in the 3D view in the same colours."""
+
+    def __init__(self, project, parent=None):
+        super().__init__("Measure", parent)
+        self.project = project
+        self._hint = QLabel("")
+        self._hint.setWordWrap(True)
+        self._hint.setStyleSheet("color: #55554f; font-size: 12px;")
+        self.layout_.addWidget(self._hint)
+        self._grid_host = QWidget()
+        self._grid = QGridLayout(self._grid_host)
+        self._grid.setContentsMargins(0, 0, 0, 0)
+        self.layout_.addWidget(self._grid_host)
+        self.rows = []  # (name label, value label) for each reading shown
+        self.update_enabled()
+
+    def update_enabled(self):
+        for name, value in self.rows:
+            self._grid.removeWidget(name)
+            self._grid.removeWidget(value)
+            name.deleteLater()
+            value.deleteLater()
+        self.rows = []
+        measurement = self.project.measurement()
+        if measurement is None:
+            self._hint.setText("Select two faces (Shift-click each one) to measure between them.")
+            return
+        self._hint.setText("")
+        unit = UNIT_SHORT.get(self.project.unit, "")
+        readings = [("Angle", f"{measurement.angle:.1f}°", ANGLE_COLOR)]
+        readings += [(d.label, f"{d.value:.2f} {unit}", d.color) for d in measurement.distances]
+        for line, (label, text, colour) in enumerate(readings):
+            name = QLabel(label)
+            value = QLabel(text)
+            value.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+            for widget in (name, value):
+                widget.setStyleSheet(f"color: {colour}; font-weight: 600;")
+            self._grid.addWidget(name, line, 0)
+            self._grid.addWidget(value, line, 1)
+            self.rows.append((name, value))
 
 
 class MirrorPanel(_Panel):
