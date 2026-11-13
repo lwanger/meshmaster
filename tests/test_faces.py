@@ -281,3 +281,13 @@ def test_a_parallel_plane_needs_exactly_one_selected_plane():
     project = Project.new()
     with pytest.raises(ValueError, match="one plane"):
         project.add_plane_parallel()
+
+
+def test_the_face_stays_selected_after_a_plane_is_added_on_it():
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_face(box, top_face(box))
+
+    project.add_plane_on_face(offset=0.5)
+
+    assert len(project.face_selection) == 1

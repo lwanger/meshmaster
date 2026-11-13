@@ -36,11 +36,12 @@ def test_collapsing_the_planes_group_hides_its_planes_from_the_list(window):
     assert window.model_rows()[-1] == "Planes"
 
 
-def test_checking_a_plane_row_selects_that_plane(window):
+def test_checking_a_plane_row_selects_that_plane_and_keeps_the_models_selected(window):
+    models_before = list(window.project.selection)
     window.set_row_checked(index_of(window, "Plane 2 (YZ at x = 2.00)"), True)
 
     assert [p.name for p in window.project.plane_selection] == ["Plane 2 (YZ at x = 2.00)"]
-    assert window.project.selection == []
+    assert window.project.selection == models_before
 
 
 def test_checking_the_planes_group_selects_every_plane(window):

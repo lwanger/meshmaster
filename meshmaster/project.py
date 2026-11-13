@@ -366,8 +366,7 @@ class Project:
         normal = np.cross(first[1] - first[0], first[2] - first[0])
         normal = normal / np.linalg.norm(normal)
         origin = np.unique(corners.reshape(-1, 3), axis=0).mean(axis=0) + float(offset) * normal
-        self.face_selection = []
-        return self.add_plane_at(origin, normal)
+        return self.add_plane_at(origin, normal)  # the face stays selected, so another offset can follow
 
     def add_plane_parallel(self, offset=0.0):
         """A plane parallel to the one selected plane, moved along its normal by the offset."""
@@ -375,8 +374,7 @@ class Project:
             raise ValueError("Select one plane first.")
         plane = self.plane_selection[0]
         origin = np.asarray(plane.origin, dtype=float) + float(offset) * np.asarray(plane.normal, dtype=float)
-        self.plane_selection = []
-        return self.add_plane_at(origin, plane.normal)
+        return self.add_plane_at(origin, plane.normal)  # the plane stays selected
 
     def select_all(self):
         self.selection = list(self.models)
@@ -401,10 +399,32 @@ class Project:
         return [m for m in self.models if id(m) in wanted]
 
     def _selection_center(self):
-        if self.plane_selection and not self._targets():
-            return np.mean([p.origin for p in self.plane_selection], axis=0)
-        pts = np.vstack([m.mesh.vertices for m in self._targets()])
+        """The middle of the selected models and planes together."""
+        points = [m.mesh.vertices for m in self._targets()]
+        points += [np.asarray(p.origin, dtype=float)[None, :] for p in self.plane_selection]
+        if not points:
+            raise ValueError("nothing selected to transform")
+        pts = np.vstack(points)
         return (pts.max(axis=0) + pts.min(axis=0)) / 2
+
+    def select_items(self, models=(), planes=()):
+        """Select exactly these models and planes. Models and planes can be selected together."""
+        self.selection = [m for m in self.models if any(m is x for x in models)]
+        self.plane_selection = [p for p in self.planes if any(p is x for x in planes)]
+        self.face_selection = []
+
+    def pick(self, item, add=False):
+        """A click on a model or plane. Without `add` it replaces the selection with the item. With `add`
+        (Ctrl) it adds the item, or removes it if it is already selected."""
+        models, planes = list(self.selection), list(self.plane_selection)
+        if not add:
+            models, planes = [], []
+        target = planes if isinstance(item, Plane) else models
+        if add and any(item is x for x in target):
+            target[:] = [x for x in target if x is not item]
+        elif not any(item is x for x in target):
+            target.append(item)
+        self.select_items(models, planes)
 
     def _snapshot(self):
         return {
@@ -447,25 +467,19 @@ class Project:
         self.dirty = True
 
     def _transform(self, change, reflects=False):
-        if self.plane_selection:
-            # Planes are selected on their own (selecting planes clears the models), so only planes move.
-            center = self._selection_center()
-            before = self._snapshot()
-            for plane in self.plane_selection:
-                origin = change(plane.origin[None, :], center)[0]
-                tip = change((plane.origin + plane.normal)[None, :], center)[0]
-                normal = tip - origin
-                plane.origin = origin
-                plane.normal = normal / np.linalg.norm(normal)
-            self._commit(before)
-            return
-        if not self.selection:
+        if not self.selection and not self.plane_selection:
             raise ValueError("nothing selected to transform")
         center = self._selection_center()
         before = self._snapshot()
         for model in self._targets():
             triangles = model.mesh.triangles[:, [0, 2, 1]] if reflects else model.mesh.triangles
             model.mesh = Mesh(change(model.mesh.vertices, center), triangles)
+        for plane in self.plane_selection:
+            origin = change(plane.origin[None, :], center)[0]
+            tip = change((plane.origin + plane.normal)[None, :], center)[0]
+            normal = tip - origin
+            plane.origin = origin
+            plane.normal = normal / np.linalg.norm(normal)
         self._commit(before)
 
     def boolean(self, operation, keep_originals=False, base=None):
@@ -641,6 +655,8 @@ class Project:
                 if id(member) in copies:
                     group.members.append(copies[id(member)])
         self.selection = list(copies.values())
+        self.plane_selection = []
+        self.face_selection = []
         self._commit(before)
         return self.selection
 

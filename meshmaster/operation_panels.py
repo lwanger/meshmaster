@@ -369,10 +369,11 @@ class SplitPanel(_Panel):
 
 
 class FacePlanePanel(_Panel):
-    """A plane parallel to the selected face, moved along its normal by the offset."""
+    """A plane from the selection: parallel to one selected face, or parallel to one selected plane,
+    moved along its normal by the offset."""
 
     def __init__(self, project, on_change, parent=None, on_plane_added=None):
-        super().__init__("Plane on face", parent)
+        super().__init__("Add plane", parent)
         self.project = project
         self._on_change = on_change
         self._on_plane_added = on_plane_added or on_change
@@ -389,41 +390,30 @@ class FacePlanePanel(_Panel):
         self.button = QPushButton("Add plane")
         self.button.clicked.connect(self.apply)
         self.layout_.addWidget(self.button, alignment=Qt.AlignLeft)
-        self.parallel_button = QPushButton("Add parallel plane")
-        self.parallel_button.clicked.connect(self.apply_parallel)
-        self.layout_.addWidget(self.parallel_button, alignment=Qt.AlignLeft)
-
-    def apply_parallel(self):
-        try:
-            offset = _number(self.offset, default=0.0)
-            self.project.add_plane_parallel(offset=offset)
-        except ValueError as error:
-            self._show_error(error)
-            return
-        self.status.setText("")
-        self._on_plane_added()
 
     def show_message(self, text):
         self._hint.setText(text)
 
     def update_enabled(self):
-        count = len(self.project.face_selection)
+        faces = len(self.project.face_selection)
         planes = len(self.project.plane_selection)
-        self.button.setEnabled(count == 1)
-        self.parallel_button.setEnabled(planes == 1 and count == 0)
-        if planes == 1 and count == 0:
-            self._hint.setText("One plane selected. The new plane is parallel to it, offset along its normal.")
-        elif count == 0:
-            self._hint.setText("Shift-click a face on a model to select it, or select one plane.")
-        elif count == 1:
+        self.button.setEnabled((faces, planes) in ((1, 0), (0, 1)))  # exactly one face, or exactly one plane
+        if faces == 1 and planes == 0:
             self._hint.setText("One face selected. The plane is parallel to it, through its centre.")
+        elif planes == 1 and faces == 0:
+            self._hint.setText("One plane selected. The new plane is parallel to it, offset along its normal.")
+        elif faces == 0 and planes == 0:
+            self._hint.setText("Shift-click a face on a model, or select one plane, to add a parallel plane.")
         else:
-            self._hint.setText(f"{count} faces selected. Select just one face.")
+            self._hint.setText("Select just one face or one plane.")
 
     def apply(self):
         try:
             offset = _number(self.offset, default=0.0)
-            self.project.add_plane_on_face(offset=offset)
+            if len(self.project.face_selection) == 1:
+                self.project.add_plane_on_face(offset=offset)
+            else:
+                self.project.add_plane_parallel(offset=offset)
         except ValueError as error:
             self._show_error(error)
             return
@@ -432,47 +422,35 @@ class FacePlanePanel(_Panel):
 
 
 class MirrorPanel(_Panel):
-    """Add a mirrored copy of each selected model, across an axis through the selection's centre or a plane."""
+    """Mirror the selected models across the one selected plane. The originals stay; the copies are selected."""
 
     def __init__(self, project, on_change, parent=None):
         super().__init__("Mirror", parent)
         self.project = project
         self._on_change = on_change
-        self.target = QComboBox()
-        row = QHBoxLayout()
-        row.addWidget(QLabel("Across"))
-        row.addWidget(self.target, 1)
-        self.layout_.addLayout(row)
-        self._hint = QLabel("Adds a mirrored copy of each selected model and leaves the originals in place. "
-                            "Axes pass through the centre of the selection.")
+        self._hint = QLabel("")
         self._hint.setWordWrap(True)
         self._hint.setStyleSheet("color: #55554f; font-size: 12px;")
         self.layout_.addWidget(self._hint)
         self.layout_.addWidget(self.status)
-        self.button = QPushButton("Mirror")
+        self.button = QPushButton("Mirror across plane")
         self.button.clicked.connect(self.apply)
         self.layout_.addWidget(self.button, alignment=Qt.AlignLeft)
 
     def update_enabled(self):
-        previous = self.target.currentData()
-        self.target.blockSignals(True)
-        self.target.clear()
-        for axis in "xyz":
-            self.target.addItem(f"{axis.upper()} axis", axis)
-        for plane in self.project.planes:
-            self.target.addItem(plane.name, plane)
-        index = self.target.findData(previous) if previous is not None else -1
-        self.target.setCurrentIndex(max(index, 0))
-        self.target.blockSignals(False)
-        self.button.setEnabled(bool(self.project.selection))
+        models = len(self.project.selection)
+        planes = len(self.project.plane_selection)
+        self.button.setEnabled(models >= 1 and planes == 1)
+        if planes != 1:
+            self._hint.setText("Select one plane and one or more models. Ctrl-click adds to the selection.")
+        elif models == 0:
+            self._hint.setText("Select one or more models to mirror across the plane.")
+        else:
+            self._hint.setText("Adds a mirrored copy of each selected model across the selected plane.")
 
     def apply(self):
-        choice = self.target.currentData()
         try:
-            if isinstance(choice, str):
-                self.project.mirror(axis=choice)
-            else:
-                self.project.mirror(plane=choice)
+            self.project.mirror(plane=self.project.plane_selection[0])
         except ValueError as error:
             self._show_error(error)
             return

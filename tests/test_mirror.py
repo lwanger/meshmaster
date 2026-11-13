@@ -76,23 +76,39 @@ def test_mirror_needs_a_selection():
         project.mirror(axis="y")
 
 
-def test_the_mirror_panel_mirrors_the_selection_across_the_chosen_axis():
+def test_the_mirror_panel_mirrors_the_selected_models_across_the_selected_plane():
     from PySide6.QtWidgets import QApplication
     from meshmaster.app import MainWindow
     QApplication.instance() or QApplication([])
     project = Project.new()
     box = moved_box(project, 5.0)
-    project.select([box])
+    plane = project.add_plane("x", 1.0)
+    project.select_items(models=[box], planes=[plane])
     window = MainWindow(project)
     try:
         window.refresh()
         panel = window.mirror_panel
         assert panel.button.isEnabled()
 
-        panel.target.setCurrentIndex(panel.target.findData("x"))
         panel.apply()
 
         assert len(project.models) == 2
-        assert project.selection[0] is not box
+        assert centre_of(project.selection[0])[0] == pytest.approx(-3.0)  # reflected across x = 1
+    finally:
+        window.close()
+
+
+def test_the_mirror_panel_needs_one_plane_and_a_model():
+    from PySide6.QtWidgets import QApplication
+    from meshmaster.app import MainWindow
+    QApplication.instance() or QApplication([])
+    project = Project.new()
+    box = moved_box(project, 5.0)
+    project.add_plane("x", 1.0)
+    project.select_items(models=[box], planes=[])
+    window = MainWindow(project)
+    try:
+        window.refresh()
+        assert not window.mirror_panel.button.isEnabled()
     finally:
         window.close()

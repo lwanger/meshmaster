@@ -588,19 +588,14 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def _on_viewport_pick(self, model, additive):
-        """A click in the 3D view selects that model. Ctrl toggles it in the selection. Clicking empty space clears it."""
+        """A click in the 3D view selects that model; Ctrl adds it or removes it. Clicking empty space clears it.
+        Models and planes are selected together, so a click on a model keeps the planes unless it replaces them."""
         if model is None:
             if not additive:
-                self.project.select([])
-        elif additive:
-            current = list(self.project.selection)
-            if any(model is m for m in current):
-                current = [m for m in current if m is not model]
-            else:
-                current.append(model)
-            self.project.select(current)
+                self.project.select_items()
         else:
-            self.project.select([model])
+            self.project.pick(model, add=additive)
+        self._active_group = None
         self.refresh()
 
     def _select_all(self):
@@ -623,31 +618,29 @@ class MainWindow(QMainWindow):
         return group is not None and {id(m) for m in self.project.selection} == {id(m) for m in group.members}
 
     def _delete(self):
+        if not self.project.selection and not self.project.plane_selection:
+            return
         if self.project.plane_selection:
             self.project.delete_planes()
-            self.refresh()
-            return
-        if not self.project.selection:
-            return
-        if self._selection_is_active_group():
-            self.project.delete_group(self._active_group)
-        else:
-            self.project.delete()
+        if self.project.selection:
+            if self._selection_is_active_group():
+                self.project.delete_group(self._active_group)
+            else:
+                self.project.delete()
         self._active_group = None
         self.refresh()
 
     def _duplicate(self):
+        if not self.project.selection and not self.project.plane_selection:
+            return
+        if self.project.selection:
+            if self._selection_is_active_group():
+                self._active_group = self.project.duplicate_group(self._active_group)
+            else:
+                self.project.duplicate()
+                self._active_group = None
         if self.project.plane_selection:
             self.project.duplicate_planes()
-            self.refresh()
-            return
-        if not self.project.selection:
-            return
-        if self._selection_is_active_group():
-            self._active_group = self.project.duplicate_group(self._active_group)
-        else:
-            self.project.duplicate()
-            self._active_group = None
         self.refresh()
 
     def _group(self):
@@ -811,7 +804,7 @@ class MainWindow(QMainWindow):
     def _select_only(self, model):
         """Clicking a model's name selects that model and nothing else."""
         self._active_group = None
-        self.project.select([model])
+        self.project.pick(model)
         self.refresh()
 
     def _rename_plane_dialog(self, plane):
@@ -829,15 +822,7 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def _on_viewport_plane_pick(self, plane, additive):
-        if additive:
-            current = list(self.project.plane_selection)
-            if any(plane is p for p in current):
-                current = [p for p in current if p is not plane]
-            else:
-                current.append(plane)
-            self.project.select_planes(current)
-        else:
-            self.project.select_planes([plane])
+        self.project.pick(plane, add=additive)
         self.refresh()
 
     def _toggle_group(self, group):
@@ -908,7 +893,7 @@ class MainWindow(QMainWindow):
                 current += [p for p in targets if not any(p is c for c in current)]
             else:
                 current = [p for p in current if not any(p is t for t in targets)]
-            self.project.select_planes(current)
+            self.project.select_items(models=self.project.selection, planes=current)
             self.refresh()
             return
         current = {id(m) for m in self.project.selection}
@@ -922,7 +907,8 @@ class MainWindow(QMainWindow):
             else:
                 current.discard(id(target))
             self._active_group = None
-        self.project.select([m for m in self.project.models if id(m) in current])
+        self.project.select_items(models=[m for m in self.project.models if id(m) in current],
+                                  planes=self.project.plane_selection)
         self.refresh()
 
     def _on_row_wire(self, entry, wireframe):
