@@ -53,13 +53,14 @@ def test_deleting_selected_planes_removes_them_and_undo_brings_them_back(window)
     assert window.project.planes[0] is doomed
 
 
-def test_hiding_a_plane_can_be_undone(window):
+def test_hiding_a_plane_is_not_an_undo_step(window):
     plane = window.project.planes[0]
+    steps = len(window.project._undo)
 
     window.project.set_plane_hidden(plane, True)
-    window.project.undo()
 
-    assert plane.hidden is False
+    assert plane.hidden is True
+    assert len(window.project._undo) == steps  # display changes are never undo steps
 
 
 def test_the_edit_menu_delete_removes_selected_planes_and_leaves_models(window):

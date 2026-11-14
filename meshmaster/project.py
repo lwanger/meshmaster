@@ -2,11 +2,11 @@ import base64
 import io
 import json
 import re
-from functools import reduce
+import zipfile
 from pathlib import Path
 
 import numpy as np
-from smlibpy import Mesh, ModelingError, export_stl, import_stl
+from smlibpy import Mesh, export_stl, import_stl
 
 from meshmaster import shapes
 from meshmaster.booleans import combine
@@ -14,6 +14,11 @@ from meshmaster.measure import face_item, measure, plane_item
 from meshmaster.shells import overlapping_shells
 
 UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
+FILE_FORMAT = 1  # written into every project file; a file with a higher number is from a newer MeshMaster
+
+
+class ProjectFileError(ValueError):
+    """A project file that cannot be opened. The message is written for the person opening it."""
 
 
 class Model:
@@ -263,6 +268,8 @@ class Project:
         self.plane_selection = []  # planes are selected apart from models
         self.face_selection = []  # (model, triangle index) pairs; a face is one triangle
         self.dirty = False  # True once the project has changed since it was last saved or opened
+        self._saved_top = None  # the newest undo step when the project was last saved (None: no steps)
+        self._display_changed = False  # hide, show or wireframe since the last save: not undo steps
 
     @classmethod
     def new(cls):
@@ -270,16 +277,29 @@ class Project:
 
     @classmethod
     def open(cls, path):
-        data = json.loads(Path(path).read_text())
-        project = cls()
-        project.unit = data["unit"]
-        project.models = _decode_models(data["current"])
-        project.groups = [Group(g["name"], [project.models[i] for i in g["members"]])
-                          for g in data.get("groups", [])]
-        project.transform_groups = data.get("transform_groups", True)
-        project.selection = [project.models[i] for i in data["selection"]]
-        project.scripts = data.get("scripts", {})
-        project.planes = [_plane_from_file(p, i) for i, p in enumerate(data.get("planes", []))]
+        name = Path(path).name
+        try:
+            data = json.loads(Path(path).read_text())
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise ProjectFileError(f"{name} is not a MeshMaster project.") from error
+        if not isinstance(data, dict):
+            raise ProjectFileError(f"{name} is not a MeshMaster project.")
+        if data.get("format", 1) > FILE_FORMAT:
+            raise ProjectFileError(f"{name} was saved by a newer version of MeshMaster, "
+                                   "so this version cannot open it.")
+        try:
+            project = cls()
+            project.unit = data["unit"]
+            project.models = _decode_models(data["current"])
+            project.groups = [Group(g["name"], [project.models[i] for i in g["members"]])
+                              for g in data.get("groups", [])]
+            project.transform_groups = data.get("transform_groups", True)
+            project.selection = [project.models[i] for i in data["selection"]]
+            project.scripts = data.get("scripts", {})
+            project.planes = [_plane_from_file(p, i) for i, p in enumerate(data.get("planes", []))]
+        except (KeyError, IndexError, TypeError, ValueError, OSError, zipfile.BadZipFile) as error:
+            raise ProjectFileError(f"{name} is not a complete MeshMaster project "
+                                   f"(missing or damaged: {error}).") from error
         return project
 
     def add_script(self, name, source):
@@ -306,14 +326,13 @@ class Project:
         self.set_planes_hidden([plane], hidden)
 
     def set_planes_hidden(self, planes, hidden):
-        """Hide or show planes as one undoable change."""
+        """Hide or show planes. Like hiding a model, this is not an undo step."""
         planes = [p for p in planes if p.hidden != bool(hidden)]
         if not planes:
             return
-        before = self._snapshot()
         for plane in planes:
             plane.hidden = bool(hidden)
-        self._commit(before)
+        self._display_change()
 
     def duplicate_planes(self, planes=None):
         targets = list(self.plane_selection if planes is None else planes)
@@ -398,10 +417,11 @@ class Project:
         return self.add_plane_at(origin, plane.normal)  # the plane stays selected
 
     def select_all(self):
-        self.selection = list(self.models)
+        """Select every model. Planes and faces are deselected, as with any other change of selection."""
+        self.select_items(self.models)
 
     def invert_selection(self):
-        self.selection = [m for m in self.models if not any(m is x for x in self.selection)]
+        self.select_items([m for m in self.models if not any(m is x for x in self.selection)])
 
     def can_undo(self):
         return bool(self._undo)
@@ -641,8 +661,12 @@ class Project:
                         # Copies count on from the source's number: "Sphere 3", "endcap 2".
                         name = _array_name(model.name, self.models + copies)
                         new = Model(Mesh(model.mesh.vertices + offset, model.mesh.triangles),
-                                    load_unit=model.load_unit, name=name)
+                                    load_unit=model.load_unit, name=name,
+                                    hidden=model.hidden, wireframe=model.wireframe)
                         copies.append(new)
+                        group = self.group_of(model)
+                        if group is not None:  # a copy of a grouped model belongs to the same group
+                            group.members.append(new)
         self.models.extend(copies)
         self.selection = originals + copies
         self._commit(before)
@@ -791,38 +815,48 @@ class Project:
     def undo(self):
         if not self._undo:
             return
-        before, after = self._undo.pop()
-        self._restore(before)
-        self.dirty = True
-        self._redo.append((before, after))
+        step = self._undo.pop()
+        self._restore(step[0])
+        self._redo.append(step)
+        self._mark_after_history()
 
     def redo(self):
         if not self._redo:
             return
-        before, after = self._redo.pop()
-        self._restore(after)
+        step = self._redo.pop()
+        self._restore(step[1])
+        self._undo.append(step)
+        self._mark_after_history()
+
+    def _mark_after_history(self):
+        """After undo or redo: the project is unchanged only when it is back at the step it was saved at."""
+        top = self._undo[-1] if self._undo else None
+        self.dirty = self._display_changed or top is not self._saved_top
+
+    def _display_change(self):
+        """How something is displayed changed. That is saved with the project but is never an undo step."""
         self.dirty = True
-        self._undo.append((before, after))
+        self._display_changed = True
 
     def can_operate(self):
         return len(self.selection) > 0
 
     def set_wireframe(self, model, on):
         model.wireframe = bool(on)
-        self.dirty = True
+        self._display_change()
 
     def set_group_wireframe(self, group, on):
         for model in group.members:
             model.wireframe = bool(on)
-        self.dirty = True
+        self._display_change()
 
     def hide(self, model):
         model.hidden = True
-        self.dirty = True
+        self._display_change()
 
     def show(self, model):
         model.hidden = False
-        self.dirty = True
+        self._display_change()
 
     def save(self, path):
         """Write the current models, groups, names, units and selection. Undo history is not saved."""
@@ -830,12 +864,15 @@ class Project:
         index = {id(m): i for i, m in enumerate(self.models)}
         groups = [{"name": g.name, "members": [index[id(m)] for m in g.members if id(m) in index]}
                   for g in self.groups]
-        data = {"unit": self.unit, "current": _encode_models(self.models), "selection": selection,
+        data = {"format": FILE_FORMAT, "unit": self.unit, "current": _encode_models(self.models),
+                "selection": selection,
                 "scripts": self.scripts, "groups": groups, "transform_groups": self.transform_groups,
                 "planes": [{"origin": [float(v) for v in p.origin], "normal": [float(v) for v in p.normal],
                             "name": p.base, "renamed": p.renamed, "hidden": p.hidden} for p in self.planes]}
         Path(path).write_text(json.dumps(data))
         self.dirty = False
+        self._saved_top = self._undo[-1] if self._undo else None
+        self._display_changed = False
 
     def set_unit(self, unit):
         if unit not in UNIT_TO_CM:
@@ -844,6 +881,8 @@ class Project:
         before = self._snapshot()
         for model in self.models:
             model.mesh = model.mesh.scale(factor)
+        for plane in self.planes:  # a plane keeps its place among the models
+            plane.origin = plane.origin * factor
         self.unit = unit
         self._commit(before)
 
@@ -853,7 +892,7 @@ class Project:
         factor = UNIT_TO_CM[unit] / UNIT_TO_CM[model.load_unit]
         model.mesh = model.mesh.scale(factor)
         model.load_unit = unit
-        self.dirty = True
+        self._display_change()
 
     def load_stl(self, path, unit):
         mesh = import_stl(path)
@@ -945,6 +984,8 @@ class Project:
     def rename_model(self, model, name):
         if not name.strip():
             raise ValueError("a name cannot be empty")
+        if name.strip() == model.name:
+            return  # unchanged, so there is nothing to undo
         before = self._snapshot()
         model.name = name.strip()
         self._commit(before)
@@ -952,6 +993,8 @@ class Project:
     def rename_group(self, group, name):
         if not name.strip():
             raise ValueError("a name cannot be empty")
+        if name.strip() == group.name:
+            return
         before = self._snapshot()
         group.name = name.strip()
         self._commit(before)

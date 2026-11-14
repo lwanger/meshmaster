@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
 )
 
 from meshmaster.project import Group
+from meshmaster.status import UNIT_SHORT
 from meshmaster.widgets import FieldEdit, reset_button
 
 SHAPE_KINDS = {
@@ -438,9 +439,10 @@ class ArrayPanel(_Panel):
         self._on_change = on_change
         self.count = [FieldEdit("1") for _ in range(3)]
         self.gap = [FieldEdit("0") for _ in range(3)]
-        for label, edits, default in (("Count", self.count, "1"), ("Gap (cm)", self.gap, "0")):
+        self.gap_label = QLabel("Gap")  # shows the project unit; see update_enabled
+        for label, edits, default in (("Count", self.count, "1"), ("Gap", self.gap, "0")):
             row = QHBoxLayout()
-            row.addWidget(QLabel(label))
+            row.addWidget(QLabel(label) if label == "Count" else self.gap_label)
             for axis, edit in zip("XYZ", edits):
                 edit.setFixedWidth(48)
                 row.addWidget(QLabel(axis))
@@ -473,6 +475,7 @@ class ArrayPanel(_Panel):
 
     def update_enabled(self):
         self.apply_button.setEnabled(bool(self.project.selection))
+        self.gap_label.setText(f"Gap ({UNIT_SHORT.get(self.project.unit, self.project.unit)})")
 
     def apply(self):
         try:
