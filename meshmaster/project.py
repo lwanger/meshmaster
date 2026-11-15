@@ -9,7 +9,9 @@ import numpy as np
 from smlibpy import Mesh, export_stl, import_stl
 
 from meshmaster import shapes
+from meshmaster import faces
 from meshmaster.booleans import combine
+from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.measure import face_item, measure, plane_item
 from meshmaster.shells import overlapping_shells
 
@@ -54,37 +56,6 @@ def _decode_models(encoded):
         models.append(Model(Mesh(data["vertices"], data["triangles"]), str(data["load_unit"]),
                             bool(data["hidden"]), name, wireframe))
     return models
-
-
-def flat_face(mesh, index, cos_tol=0.9999):
-    """The triangles of the flat face that triangle `index` belongs to: the connected triangles that
-    face the same way. Returned as a sorted tuple of triangle indices."""
-    tris = np.asarray(mesh.triangles)
-    verts = np.asarray(mesh.vertices, dtype=float)
-    corners = verts[tris]
-    normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-    lengths = np.linalg.norm(normals, axis=1)
-    lengths[lengths == 0] = 1.0
-    normals = normals / lengths[:, None]
-    # Triangles that share an edge are neighbours.
-    edges = np.sort(np.vstack([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), axis=1)
-    keys = edges[:, 0].astype(np.int64) * len(verts) + edges[:, 1]
-    order = np.argsort(keys, kind="stable")
-    shared = np.where(keys[order][1:] == keys[order][:-1])[0]
-    owners = np.tile(np.arange(len(tris)), 3)
-    neighbours = {}
-    for a, b in zip(owners[order[shared]].tolist(), owners[order[shared + 1]].tolist()):
-        neighbours.setdefault(a, []).append(b)
-        neighbours.setdefault(b, []).append(a)
-    target = normals[index]
-    region, stack = {int(index)}, [int(index)]
-    while stack:
-        current = stack.pop()
-        for other in neighbours.get(current, ()):
-            if other not in region and float(np.dot(normals[other], target)) > cos_tol:
-                region.add(other)
-                stack.append(other)
-    return tuple(sorted(region))
 
 
 def _named_plane(plane, existing):
@@ -266,7 +237,9 @@ class Project:
         self.scripts = {}
         self.planes = []
         self.plane_selection = []  # planes are selected apart from models
-        self.face_selection = []  # (model, triangle index) pairs; a face is one triangle
+        self.face_selection = []  # (model, triangle indices) pairs; a face is a flat region, or one triangle
+        self.pick_single_triangles = False  # a pick takes one triangle, not the whole flat face
+        self._measured = None  # (what was measured, the result), so the same selection is not measured twice
         self.dirty = False  # True once the project has changed since it was last saved or opened
         self._saved_top = None  # the newest undo step when the project was last saved (None: no steps)
         self._display_changed = False  # hide, show or wireframe since the last save: not undo steps
@@ -362,7 +335,7 @@ class Project:
         Without `add` the face replaces the selection, unless it is the only face already selected,
         in which case it is deselected. With `add` (Ctrl+Shift) the face is added, or removed if it
         is already selected. A face is a list of (model, triangle indices)."""
-        region = flat_face(model.mesh, index)
+        region = flat_face(model.mesh, index, single=self.pick_single_triangles)
         key = (id(model), region[0])
         present = any((id(m), r[0]) == key for m, r in self.face_selection)
         if add:
@@ -389,11 +362,18 @@ class Project:
     def measurement(self):
         """Angle and distances between the two selected items (faces or planes), or None unless exactly
         two are selected. Worked out from the selection each time; it is not saved with the project."""
+        if len(self.face_selection) + len(self.plane_selection) != 2:
+            return None
+        # Meshes are replaced, never edited, so the mesh itself identifies the geometry that was measured.
+        what = ([(id(model.mesh), region) for model, region in self.face_selection],
+                [(plane.origin.tobytes(), plane.normal.tobytes()) for plane in self.plane_selection])
+        if self._measured is not None and self._measured[0] == what:
+            return self._measured[2]
         items = [face_item(model, region) for model, region in self.face_selection]
         items += [plane_item(plane) for plane in self.plane_selection]
-        if len(items) != 2:
-            return None
-        return measure(*items)
+        meshes = [model.mesh for model, _ in self.face_selection]  # kept alive, so their ids stay theirs
+        self._measured = (what, meshes, measure(*items))
+        return self._measured[2]
 
     def add_plane_on_face(self, offset=0.0):
         """A plane through the centre of the one selected face, parallel to it, facing the same way.
@@ -787,10 +767,7 @@ class Project:
         return skipped
 
     def is_watertight(self, model):
-        tris = model.mesh.triangles
-        edges = np.sort(np.vstack([tris[:, [0, 1]], tris[:, [1, 2]], tris[:, [2, 0]]]), axis=1)
-        _, counts = np.unique(edges, axis=0, return_counts=True)
-        return bool(np.all(counts == 2))
+        return faces.is_closed(model.mesh)
 
     def polygon_count(self, model):
         return len(model.mesh.triangles)

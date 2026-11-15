@@ -34,16 +34,25 @@ class Item:
     kind: str  # "face" or "plane"
     normal: np.ndarray
     centre: np.ndarray  # a face's centre, or a plane's origin
-    triangles: np.ndarray | None  # faces only
+    triangles: np.ndarray | None  # faces only: (n, 3, 3) corner points
+    outline: np.ndarray | None = None  # faces only: (m, 2, 3) the edges around the face
 
 
 def face_item(model, region):
-    triangles = np.asarray(model.mesh.vertices)[np.asarray(model.mesh.triangles)[list(region)]]
+    vertices = np.asarray(model.mesh.vertices, dtype=float)
+    indices = np.asarray(model.mesh.triangles)[list(region)]
+    triangles = vertices[indices]
     first = triangles[0]
     normal = np.cross(first[1] - first[0], first[2] - first[0])
     normal = normal / np.linalg.norm(normal)
     centre = np.unique(triangles.reshape(-1, 3), axis=0).mean(axis=0)
-    return Item("face", normal, centre, triangles)
+    # The outline is every edge used by just one of the face's triangles.
+    edges = np.vstack([indices[:, [0, 1]], indices[:, [1, 2]], indices[:, [2, 0]]])
+    ordered = np.sort(edges, axis=1)
+    keys = ordered[:, 0].astype(np.int64) * len(vertices) + ordered[:, 1]
+    _, first_use, uses = np.unique(keys, return_index=True, return_counts=True)
+    outline = vertices[edges[first_use[uses == 1]]]
+    return Item("face", normal, centre, triangles, outline)
 
 
 def plane_item(plane):
@@ -74,7 +83,7 @@ def _faces(face_a, face_b):
     centre = _distance("Centre to centre", face_a.centre, face_b.centre, CENTRE_COLOR)
     if parallel:
         return Measurement("faces", angle, True, (centre,))
-    minimum_value, closest_a, closest_b = _minimum(face_a.triangles, face_b.triangles)
+    minimum_value, closest_a, closest_b = _minimum(face_a, face_b)
     maximum_value, far_a, far_b = _maximum(face_a.triangles, face_b.triangles)
     return Measurement(
         "faces", angle, False,
@@ -118,109 +127,97 @@ def _maximum(triangles_a, triangles_b):
     return float(gaps[i, j]), corners_a[i], corners_b[j]
 
 
-def _minimum(triangles_a, triangles_b):
-    best = None
-    for tri_a in triangles_a:
-        for tri_b in triangles_b:
-            value, a, b = _triangle_distance(tri_a, tri_b)
-            if best is None or value < best[0]:
-                best = (value, a, b)
-            if value == 0.0:
-                return best
+# The minimum distance between two flat faces that are not parallel.
+#
+# Unless the faces cross, the closest pair of points has at least one point on an outline: two points both
+# inside their faces could only be closest if the faces were parallel. So it is enough to compare outline
+# against outline, and each outline's corners against the inside of the other face. All of it is done on
+# whole arrays, which is what makes it quick: the earlier version compared every pair of triangles in turn.
+
+_CHUNK = 200_000  # corner-triangle pairs tested at once, to keep memory modest on very large faces
+
+
+def _minimum(face_a, face_b):
+    hit = _crossing(face_a.outline, face_b)
+    if hit is None:
+        hit = _crossing(face_b.outline, face_a)
+    if hit is not None:
+        return 0.0, hit, hit
+    best = _closest_segments(face_a.outline, face_b.outline)
+    value, corner, foot = _closest_corner(np.unique(face_a.outline.reshape(-1, 3), axis=0), face_b)
+    if value < best[0]:
+        best = (value, corner, foot)
+    value, corner, foot = _closest_corner(np.unique(face_b.outline.reshape(-1, 3), axis=0), face_a)
+    if value < best[0]:
+        best = (value, foot, corner)
     return best
 
 
-# Distances between triangles. Each returns (distance, point on the first, point on the second).
-
-def _triangle_distance(tri_a, tri_b):
-    for p, q in _edges(tri_a):
-        hit = _segment_hits_triangle(p, q, tri_b)
-        if hit is not None:
-            return 0.0, hit, hit
-    for p, q in _edges(tri_b):
-        hit = _segment_hits_triangle(p, q, tri_a)
-        if hit is not None:
-            return 0.0, hit, hit
-    candidates = []
-    for p in tri_a:
-        candidates.append((p, _closest_on_triangle(p, tri_b)))
-    for q in tri_b:
-        candidates.append((_closest_on_triangle(q, tri_a), q))
-    for p, q in _edges(tri_a):
-        for r, s in _edges(tri_b):
-            candidates.append(_closest_between_segments(p, q, r, s))
-    value, a, b = min(((float(np.linalg.norm(b - a)), a, b) for a, b in candidates), key=lambda c: c[0])
-    return value, a, b
+def _inside_face(points, face):
+    """For points lying in the face's plane: which of them are inside the face (inside any of its triangles)."""
+    triangles = face.triangles
+    edges = triangles[:, [1, 2, 0]] - triangles  # (t, 3, 3): the edge leaving each corner
+    scale = max(float(np.abs(edges).max()), 1e-12)
+    tolerance = 1e-9 * scale * scale
+    inside = np.zeros(len(points), dtype=bool)
+    step = max(1, _CHUNK // max(len(triangles), 1))
+    for start in range(0, len(points), step):
+        chunk = points[start:start + step]
+        to_point = chunk[:, None, None, :] - triangles[None]            # (p, t, 3, 3)
+        side = np.cross(edges[None], to_point) @ face.normal            # (p, t, 3)
+        # A triangle may be wound either way relative to the face normal, so accept all-left or all-right.
+        within = (side >= -tolerance).all(axis=2) | (side <= tolerance).all(axis=2)
+        inside[start:start + step] = within.any(axis=1)
+    return inside
 
 
-def _edges(tri):
-    return [(tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])]
-
-
-def _inside(point, tri, normal):
-    for u, v in _edges(tri):
-        if np.dot(np.cross(v - u, point - u), normal) < -1e-9:
-            return False
-    return True
-
-
-def _closest_on_segment(p, a, b):
-    ab = b - a
-    length_sq = float(np.dot(ab, ab))
-    if length_sq == 0.0:
-        return a
-    t = min(max(float(np.dot(p - a, ab)) / length_sq, 0.0), 1.0)
-    return a + t * ab
-
-
-def _closest_on_triangle(p, tri):
-    a, b, c = tri
-    normal = np.cross(b - a, c - a)
-    normal = normal / np.linalg.norm(normal)
-    flat = p - np.dot(p - a, normal) * normal
-    if _inside(flat, tri, normal):
-        return flat
-    options = [_closest_on_segment(p, u, v) for u, v in _edges(tri)]
-    return min(options, key=lambda q: np.linalg.norm(p - q))
-
-
-def _segment_hits_triangle(p, q, tri):
-    a, b, c = tri
-    normal = np.cross(b - a, c - a)
-    normal = normal / np.linalg.norm(normal)
-    direction = q - p
-    denominator = float(np.dot(normal, direction))
-    if abs(denominator) < 1e-12:
+def _crossing(outline, face):
+    """A point where an edge of the outline passes through the face, or None."""
+    anchor = face.triangles[0, 0]
+    start, end = outline[:, 0], outline[:, 1]
+    d0 = (start - anchor) @ face.normal
+    d1 = (end - anchor) @ face.normal
+    crosses = (d0 * d1 <= 0) & (d0 != d1)
+    if not crosses.any():
         return None
-    t = float(np.dot(normal, a - p)) / denominator
-    if t < 0.0 or t > 1.0:
-        return None
-    hit = p + t * direction
-    return hit if _inside(hit, tri, normal) else None
+    t = d0[crosses] / (d0[crosses] - d1[crosses])
+    points = start[crosses] + t[:, None] * (end[crosses] - start[crosses])
+    inside = _inside_face(points, face)
+    return points[np.argmax(inside)] if inside.any() else None
 
 
-def _closest_between_segments(p1, q1, p2, q2):
-    """Closest points between two segments (the standard clamped solution)."""
-    d1, d2 = q1 - p1, q2 - p2
+def _closest_corner(corners, face):
+    """The corner nearest to the inside of the face, measured straight down onto it:
+    (distance, corner, the point on the face below it). The distance is infinite if no corner is over the face."""
+    height = (corners - face.triangles[0, 0]) @ face.normal
+    feet = corners - height[:, None] * face.normal
+    distance = np.where(_inside_face(feet, face), np.abs(height), np.inf)
+    i = int(np.argmin(distance))
+    return float(distance[i]), corners[i], feet[i]
+
+
+def _closest_segments(first, second):
+    """The closest pair of points between two sets of segments, (n, 2, 3) and (m, 2, 3):
+    (distance, point on the first, point on the second). The standard clamped solution, for all pairs at once."""
+    eps = 1e-12
+    p1, d1 = first[:, None, 0], first[:, None, 1] - first[:, None, 0]
+    p2, d2 = second[None, :, 0], second[None, :, 1] - second[None, :, 0]
     r = p1 - p2
-    a = float(np.dot(d1, d1))
-    e = float(np.dot(d2, d2))
-    f = float(np.dot(d2, r))
-    if a <= 1e-12 and e <= 1e-12:
-        s = t = 0.0
-    elif a <= 1e-12:
-        s, t = 0.0, min(max(f / e, 0.0), 1.0)
-    else:
-        c = float(np.dot(d1, r))
-        if e <= 1e-12:
-            t, s = 0.0, min(max(-c / a, 0.0), 1.0)
-        else:
-            b = float(np.dot(d1, d2))
-            denominator = a * e - b * b
-            s = min(max((b * f - c * e) / denominator, 0.0), 1.0) if denominator > 1e-12 else 0.0
-            t = (b * s + f) / e
-            if t < 0.0:
-                t, s = 0.0, min(max(-c / a, 0.0), 1.0)
-            elif t > 1.0:
-                t, s = 1.0, min(max((b - c) / a, 0.0), 1.0)
-    return p1 + s * d1, p2 + t * d2
+    a = (d1 * d1).sum(-1)
+    e = (d2 * d2).sum(-1)
+    f = (d2 * r).sum(-1)
+    c = (d1 * r).sum(-1)
+    b = (d1 * d2).sum(-1)
+    safe_a = np.where(a > eps, a, 1.0)
+    safe_e = np.where(e > eps, e, 1.0)
+    denominator = a * e - b * b
+    usable = denominator > eps
+    s = np.where(usable, np.clip((b * f - c * e) / np.where(usable, denominator, 1.0), 0.0, 1.0), 0.0)
+    t = (b * s + f) / safe_e
+    s = np.where(t < 0, np.clip(-c / safe_a, 0.0, 1.0), np.where(t > 1, np.clip((b - c) / safe_a, 0.0, 1.0), s))
+    t = np.clip(t, 0.0, 1.0)
+    on_first = p1 + s[..., None] * d1
+    on_second = p2 + t[..., None] * d2
+    gaps = np.linalg.norm(on_first - on_second, axis=-1)
+    i, j = np.unravel_index(int(np.argmin(gaps)), gaps.shape)
+    return float(gaps[i, j]), on_first[i, j], on_second[i, j]

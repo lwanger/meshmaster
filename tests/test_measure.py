@@ -336,3 +336,105 @@ def test_measurement_lines_are_drawn_over_the_solid_they_cross(window):
     assert overlay.GetLayer() > window.viewport.renderer.GetLayer()
     (line,) = window.viewport._measure_actors  # the one centre-to-centre line
     assert overlay.GetActors().IsItemPresent(line)
+
+
+# Speed and the cases a faster method could get wrong.
+
+def big_slab_and_tilted_box(project, lift):
+    """A 10 x 10 slab with its top at z = 1, and a unit box tilted 30 degrees about x, its middle `lift` above z = 0."""
+    slab = project.add_shape("box", size=(10, 10, 1))
+    box = project.add_shape("box")
+    project.select_items([box], [])
+    project.rotate("x", 30)
+    project.translate(z=lift)
+    return slab, box
+
+
+def tilted_bottom(box):
+    """The face of the tilted box that was its bottom: the one facing mostly down."""
+    best, lowest = None, 0.0
+    for i in range(len(box.mesh.triangles)):
+        v = box.mesh.vertices[box.mesh.triangles[i]]
+        n = np.cross(v[1] - v[0], v[2] - v[0])
+        n = n / np.linalg.norm(n)
+        if n[2] < lowest:
+            best, lowest = i, n[2]
+    return best
+
+
+def test_minimum_distance_from_a_corner_to_the_middle_of_a_larger_face():
+    """The closest point on the big face is in its middle, not on its outline."""
+    project = Project.new()
+    slab, box = big_slab_and_tilted_box(project, lift=3)
+    index = tilted_bottom(box)
+    project.select_face(slab, face_index(slab, [0, 0, 1]))
+    project.select_face(box, index, add=True)
+
+    region = project.face_selection[1][1]
+    corners = box.mesh.vertices[np.unique(box.mesh.triangles[list(region)])]
+    expected = corners[:, 2].min() - 1.0  # the lowest corner of the tilted face, above the slab's top at z = 1
+
+    minimum = project.measurement().distances[0]
+    assert expected > 0.5
+    assert minimum.value == pytest.approx(expected)
+    assert minimum.start[2] == pytest.approx(1.0)  # on the slab's top
+
+
+def test_minimum_distance_is_zero_when_one_face_passes_through_the_middle_of_another():
+    project = Project.new()
+    slab, box = big_slab_and_tilted_box(project, lift=0.7)  # the tilted box now pokes through the slab's top
+    project.select_face(slab, face_index(slab, [0, 0, 1]))
+    side = face_index(box, [1, 0, 0])  # a side face of the box, which crosses z = 1 well inside the slab's top
+    project.select_face(box, side, add=True)
+
+    minimum = project.measurement().distances[0]
+    assert minimum.value == pytest.approx(0.0)
+    assert minimum.start[2] == pytest.approx(1.0)
+
+
+def test_measuring_between_two_round_caps_is_quick():
+    import time
+
+    from meshmaster import shapes
+
+    project = Project.new()
+    old = shapes.SEGMENTS
+    shapes.SEGMENTS = 128
+    try:
+        first = project.add_shape("cylinder")
+        second = project.add_shape("cylinder")
+    finally:
+        shapes.SEGMENTS = old
+    project.select_items([second], [])
+    project.rotate("x", 40)
+    project.translate(x=3)
+    project.select_face(first, face_index(first, [0, 0, 1]))
+    project.select_face(second, tilted_bottom(second), add=True)
+    assert len(project.face_selection[0][1]) == 128
+
+    started = time.perf_counter()
+    measurement = project.measurement()
+    elapsed = time.perf_counter() - started
+
+    assert not measurement.parallel
+    assert elapsed < 0.5  # it was about 14 seconds before the review
+
+
+def test_the_measurement_is_worked_out_once_for_the_same_selection(monkeypatch):
+    import meshmaster.project as project_module
+
+    project = Project.new()
+    first, second = angled_pair(project)
+    select_faces(project, (first, [0, 0, 1]), (second, [-1, 0, 0]))
+    calls = []
+    real = project_module.measure
+    monkeypatch.setattr(project_module, "measure", lambda *items: (calls.append(1), real(*items))[1])
+
+    one = project.measurement()
+    two = project.measurement()
+    assert one is two and calls == [1]
+
+    project.select_items([second], [])
+    project.translate(x=1)  # the geometry changed, so it is worked out again
+    select_faces(project, (first, [0, 0, 1]), (second, [-1, 0, 0]))
+    assert project.measurement() is not one

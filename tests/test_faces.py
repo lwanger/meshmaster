@@ -7,7 +7,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from meshmaster.app import MainWindow
-from meshmaster.project import Project
+from meshmaster.project import Project, flat_face
 
 
 def triangle_normal(model, index):
@@ -353,3 +353,87 @@ def test_the_face_stays_selected_after_a_plane_is_added_on_it():
     project.add_plane_on_face(offset=0.5)
 
     assert len(project.face_selection) == 1
+
+
+# Speed: the neighbour table is built once per mesh, and big meshes or an option pick single triangles.
+
+def test_the_neighbour_table_is_built_once_per_mesh(monkeypatch):
+    import meshmaster.faces as faces
+
+    project = Project.new()
+    box = project.add_shape("box")
+    builds = []
+    real = faces._build_tables
+    monkeypatch.setattr(faces, "_build_tables", lambda mesh: (builds.append(1), real(mesh))[1])
+
+    first = flat_face(box.mesh, top_face(box))
+    second = flat_face(box.mesh, triangle_facing(box, [1, 0, 0]))
+    assert len(first) == 2 and len(second) == 2
+    assert builds == [1]
+
+    project.select([box])
+    project.translate(x=1)  # a new mesh, so a new table
+    flat_face(box.mesh, top_face(box))
+    assert builds == [1, 1]
+
+
+def test_picking_single_triangles_is_an_option():
+    project = Project.new()
+    box = project.add_shape("box")
+    project.pick_single_triangles = True
+    project.select_face(box, top_face(box))
+    assert project.face_selection[0][1] == (top_face(box),)
+
+
+def test_a_mesh_over_the_triangle_limit_picks_single_triangles(monkeypatch):
+    import meshmaster.faces as faces
+
+    monkeypatch.setattr(faces, "SINGLE_TRIANGLE_ABOVE", 10)  # the box has 12 triangles
+    project = Project.new()
+    box = project.add_shape("box")
+    project.select_face(box, top_face(box))
+    assert len(project.face_selection[0][1]) == 1
+
+
+def test_two_single_triangles_can_be_measured():
+    project = Project.new()
+    box = project.add_shape("box")  # 1 x 1 x 1, sitting on z = 0
+    project.pick_single_triangles = True
+    project.select_face(box, top_face(box))
+    project.select_face(box, triangle_facing(box, [0, 0, -1]), add=True)
+
+    measurement = project.measurement()
+    assert measurement.parallel
+    assert measurement.distances[0].value >= 1.0  # the triangles' middles are at least the box's height apart
+
+
+def test_the_tools_menu_switches_single_triangle_picking():
+    QApplication.instance() or QApplication([])
+    project = Project.new()
+    box = project.add_shape("box")
+    window = MainWindow(project)
+    try:
+        window.single_triangle_action.trigger()
+        window._on_viewport_face_pick(box, top_face(box), False)
+        assert len(project.face_selection[0][1]) == 1
+        window.single_triangle_action.trigger()
+        window._on_viewport_face_pick(box, triangle_facing(box, [1, 0, 0]), False)
+        assert len(project.face_selection[0][1]) == 2
+    finally:
+        window.close()
+
+
+def test_the_closed_surface_check_is_kept_per_mesh(monkeypatch):
+    import meshmaster.faces as faces
+
+    project = Project.new()
+    box = project.add_shape("box")
+    counts = []
+    real = faces._edge_counts
+    monkeypatch.setattr(faces, "_edge_counts", lambda mesh: (counts.append(1), real(mesh))[1])
+
+    assert project.is_watertight(box) and project.is_watertight(box)
+    assert counts == [1]
+
+    open_box = type(box)(type(box.mesh)(box.mesh.vertices, box.mesh.triangles[1:]), name="open")
+    assert not project.is_watertight(open_box)

@@ -311,6 +311,10 @@ class MainWindow(QMainWindow):
         self.project_unit_action = QAction("Project unit...", self,
                                            triggered=lambda c=False: self._project_unit_dialog())
         tools.addAction(self.project_unit_action)
+        self.single_triangle_action = QAction("Pick single triangles, not whole flat faces", self, checkable=True)
+        self.single_triangle_action.setToolTip("A Shift-click then selects one triangle. Quicker on very large "
+                                               "models, and useful for measuring between two triangles.")
+        tools.addAction(self.single_triangle_action)
         help_menu = self.menuBar().addMenu("Help")
         help_menu.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
         self.about_action = QAction("About MeshMaster", self, triggered=lambda c=False: self._show_about())
@@ -713,6 +717,7 @@ class MainWindow(QMainWindow):
     # ---- list ---------------------------------------------------------
 
     def _on_viewport_face_pick(self, model, index, add):
+        self.project.pick_single_triangles = self.single_triangle_action.isChecked()
         self.project.select_face(model, index, add=add)
         self.refresh()
 
