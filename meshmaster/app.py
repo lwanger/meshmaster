@@ -363,6 +363,7 @@ class MainWindow(QMainWindow):
         # Panels and the viewport keep their reference to self.project, so its contents are swapped in place.
         self.project.__dict__.clear()
         self.project.__dict__.update(new.__dict__)
+        self.project.selected._owner = self.project  # the selection reads the project's models and planes
         self._active_group = None
         self._collapsed_groups = []
         self.refresh()

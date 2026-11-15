@@ -8,11 +8,11 @@ from pathlib import Path
 import numpy as np
 from smlibpy import Mesh, export_stl, import_stl
 
-from meshmaster import shapes
-from meshmaster import faces, geometry
+from meshmaster import faces, geometry, shapes
 from meshmaster.booleans import combine
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.measure import face_item, measure, plane_item
+from meshmaster.selection import Face, Selection, Vertex
 from meshmaster.shells import overlapping_shells
 
 UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
@@ -231,13 +231,11 @@ class Project:
         self.models = []
         self.groups = []
         self.transform_groups = True
-        self.selection = []
         self._undo = []
         self._redo = []
         self.scripts = {}
         self.planes = []
-        self.plane_selection = []  # planes are selected apart from models
-        self.face_selection = []  # (model, triangle indices) pairs; a face is a flat region, or one triangle
+        self.selected = Selection(self)  # models, planes, faces and vertices; see selection.py
         self.pick_single_triangles = False  # a pick takes one triangle, not the whole flat face
         self._measured = None  # (what was measured, the result), so the same selection is not measured twice
         # id(model) -> (mesh before, mesh after, matrix) for each model's latest transform. The 3D view uses it
@@ -287,16 +285,41 @@ class Project:
     def export_script(self, name, path):
         Path(path).write_text(self.scripts[name])
 
-    def select(self, models):
-        self.selection = [m for m in self.models if any(m is x for x in models)]
-        self.plane_selection = []
-        self.face_selection = []
+    # The selection lives in self.selected. These names read and write one kind of it at a time.
 
-    def select_planes(self, planes):
-        """Select planes. Models are deselected, so a selection is always planes or models."""
-        self.plane_selection = [p for p in self.planes if any(p is x for x in planes)]
-        self.selection = []
-        self.face_selection = []
+    @property
+    def selection(self):
+        """The selected models, in project order."""
+        return self.selected.models
+
+    @selection.setter
+    def selection(self, models):
+        self.selected.set_kind("model", models)
+
+    @property
+    def plane_selection(self):
+        return self.selected.planes
+
+    @plane_selection.setter
+    def plane_selection(self, planes):
+        self.selected.set_kind("plane", planes)
+
+    @property
+    def face_selection(self):
+        """The selected faces, each unpacking as (model, triangle indices), in the order they were picked."""
+        return self.selected.faces
+
+    @face_selection.setter
+    def face_selection(self, faces):
+        self.selected.set_kind("face", faces)
+
+    @property
+    def vertex_selection(self):
+        return self.selected.vertices
+
+    def select(self, models):
+        """Select exactly these models; nothing else stays selected."""
+        self.selected.replace(models)
 
     def set_plane_hidden(self, plane, hidden):
         self.set_planes_hidden([plane], hidden)
@@ -338,29 +361,31 @@ class Project:
         Without `add` the face replaces the selection, unless it is the only face already selected,
         in which case it is deselected. With `add` (Ctrl+Shift) the face is added, or removed if it
         is already selected. A face is a list of (model, triangle indices)."""
-        region = flat_face(model.mesh, index, single=self.pick_single_triangles)
-        key = (id(model), region[0])
-        present = any((id(m), r[0]) == key for m, r in self.face_selection)
+        face = Face(model, flat_face(model.mesh, index, single=self.pick_single_triangles))
+        self._pick_one_kind(face, "face", add)
+
+    def select_vertex(self, model, index, add=False):
+        """Select a corner of a model, with the same rules as a face: other kinds stay selected."""
+        self._pick_one_kind(Vertex(model, index), "vertex", add)
+
+    def _pick_one_kind(self, item, kind, add):
+        """A pick that changes only its own kind. With `add` it toggles; without, it replaces that kind,
+        except that picking the only selected item of the kind again deselects it."""
         if add:
-            if present:
-                self.face_selection = [(m, r) for m, r in self.face_selection if (id(m), r[0]) != key]
-            else:
-                self.face_selection = self.face_selection + [(model, region)]
-        elif present and len(self.face_selection) == 1:
-            self.face_selection = []
+            self.selected.toggle(item)
+        elif self.selected.contains(item) and len(self.selected.items_of(kind)) == 1:
+            self.selected.clear(kinds={kind})
         else:
-            self.face_selection = [(model, region)]
+            self.selected.replace([item], kinds={kind})
 
     def shift_pick_plane(self, plane, add=False):
         """A Shift-click on a plane: it replaces the other selected planes, or with add (Ctrl-Shift) joins
         them or leaves them if it is already selected. Selected faces and models are kept, as a Shift-click
         on a face keeps the planes."""
-        if add and any(plane is p for p in self.plane_selection):
-            self.plane_selection = [p for p in self.plane_selection if p is not plane]
-        elif add:
-            self.plane_selection = self.plane_selection + [plane]
+        if add:
+            self.selected.toggle(plane)
         else:
-            self.plane_selection = [plane]
+            self.selected.replace([plane], kinds={"plane"})
 
     def measurement(self):
         """Angle and distances between the two selected items (faces or planes), or None unless exactly
@@ -431,24 +456,23 @@ class Project:
         pts = np.vstack(points)
         return (pts.max(axis=0) + pts.min(axis=0)) / 2
 
+    def select_planes(self, planes):
+        """Select exactly these planes; nothing else stays selected."""
+        self.selected.replace(planes)
+
     def select_items(self, models=(), planes=()):
-        """Select exactly these models and planes. Models and planes can be selected together."""
-        self.selection = [m for m in self.models if any(m is x for x in models)]
-        self.plane_selection = [p for p in self.planes if any(p is x for x in planes)]
-        self.face_selection = []
+        """Select exactly these models and planes; faces and vertices are deselected."""
+        self.selected.replace([*models, *planes])
 
     def pick(self, item, add=False):
         """A click on a model or plane. Without `add` it replaces the selection with the item. With `add`
-        (Ctrl) it adds the item, or removes it if it is already selected."""
-        models, planes = list(self.selection), list(self.plane_selection)
-        if not add:
-            models, planes = [], []
-        target = planes if isinstance(item, Plane) else models
-        if add and any(item is x for x in target):
-            target[:] = [x for x in target if x is not item]
-        elif not any(item is x for x in target):
-            target.append(item)
-        self.select_items(models, planes)
+        (Ctrl) it adds the item, or removes it if it is already selected; faces and vertices are deselected
+        either way, as a plain click always has."""
+        if add:
+            self.selected.clear(kinds={"face", "vertex"})
+            self.selected.toggle(item)
+        else:
+            self.selected.replace([item])
 
     def _snapshot(self):
         return {
