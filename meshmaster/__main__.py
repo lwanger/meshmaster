@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QApplication
 
 from meshmaster import __version__
 from meshmaster.app import MainWindow
+from meshmaster.icon import app_icon
 from meshmaster.project import Project
 
 
@@ -48,7 +49,12 @@ def create_window(argv):
 
 def main(argv=None):
     argv = sys.argv if argv is None else argv
+    if sys.platform == "win32":
+        # Without its own id, Windows groups the window under Python and shows Python's icon on the taskbar.
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MeshMaster.MeshMaster")
     app = QApplication(argv)
+    app.setWindowIcon(app_icon())
     window = create_window(argv[1:])
     window.resize(1280, 800)
     window.show()

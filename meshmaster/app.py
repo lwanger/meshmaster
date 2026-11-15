@@ -55,6 +55,7 @@ from meshmaster import __version__
 from meshmaster.preferences import Preferences
 from meshmaster.project import Project
 from meshmaster.gizmo import Gizmo
+from meshmaster.icon import app_icon, icon_pixmap
 from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
 from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import Viewport
@@ -138,6 +139,7 @@ class MainWindow(QMainWindow):
         self._rows = []
         self._entries = []
         self.setWindowTitle("MeshMaster")
+        self.setWindowIcon(app_icon())
 
         self.select_all_box = QCheckBox("Models")
         self.select_all_box.setTristate(True)
@@ -478,8 +480,15 @@ class MainWindow(QMainWindow):
             return
         QMessageBox.information(self, "Check watertight", watertight_report(self.project, models))
 
+    def build_about_dialog(self):
+        box = QMessageBox(self)
+        box.setWindowTitle("About MeshMaster")
+        box.setText(self.about_text())
+        box.setIconPixmap(icon_pixmap(64))
+        return box
+
     def _show_about(self):
-        QMessageBox.about(self, "About MeshMaster", self.about_text())
+        self.build_about_dialog().exec()
 
     def new_project(self):
         if not self._resolve_unsaved():
