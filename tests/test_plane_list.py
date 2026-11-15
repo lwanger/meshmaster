@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication
 
 from meshmaster.app import MainWindow
 from meshmaster.project import Project
-from meshmaster.viewport import PLANE_COLOUR, PLANE_SELECTED_COLOUR
+from meshmaster.viewport import PLANE_COLOR, PLANE_SELECTED_COLOR
 
 
 @pytest.fixture
@@ -65,13 +65,13 @@ def test_the_eye_on_the_planes_group_hides_every_plane(window):
     assert window.viewport.drawn_plane_count() == 0
 
 
-def test_a_selected_plane_is_drawn_in_the_selection_colour(window):
+def test_a_selected_plane_is_drawn_in_the_selection_color(window):
     plane = window.project.planes[0]
     window.project.select_planes([plane])
     window.refresh()
 
-    assert window.viewport.plane_colour_of(plane) == PLANE_SELECTED_COLOUR
-    assert window.viewport.plane_colour_of(window.project.planes[1]) == PLANE_COLOUR
+    assert window.viewport.plane_color_of(plane) == PLANE_SELECTED_COLOR
+    assert window.viewport.plane_color_of(window.project.planes[1]) == PLANE_COLOR
 
 
 def test_clicking_a_model_clears_the_plane_selection(window):

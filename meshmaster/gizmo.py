@@ -15,8 +15,8 @@ import numpy as np
 from meshmaster import geometry
 
 AXES = np.eye(3)
-AXIS_COLOURS = ("#d1242f", "#1a7f37", "#1f6feb")
-FREE_COLOUR = "#55554f"
+AXIS_COLORS = ("#d1242f", "#1a7f37", "#1f6feb")
+FREE_COLOR = "#55554f"
 MODES = ("move", "rotate", "scale")
 GRAB_PIXELS = 9
 MIN_FACTOR = 0.01
@@ -33,10 +33,10 @@ def _ray_plane(origin, direction, point, normal):
     return origin + t * direction
 
 
-def _axis_param(origin, direction, centre, axis):
-    """Where along the axis through centre a ray passes closest to it, as a distance from centre."""
+def _axis_param(origin, direction, center, axis):
+    """Where along the axis through center a ray passes closest to it, as a distance from center."""
     b = float(np.dot(axis, direction))
-    w = origin - centre
+    w = origin - center
     denominator = 1.0 - b * b
     if abs(denominator) < _EPS:
         return None
@@ -47,38 +47,38 @@ def _plane_normal(constraint, view):
     return AXES[constraint[1]] if constraint[0] in ("axis", "plane") else np.asarray(view, dtype=float)
 
 
-def move_vector(constraint, centre, view, start, now):
+def move_vector(constraint, center, view, start, now):
     """How far a drag from ray `start` to ray `now` moves, under the constraint."""
     if constraint[0] == "axis":
         axis = AXES[constraint[1]]
-        t0 = _axis_param(start[0], start[1], centre, axis)
-        t1 = _axis_param(now[0], now[1], centre, axis)
+        t0 = _axis_param(start[0], start[1], center, axis)
+        t1 = _axis_param(now[0], now[1], center, axis)
         if t0 is None or t1 is None:
             return np.zeros(3)
         return (t1 - t0) * axis
     normal = _plane_normal(constraint, view)
-    p0 = _ray_plane(start[0], start[1], centre, normal)
-    p1 = _ray_plane(now[0], now[1], centre, normal)
+    p0 = _ray_plane(start[0], start[1], center, normal)
+    p1 = _ray_plane(now[0], now[1], center, normal)
     if p0 is None or p1 is None:
         return np.zeros(3)
     return p1 - p0
 
 
-def rotate_angle(constraint, centre, view, start, now):
+def rotate_angle(constraint, center, view, start, now):
     """The axis to turn about and the angle in degrees (counterclockwise seen from the axis's tip)."""
     normal = _plane_normal(constraint, view)
-    p0 = _ray_plane(start[0], start[1], centre, normal)
-    p1 = _ray_plane(now[0], now[1], centre, normal)
+    p0 = _ray_plane(start[0], start[1], center, normal)
+    p1 = _ray_plane(now[0], now[1], center, normal)
     if p0 is None or p1 is None:
         return normal, 0.0
-    v0, v1 = p0 - centre, p1 - centre
+    v0, v1 = p0 - center, p1 - center
     if np.linalg.norm(v0) < _EPS or np.linalg.norm(v1) < _EPS:
         return normal, 0.0
     angle = np.arctan2(float(np.dot(normal, np.cross(v0, v1))), float(np.dot(v0, v1)))
     return normal, float(np.degrees(angle))
 
 
-def scale_factors(constraint, centre, view, start, now, half):
+def scale_factors(constraint, center, view, start, now, half):
     """Factors per axis for a drag from `start` to `now`. `half` is how far the selection reaches from its
     middle along X, Y and Z. The edge follows the pointer: dragging out by a distance grows that side by the
     same distance, so a flattened shape pulls back out with an ordinary drag. Along an axis only that factor
@@ -88,16 +88,16 @@ def scale_factors(constraint, centre, view, start, now, half):
     half = np.asarray(half, dtype=float)
     if constraint[0] == "axis":
         axis = constraint[1]
-        t0 = _axis_param(start[0], start[1], centre, AXES[axis])
-        t1 = _axis_param(now[0], now[1], centre, AXES[axis])
+        t0 = _axis_param(start[0], start[1], center, AXES[axis])
+        t1 = _axis_param(now[0], now[1], center, AXES[axis])
         if t0 is None or t1 is None or half[axis] < _EPS:
             return ones
         factors = ones.copy()
         factors[axis] = max((half[axis] + (t1 - t0)) / half[axis], MIN_FACTOR)
         return factors
     normal = _plane_normal(constraint, view)
-    p0 = _ray_plane(start[0], start[1], centre, normal)
-    p1 = _ray_plane(now[0], now[1], centre, normal)
+    p0 = _ray_plane(start[0], start[1], center, normal)
+    p1 = _ray_plane(now[0], now[1], center, normal)
     if p0 is None or p1 is None:
         return ones
     reach = half.copy()  # how far the corner is from the middle, within the plane being scaled
@@ -106,7 +106,7 @@ def scale_factors(constraint, centre, view, start, now, half):
     corner = float(np.linalg.norm(reach))
     if corner < _EPS:
         return ones
-    dragged = float(np.linalg.norm(p1 - centre) - np.linalg.norm(p0 - centre))
+    dragged = float(np.linalg.norm(p1 - center) - np.linalg.norm(p0 - center))
     f = max((corner + dragged) / corner, MIN_FACTOR)
     if constraint[0] == "plane":
         factors = np.full(3, f)
@@ -119,18 +119,18 @@ def scale_factors(constraint, centre, view, start, now, half):
 class Handle:
     name: str  # "X", "Y", "Z" or "free"
     constraint: tuple
-    colour: str
-    polyline: np.ndarray  # points drawn and grabbed along; one point for the centre handle
+    color: str
+    polyline: np.ndarray  # points drawn and grabbed along; one point for the center handle
 
 
-def _ring(centre, radius, normal, samples=48):
+def _ring(center, radius, normal, samples=48):
     normal = normal / np.linalg.norm(normal)
     helper = np.array([1.0, 0, 0]) if abs(normal[0]) < 0.9 else np.array([0, 1.0, 0])
     u = np.cross(normal, helper)
     u /= np.linalg.norm(u)
     w = np.cross(normal, u)
     angles = np.linspace(0, 2 * np.pi, samples + 1)
-    return centre + radius * (np.cos(angles)[:, None] * u + np.sin(angles)[:, None] * w)
+    return center + radius * (np.cos(angles)[:, None] * u + np.sin(angles)[:, None] * w)
 
 
 class Gizmo:
@@ -165,23 +165,23 @@ class Gizmo:
         if self.dragging:
             # The geometry has not moved yet, so the handles follow the drag's matrix. The selection's extent
             # was measured when the drag began; measuring it on every step would cost more the bigger the model.
-            centre, size = geometry.apply(self.matrix, self._center[None, :])[0], self._size
+            center, size = geometry.apply(self.matrix, self._center[None, :])[0], self._size
         else:
-            centre, size = self.project.selection_extent()
+            center, size = self.project.selection_extent()
         radius = self._radius(float(np.linalg.norm(size)))
         handles = []
         for i, name in enumerate(("X", "Y", "Z")):
             axis = AXES[i]
             if self.mode == "rotate":
-                line = _ring(centre, radius, axis)
+                line = _ring(center, radius, axis)
             else:
-                line = np.array([centre, centre + radius * axis])
-            handles.append(Handle(name, ("axis", i), AXIS_COLOURS[i], line))
+                line = np.array([center, center + radius * axis])
+            handles.append(Handle(name, ("axis", i), AXIS_COLORS[i], line))
         if self.mode == "rotate":
-            handles.append(Handle("free", ("free",), FREE_COLOUR,
-                                  _ring(centre, radius, np.asarray(self.view.view_direction(), dtype=float))))
+            handles.append(Handle("free", ("free",), FREE_COLOR,
+                                  _ring(center, radius, np.asarray(self.view.view_direction(), dtype=float))))
         else:
-            handles.append(Handle("free", ("free",), FREE_COLOUR, np.array([centre])))
+            handles.append(Handle("free", ("free",), FREE_COLOR, np.array([center])))
         return handles
 
     def _radius(self, diagonal):
@@ -239,16 +239,16 @@ class Gizmo:
             return
         constraint = self._constraint(letter, shift)
         now = self.view.ray(x, y)
-        centre = self._center
+        center = self._center
         view = self.view.view_direction()
         if self.mode == "move":
-            self.matrix = geometry.move_matrix(move_vector(constraint, centre, view, self._start, now))
+            self.matrix = geometry.move_matrix(move_vector(constraint, center, view, self._start, now))
         elif self.mode == "rotate":
-            axis, degrees = rotate_angle(constraint, centre, view, self._start, now)
-            self.matrix = geometry.rotate_matrix(axis, degrees, centre)
+            axis, degrees = rotate_angle(constraint, center, view, self._start, now)
+            self.matrix = geometry.rotate_matrix(axis, degrees, center)
         else:
-            factors = scale_factors(constraint, centre, view, self._start, now, self._half)
-            self.matrix = geometry.scale_matrix(factors, centre)
+            factors = scale_factors(constraint, center, view, self._start, now, self._half)
+            self.matrix = geometry.scale_matrix(factors, center)
         self._moved = True
 
     def end(self):

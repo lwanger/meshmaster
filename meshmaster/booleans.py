@@ -1,6 +1,6 @@
 """Runs the kernel's booleans. It has no Qt and no Project, so a worker process can import it cheaply.
 
-The kernel cannot be interrupted, so the worker runs in its own process. Cancelling terminates that process.
+The kernel cannot be interrupted, so the worker runs in its own process. Canceling terminates that process.
 """
 import multiprocessing
 from functools import reduce
@@ -51,7 +51,7 @@ class BooleanWorker:
         self._plan = plan
         self._process = None
         self._connection = None
-        self.cancelled = False
+        self.canceled = False
         self._outcome = None
 
     def start(self):
@@ -68,7 +68,7 @@ class BooleanWorker:
     def poll(self):
         """None while the boolean is still running; otherwise ("ok", vertices, triangles) or ("error", message).
         Returns None forever after a cancel."""
-        if self.cancelled:
+        if self.canceled:
             return None
         if self._outcome is not None:
             return self._outcome
@@ -91,10 +91,10 @@ class BooleanWorker:
         return ("error", f"The boolean stopped unexpectedly (worker exit code {code}).")
 
     def running(self):
-        return self._process is not None and self._process.is_alive() and not self.cancelled
+        return self._process is not None and self._process.is_alive() and not self.canceled
 
     def cancel(self):
-        self.cancelled = True
+        self.canceled = True
         if self._process is not None and self._process.is_alive():
             self._process.terminate()
         self._finish()

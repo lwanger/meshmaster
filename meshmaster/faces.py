@@ -1,4 +1,4 @@
-"""Flat faces and the closed-surface check. Both need each triangle's neighbours, which is slow to work out
+"""Flat faces and the closed-surface check. Both need each triangle's neighbors, which is slow to work out
 on a large mesh, so the tables are built once per mesh and kept. A Mesh is never edited in place (every
 change makes a new one), so a kept table can never go stale."""
 from collections import OrderedDict
@@ -10,7 +10,7 @@ import numpy as np
 SINGLE_TRIANGLE_ABOVE = 2_000_000
 _KEPT = 6  # meshes whose tables are kept at once
 
-_tables = OrderedDict()   # id(mesh) -> (mesh, normals, starts, neighbours)
+_tables = OrderedDict()   # id(mesh) -> (mesh, normals, starts, neighbors)
 _closed = OrderedDict()   # id(mesh) -> (mesh, bool)
 
 
@@ -38,7 +38,7 @@ def _edge_keys(mesh):
 
 
 def _build_tables(mesh):
-    """Unit normal per triangle, and each triangle's neighbours across an edge (as starts into one long list)."""
+    """Unit normal per triangle, and each triangle's neighbors across an edge (as starts into one long list)."""
     tris = np.asarray(mesh.triangles)
     corners = np.asarray(mesh.vertices, dtype=float)[tris]
     normals = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
@@ -53,9 +53,9 @@ def _build_tables(mesh):
     source = np.concatenate([a, b])
     target = np.concatenate([b, a])
     by_source = np.argsort(source, kind="stable")
-    neighbours = target[by_source]
+    neighbors = target[by_source]
     starts = np.searchsorted(source[by_source], np.arange(len(tris) + 1))
-    return normals, starts, neighbours
+    return normals, starts, neighbors
 
 
 def flat_face(mesh, index, cos_tol=0.9999, single=False):
@@ -67,12 +67,12 @@ def flat_face(mesh, index, cos_tol=0.9999, single=False):
     tables = _recall(_tables, mesh)
     if tables is None:
         tables = _remember(_tables, mesh, _build_tables(mesh))
-    normals, starts, neighbours = tables
+    normals, starts, neighbors = tables
     target = normals[index]
     region, stack = {int(index)}, [int(index)]
     while stack:
         current = stack.pop()
-        for other in neighbours[starts[current]:starts[current + 1]].tolist():
+        for other in neighbors[starts[current]:starts[current + 1]].tolist():
             if other not in region and float(np.dot(normals[other], target)) > cos_tol:
                 region.add(other)
                 stack.append(other)

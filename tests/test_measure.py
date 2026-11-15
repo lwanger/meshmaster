@@ -8,7 +8,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from meshmaster.app import MainWindow
-from meshmaster.measure import CENTRE_COLOR, MAXIMUM_COLOR, MINIMUM_COLOR
+from meshmaster.measure import CENTER_COLOR, MAXIMUM_COLOR, MINIMUM_COLOR
 from meshmaster.project import Project
 
 
@@ -64,7 +64,7 @@ def test_measuring_needs_exactly_two_faces():
     assert project.measurement() is None
 
 
-def test_parallel_faces_give_zero_angle_and_one_centre_to_centre_distance():
+def test_parallel_faces_give_zero_angle_and_one_center_to_center_distance():
     project = Project.new()
     box = project.add_shape("box", size=(2, 1, 1))  # sits on z = 0 to 1
     select_faces(project, (box, [0, 0, 1]), (box, [0, 0, -1]))
@@ -73,9 +73,9 @@ def test_parallel_faces_give_zero_angle_and_one_centre_to_centre_distance():
     assert m.parallel
     assert m.angle == pytest.approx(0.0)
     (distance,) = m.distances
-    assert distance.label == "Centre to centre"
-    assert distance.value == pytest.approx(1.0)  # top centre at z = 1, bottom centre at z = 0
-    assert distance.color == CENTRE_COLOR
+    assert distance.label == "Center to center"
+    assert distance.value == pytest.approx(1.0)  # top center at z = 1, bottom center at z = 0
+    assert distance.color == CENTER_COLOR
     assert np.allclose(distance.start, [0, 0, 1])
     assert np.allclose(distance.end, [0, 0, 0])
 
@@ -89,12 +89,12 @@ def test_perpendicular_touching_faces_give_three_distances():
     assert not m.parallel
     assert m.angle == pytest.approx(90.0)
     labels = [d.label for d in m.distances]
-    assert labels == ["Minimum", "Maximum", "Centre to centre"]
-    minimum, maximum, centre = m.distances
+    assert labels == ["Minimum", "Maximum", "Center to center"]
+    minimum, maximum, center = m.distances
     assert minimum.value == pytest.approx(0.0)  # they share an edge
     assert maximum.value == pytest.approx(np.sqrt(6))  # opposite corners: 2, 1 and 1 along each side
-    assert centre.value == pytest.approx(np.sqrt(1.25))  # (0, 0, 1) to (1, 0, 0.5)
-    assert [d.color for d in m.distances] == [MINIMUM_COLOR, MAXIMUM_COLOR, CENTRE_COLOR]
+    assert center.value == pytest.approx(np.sqrt(1.25))  # (0, 0, 1) to (1, 0, 0.5)
+    assert [d.color for d in m.distances] == [MINIMUM_COLOR, MAXIMUM_COLOR, CENTER_COLOR]
 
 
 def test_minimum_distance_joins_the_closest_points_of_angled_faces():
@@ -122,15 +122,15 @@ def test_maximum_distance_joins_the_farthest_corners():
     assert tuple(np.round(maximum.end, 6)) in corners_of_second
 
 
-def test_centre_to_centre_joins_the_face_centres():
+def test_center_to_center_joins_the_face_centers():
     project = Project.new()
     first, second = angled_pair(project)
     select_faces(project, (first, [0, 0, 1]), (second, [-1, 0, 0]))
 
-    centre = project.measurement().distances[2]
-    assert centre.value == pytest.approx(2.5)  # (0, 0, 1) to (2, 0, 2.5): sqrt(4 + 2.25)
-    assert np.allclose(centre.start, [0, 0, 1])
-    assert np.allclose(centre.end, [2, 0, 2.5])
+    center = project.measurement().distances[2]
+    assert center.value == pytest.approx(2.5)  # (0, 0, 1) to (2, 0, 2.5): sqrt(4 + 2.25)
+    assert np.allclose(center.start, [0, 0, 1])
+    assert np.allclose(center.end, [2, 0, 2.5])
 
 
 def test_the_measurement_is_worked_out_from_the_selection_and_not_stored(tmp_path):
@@ -150,7 +150,7 @@ def test_the_measurement_is_worked_out_from_the_selection_and_not_stored(tmp_pat
 STATUS_EMPTY = "Select two faces (polygons) or planes to measure."
 
 
-def test_the_status_line_shows_each_reading_in_its_colour_and_the_project_unit(window):
+def test_the_status_line_shows_each_reading_in_its_color_and_the_project_unit(window):
     project = window.project
     box = project.add_shape("box", size=(2, 1, 1))
     select_faces(project, (box, [0, 0, 1]), (box, [1, 0, 0]))
@@ -160,18 +160,18 @@ def test_the_status_line_shows_each_reading_in_its_colour_and_the_project_unit(w
     assert "Angle 90.0°" in text
     assert "Minimum 0.00 cm" in text
     assert "Maximum 2.45 cm" in text
-    assert "Centre to centre 1.12 cm" in text
-    for colour in (MINIMUM_COLOR, MAXIMUM_COLOR, CENTRE_COLOR):
-        assert colour in text
+    assert "Center to center 1.12 cm" in text
+    for color in (MINIMUM_COLOR, MAXIMUM_COLOR, CENTER_COLOR):
+        assert color in text
 
 
-def test_parallel_faces_show_the_angle_and_one_centre_distance(window):
+def test_parallel_faces_show_the_angle_and_one_center_distance(window):
     project = window.project
     box = project.add_shape("box", size=(2, 1, 1))
     select_faces(project, (box, [0, 0, 1]), (box, [0, 0, -1]))
     window.refresh()
     assert "Angle 0.0°" in window.measure_hint.text()
-    assert "Centre to centre 1.00 cm" in window.measure_hint.text()
+    assert "Center to center 1.00 cm" in window.measure_hint.text()
     assert "Minimum" not in window.measure_hint.text()
 
 
@@ -182,13 +182,13 @@ def test_a_face_and_a_plane_show_the_gap_when_parallel_and_only_the_angle_otherw
     project.select_items([], [plane])
     project.select_face(box, face_index(box, [0, 0, 1]))
     window.refresh()
-    assert "Centre to plane 2.00 cm" in window.measure_hint.text()
+    assert "Center to plane 2.00 cm" in window.measure_hint.text()
 
     project.select_items([], [project.add_plane_at([3, 0, 0], [1, 0, 0])])
     project.select_face(box, face_index(box, [0, 0, 1]))
     window.refresh()
     assert "Angle 90.0°" in window.measure_hint.text()
-    assert "Centre to plane" not in window.measure_hint.text()
+    assert "Center to plane" not in window.measure_hint.text()
 
 
 def test_the_status_line_asks_for_two_faces_or_planes_when_there_are_not_two(window):
@@ -224,12 +224,12 @@ def test_ctrl_shift_click_adds_a_second_plane_to_the_selection(window, monkeypat
     target = {"plane": first}
     monkeypatch.setattr(viewport, "pick_at", lambda x, y: ("plane", target["plane"]))
     monkeypatch.setattr(viewport, "pick_face_at", lambda x, y: (None, -1))
-    centre = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
+    center = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
     both = Qt.ShiftModifier | Qt.ControlModifier
 
-    QTest.mouseClick(viewport, Qt.LeftButton, both, centre)
+    QTest.mouseClick(viewport, Qt.LeftButton, both, center)
     target["plane"] = second
-    QTest.mouseClick(viewport, Qt.LeftButton, both, centre)
+    QTest.mouseClick(viewport, Qt.LeftButton, both, center)
 
     assert len(project.plane_selection) == 2
     assert project.plane_selection[0] is first and project.plane_selection[1] is second
@@ -239,7 +239,7 @@ def hex_to_rgb(color):
     return tuple(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
 
 
-def test_the_measurement_lines_are_drawn_in_their_colours_and_cleared(window):
+def test_the_measurement_lines_are_drawn_in_their_colors_and_cleared(window):
     project = window.project
     box = project.add_shape("box", size=(2, 1, 1))
     select_faces(project, (box, [0, 0, 1]), (box, [1, 0, 0]))
@@ -247,9 +247,9 @@ def test_the_measurement_lines_are_drawn_in_their_colours_and_cleared(window):
 
     actors = window.viewport._measure_actors
     assert len(actors) == 3
-    for actor, color in zip(actors, [MINIMUM_COLOR, MAXIMUM_COLOR, CENTRE_COLOR]):
+    for actor, color in zip(actors, [MINIMUM_COLOR, MAXIMUM_COLOR, CENTER_COLOR]):
         assert np.allclose(actor.GetProperty().GetColor(), hex_to_rgb(color), atol=0.01)
-        assert actor.GetMapper().GetScalarVisibility() == 0  # one solid colour, not a blend along the line
+        assert actor.GetMapper().GetScalarVisibility() == 0  # one solid color, not a blend along the line
 
     project.select_items()
     window.refresh()
@@ -258,7 +258,7 @@ def test_the_measurement_lines_are_drawn_in_their_colours_and_cleared(window):
 
 # Planes: a face and a plane, or two planes.
 
-def test_a_face_and_a_parallel_plane_give_one_distance_from_the_face_centre_to_the_plane():
+def test_a_face_and_a_parallel_plane_give_one_distance_from_the_face_center_to_the_plane():
     project = Project.new()
     box = project.add_shape("box", size=(2, 1, 1))  # top face at z = 1
     plane = project.add_plane_at([0, 0, 3], [0, 0, 1])
@@ -269,7 +269,7 @@ def test_a_face_and_a_parallel_plane_give_one_distance_from_the_face_centre_to_t
     assert m.kind == "face-plane"
     assert m.parallel and m.angle == pytest.approx(0.0)
     (distance,) = m.distances
-    assert distance.label == "Centre to plane"
+    assert distance.label == "Center to plane"
     assert distance.value == pytest.approx(2.0)  # z = 1 to z = 3
     assert np.allclose(distance.start, [0, 0, 1])
     assert np.allclose(distance.end, [0, 0, 3])
@@ -334,7 +334,7 @@ def test_measurement_lines_are_drawn_over_the_solid_they_cross(window):
     window.refresh()
     overlay = window.viewport._overlay
     assert overlay.GetLayer() > window.viewport.renderer.GetLayer()
-    (line,) = window.viewport._measure_actors  # the one centre-to-centre line
+    (line,) = window.viewport._measure_actors  # the one center-to-center line
     assert overlay.GetActors().IsItemPresent(line)
 
 

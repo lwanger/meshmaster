@@ -6,7 +6,7 @@ import numpy as np
 
 MINIMUM_COLOR = "#1f6feb"
 MAXIMUM_COLOR = "#d1242f"
-CENTRE_COLOR = "#1a7f37"
+CENTER_COLOR = "#1a7f37"
 ANGLE_COLOR = "#55554f"
 PARALLEL_COS = 0.9999  # the same tolerance a flat face is picked with
 
@@ -30,10 +30,10 @@ class Measurement:
 
 @dataclass(frozen=True)
 class Item:
-    """A face (its triangles and centre) or a plane (a point on it, and its normal)."""
+    """A face (its triangles and center) or a plane (a point on it, and its normal)."""
     kind: str  # "face" or "plane"
     normal: np.ndarray
-    centre: np.ndarray  # a face's centre, or a plane's origin
+    center: np.ndarray  # a face's center, or a plane's origin
     triangles: np.ndarray | None  # faces only: (n, 3, 3) corner points
     outline: np.ndarray | None = None  # faces only: (m, 2, 3) the edges around the face
 
@@ -45,14 +45,14 @@ def face_item(model, region):
     first = triangles[0]
     normal = np.cross(first[1] - first[0], first[2] - first[0])
     normal = normal / np.linalg.norm(normal)
-    centre = np.unique(triangles.reshape(-1, 3), axis=0).mean(axis=0)
+    center = np.unique(triangles.reshape(-1, 3), axis=0).mean(axis=0)
     # The outline is every edge used by just one of the face's triangles.
     edges = np.vstack([indices[:, [0, 1]], indices[:, [1, 2]], indices[:, [2, 0]]])
     ordered = np.sort(edges, axis=1)
     keys = ordered[:, 0].astype(np.int64) * len(vertices) + ordered[:, 1]
     _, first_use, uses = np.unique(keys, return_index=True, return_counts=True)
     outline = vertices[edges[first_use[uses == 1]]]
-    return Item("face", normal, centre, triangles, outline)
+    return Item("face", normal, center, triangles, outline)
 
 
 def plane_item(plane):
@@ -60,9 +60,9 @@ def plane_item(plane):
 
 
 def measure(first, second):
-    """Angle and distances between two items. Two faces: angle, and when parallel one centre-to-centre
-    distance, otherwise minimum, maximum and centre-to-centre distances. A face and a plane: angle, and when
-    the face is parallel to the plane the distance from the face centre to the plane (the gap). Two planes:
+    """Angle and distances between two items. Two faces: angle, and when parallel one center-to-center
+    distance, otherwise minimum, maximum and center-to-center distances. A face and a plane: angle, and when
+    the face is parallel to the plane the distance from the face center to the plane (the gap). Two planes:
     angle, and when parallel the distance between them. Planes that cross only have an angle."""
     kinds = sorted([first.kind, second.kind])
     if kinds == ["face", "face"]:
@@ -80,9 +80,9 @@ def _angle(a, b):
 
 def _faces(face_a, face_b):
     angle, parallel = _angle(face_a, face_b)
-    centre = _distance("Centre to centre", face_a.centre, face_b.centre, CENTRE_COLOR)
+    center = _distance("Center to center", face_a.center, face_b.center, CENTER_COLOR)
     if parallel:
-        return Measurement("faces", angle, True, (centre,))
+        return Measurement("faces", angle, True, (center,))
     minimum_value, closest_a, closest_b = _minimum(face_a, face_b)
     maximum_value, far_a, far_b = _maximum(face_a.triangles, face_b.triangles)
     return Measurement(
@@ -90,7 +90,7 @@ def _faces(face_a, face_b):
         (
             Distance("Minimum", minimum_value, tuple(closest_a), tuple(closest_b), MINIMUM_COLOR),
             Distance("Maximum", maximum_value, tuple(far_a), tuple(far_b), MAXIMUM_COLOR),
-            centre,
+            center,
         ),
     )
 
@@ -99,9 +99,9 @@ def _face_plane(face, plane):
     angle, parallel = _angle(face, plane)
     if not parallel:
         return Measurement("face-plane", angle, False, ())
-    offset = float(np.dot(face.centre - plane.centre, plane.normal))
-    foot = face.centre - offset * plane.normal
-    gap = Distance("Centre to plane", abs(offset), tuple(face.centre), tuple(foot), CENTRE_COLOR)
+    offset = float(np.dot(face.center - plane.center, plane.normal))
+    foot = face.center - offset * plane.normal
+    gap = Distance("Center to plane", abs(offset), tuple(face.center), tuple(foot), CENTER_COLOR)
     return Measurement("face-plane", angle, True, (gap,))
 
 
@@ -109,9 +109,9 @@ def _planes(first, second):
     angle, parallel = _angle(first, second)
     if not parallel:
         return Measurement("planes", angle, False, ())
-    offset = float(np.dot(second.centre - first.centre, second.normal))
-    foot = first.centre + offset * second.normal  # the first origin, moved onto the second plane
-    gap = Distance("Between planes", abs(offset), tuple(first.centre), tuple(foot), CENTRE_COLOR)
+    offset = float(np.dot(second.center - first.center, second.normal))
+    foot = first.center + offset * second.normal  # the first origin, moved onto the second plane
+    gap = Distance("Between planes", abs(offset), tuple(first.center), tuple(foot), CENTER_COLOR)
     return Measurement("planes", angle, True, (gap,))
 
 

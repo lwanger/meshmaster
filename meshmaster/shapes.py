@@ -1,22 +1,22 @@
-"""Built-in shapes. Each shape sits on the build plate (z = 0) and is centred on x and y."""
+"""Built-in shapes. Each shape sits on z = 0 and is centered on x and y."""
 import numpy as np
 
 SEGMENTS = 32
 
 
 def _orient_outward(vertices, triangles):
-    centre = vertices.mean(axis=0)
+    center = vertices.mean(axis=0)
     a, b, c = (vertices[triangles[:, i]] for i in range(3))
     normals = np.cross(b - a, c - a)
-    flip = np.einsum("ij,ij->i", normals, (a + b + c) / 3 - centre) < 0
+    flip = np.einsum("ij,ij->i", normals, (a + b + c) / 3 - center) < 0
     triangles = triangles.copy()
     triangles[flip] = triangles[flip][:, [0, 2, 1]]
     return triangles
 
 
-def _fan(ring_indices, centre_index):
+def _fan(ring_indices, center_index):
     n = len(ring_indices)
-    return [(centre_index, ring_indices[i], ring_indices[(i + 1) % n]) for i in range(n)]
+    return [(center_index, ring_indices[i], ring_indices[(i + 1) % n]) for i in range(n)]
 
 
 def box(size):
@@ -40,25 +40,25 @@ def cylinder(diameter, height):
     bottom = _ring(r, 0.0, SEGMENTS)
     top = _ring(r, height, SEGMENTS)
     vertices = np.vstack([bottom, top, [[0, 0, 0]], [[0, 0, height]]])
-    centre_bottom, centre_top = 2 * SEGMENTS, 2 * SEGMENTS + 1
+    center_bottom, center_top = 2 * SEGMENTS, 2 * SEGMENTS + 1
     b = list(range(SEGMENTS))
     t = list(range(SEGMENTS, 2 * SEGMENTS))
     faces = []
     for i in range(SEGMENTS):
         j = (i + 1) % SEGMENTS
         faces += [(b[i], b[j], t[j]), (b[i], t[j], t[i])]
-    faces += _fan(b, centre_bottom) + _fan(t, centre_top)
+    faces += _fan(b, center_bottom) + _fan(t, center_top)
     return vertices, _orient_outward(vertices, np.array(faces))
 
 
 def _pyramid_like(sides, base_radius, height, apex_at_top=True):
     ring = _ring(base_radius, 0.0, sides)
     apex = np.array([[0, 0, height]])
-    centre = np.array([[0, 0, 0]])
-    vertices = np.vstack([ring, apex, centre])
-    apex_i, centre_i = sides, sides + 1
+    center = np.array([[0, 0, 0]])
+    vertices = np.vstack([ring, apex, center])
+    apex_i, center_i = sides, sides + 1
     faces = [(i, (i + 1) % sides, apex_i) for i in range(sides)]
-    faces += _fan(list(range(sides)), centre_i)
+    faces += _fan(list(range(sides)), center_i)
     return vertices, _orient_outward(vertices, np.array(faces))
 
 
@@ -102,7 +102,7 @@ def sphere(diameter):
 
 
 def close_holes(vertices, triangles):
-    """Cap every open boundary loop with a fan of triangles around the loop's centre, so booleans see a closed surface."""
+    """Cap every open boundary loop with a fan of triangles around the loop's center, so booleans see a closed surface."""
     triangles = np.asarray(triangles, dtype=int)
     directed = np.vstack([triangles[:, [0, 1]], triangles[:, [1, 2]], triangles[:, [2, 0]]])
     _, inverse, counts = np.unique(np.sort(directed, axis=1), axis=0, return_inverse=True, return_counts=True)
@@ -131,10 +131,10 @@ def close_holes(vertices, triangles):
             seen.add(cur)
             cur = cap_next[cur]
         new_vertices.append(vertices[loop].mean(axis=0))
-        centre = next_index
+        center = next_index
         next_index += 1
         n = len(loop)
-        new_triangles += [(loop[i], loop[(i + 1) % n], centre) for i in range(n)]
+        new_triangles += [(loop[i], loop[(i + 1) % n], center) for i in range(n)]
     if new_vertices:
         vertices = np.vstack([vertices, np.array(new_vertices)])
         triangles = np.vstack([triangles, np.array(new_triangles, dtype=int)])

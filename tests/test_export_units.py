@@ -18,13 +18,13 @@ def extent_of_file(path):
 
 @pytest.fixture
 def project():
-    project = Project.new()  # centimetres
+    project = Project.new()  # centimeters
     project.add_shape("box", size=(1.0, 1.0, 1.0))
     project.select(project.models)
     return project
 
 
-def test_exporting_in_millimetres_writes_the_numbers_in_millimetres(project, tmp_path):
+def test_exporting_in_millimeters_writes_the_numbers_in_millimeters(project, tmp_path):
     path = tmp_path / "mm.stl"
 
     project.export_stl(path, unit="millimeter")
@@ -40,7 +40,7 @@ def test_exporting_without_a_unit_keeps_the_project_unit(project, tmp_path):
     assert extent_of_file(path) == pytest.approx(1.0, rel=1e-4)
 
 
-def test_exporting_each_model_in_millimetres(project, tmp_path):
+def test_exporting_each_model_in_millimeters(project, tmp_path):
     paths = project.export_selection_separately(tmp_path, unit="millimeter", keep_groups=False)
 
     assert extent_of_file(paths[0]) == pytest.approx(10.0, rel=1e-4)

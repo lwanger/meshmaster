@@ -4,7 +4,7 @@ import pytest
 from meshmaster.shapes import close_holes
 
 
-def test_a_square_hole_is_capped_with_a_fan_around_its_centre():
+def test_a_square_hole_is_capped_with_a_fan_around_its_center():
     vertices = np.array([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]], dtype=float)
     triangles = np.array([[0, 1, 2], [0, 2, 3]])
     # the two triangles form a flat square with one open loop around it; capping adds 4 fan triangles

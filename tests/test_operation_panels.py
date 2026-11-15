@@ -216,8 +216,8 @@ def test_difference_base_can_be_chosen_from_the_selection(window):
     panel.apply()
 
     result = project.models[-1]
-    centre_x = (result.mesh.vertices[:, 0].max() + result.mesh.vertices[:, 0].min()) / 2
-    assert np.isclose(centre_x, 10)
+    center_x = (result.mesh.vertices[:, 0].max() + result.mesh.vertices[:, 0].min()) / 2
+    assert np.isclose(center_x, 10)
 
 
 def test_difference_explains_what_is_kept_and_what_is_cut(window):
@@ -243,7 +243,7 @@ def test_the_base_picker_is_only_shown_for_difference(window):
     assert not panel.base_combo.isHidden()
 
 
-def test_the_difference_option_is_labelled_subtract(window):
+def test_the_difference_option_is_labeled_subtract(window):
     assert window.boolean_panel._radios["difference"].text() == "Subtract"
 
 

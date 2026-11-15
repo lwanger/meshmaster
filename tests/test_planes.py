@@ -59,7 +59,7 @@ def test_the_plane_action_adds_a_plane_from_one_dialog_with_its_label_and_offset
     assert window.plane_list_texts() == ["Plane 1 (XZ at y = 1.50)"]
 
 
-def test_cancelling_the_add_plane_dialog_adds_nothing(window, monkeypatch):
+def test_canceling_the_add_plane_dialog_adds_nothing(window, monkeypatch):
     monkeypatch.setattr(window, "_ask_plane", lambda: None)
 
     window.add_plane_action.trigger()

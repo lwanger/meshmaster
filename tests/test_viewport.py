@@ -36,12 +36,12 @@ def test_the_viewport_draws_every_visible_model(window):
     assert window.viewport.drawn_model_count() == 2
 
 
-def test_selected_models_are_drawn_in_the_selection_colour(window):
+def test_selected_models_are_drawn_in_the_selection_color(window):
     window.project.select([window.project.models[0]])
     window.refresh()
 
-    assert window.viewport.colour_of(window.project.models[0]) == SELECTED_COLOR
-    assert window.viewport.colour_of(window.project.models[1]) == DEFAULT_COLOR
+    assert window.viewport.color_of(window.project.models[0]) == SELECTED_COLOR
+    assert window.viewport.color_of(window.project.models[1]) == DEFAULT_COLOR
 
 
 def test_the_top_view_looks_down_the_z_axis(window):
@@ -184,7 +184,7 @@ def test_a_model_with_no_triangles_is_skipped_without_error(window):
     assert window.viewport.drawn_model_count() == 3
 
 
-def test_the_viewport_shows_labelled_x_y_z_axes(window):
+def test_the_viewport_shows_labeled_x_y_z_axes(window):
     assert window.viewport.axis_labels() == ("X", "Y", "Z")
     assert window.viewport.axis_marker_enabled()
 
@@ -287,8 +287,8 @@ def click(window, x, y, modifiers=None, drag_to=None):
 
 def screen_point(window, model):
     viewport = window.viewport
-    centre = model.mesh.vertices.mean(axis=0)
-    viewport.renderer.SetWorldPoint(*centre, 1.0)
+    center = model.mesh.vertices.mean(axis=0)
+    viewport.renderer.SetWorldPoint(*center, 1.0)
     viewport.renderer.WorldToDisplay()
     x, y, _ = viewport.renderer.GetDisplayPoint()
     ratio = viewport.devicePixelRatioF()

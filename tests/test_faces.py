@@ -223,8 +223,8 @@ def test_a_shift_click_on_a_plane_keeps_the_selected_face(monkeypatch):
         viewport = window.viewport
         monkeypatch.setattr(viewport, "pick_at", lambda x, y: ("plane", plane))
         monkeypatch.setattr(viewport, "pick_face_at", lambda x, y: (None, -1))
-        centre = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
-        QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, centre)
+        center = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
+        QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, center)
 
         assert len(project.face_selection) == 1
         assert [p is plane for p in project.plane_selection] == [True]
@@ -245,9 +245,9 @@ def test_a_shift_press_with_shift_released_before_the_button_still_picks_the_fac
     try:
         window.refresh()
         viewport = window.viewport
-        centre = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
-        QTest.mousePress(viewport, Qt.LeftButton, Qt.ShiftModifier, centre)
-        QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, centre)
+        center = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
+        QTest.mousePress(viewport, Qt.LeftButton, Qt.ShiftModifier, center)
+        QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, center)
         QApplication.processEvents()
 
         assert len(project.face_selection) == 1
@@ -268,8 +268,8 @@ def test_shift_click_on_a_model_picks_the_face_under_the_cursor():
     try:
         window.refresh()
         viewport = window.viewport
-        centre = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
-        QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, centre)
+        center = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
+        QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, center)
         QApplication.processEvents()
 
         assert len(project.face_selection) == 1
@@ -293,12 +293,12 @@ def test_shift_clicking_the_same_face_again_deselects_it():
     try:
         window.refresh()
         viewport = window.viewport
-        centre = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
-        QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, centre)
+        center = QPointF(viewport.width() / 2, viewport.height() / 2).toPoint()
+        QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, center)
         QApplication.processEvents()
         assert len(project.face_selection) == 1
 
-        QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, centre)
+        QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, center)
         QApplication.processEvents()
 
         assert project.face_selection == []
@@ -355,9 +355,9 @@ def test_the_face_stays_selected_after_a_plane_is_added_on_it():
     assert len(project.face_selection) == 1
 
 
-# Speed: the neighbour table is built once per mesh, and big meshes or an option pick single triangles.
+# Speed: the neighbor table is built once per mesh, and big meshes or an option pick single triangles.
 
-def test_the_neighbour_table_is_built_once_per_mesh(monkeypatch):
+def test_the_neighbor_table_is_built_once_per_mesh(monkeypatch):
     import meshmaster.faces as faces
 
     project = Project.new()

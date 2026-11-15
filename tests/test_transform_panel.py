@@ -29,7 +29,7 @@ def window(qapp):
     win.close()
 
 
-def centre(model):
+def center(model):
     pts = model.mesh.vertices
     return (pts.max(axis=0) + pts.min(axis=0)) / 2
 
@@ -53,7 +53,7 @@ def test_move_applies_the_typed_offset_to_the_selection(window):
 
     panel.apply()
 
-    assert np.isclose(centre(a)[0], 2)
+    assert np.isclose(center(a)[0], 2)
 
 
 def test_only_the_radio_selected_operation_is_applied(window):
@@ -65,10 +65,10 @@ def test_only_the_radio_selected_operation_is_applied(window):
 
     panel.apply()
 
-    assert np.isclose(centre(a)[0], 0)
+    assert np.isclose(center(a)[0], 0)
 
 
-def test_rotate_turns_the_group_about_its_centre_when_transform_group_is_on(window):
+def test_rotate_turns_the_group_about_its_center_when_transform_group_is_on(window):
     project = window.project
     a, b = project.models
     project.group([a, b], name="Pair")
@@ -80,7 +80,7 @@ def test_rotate_turns_the_group_about_its_centre_when_transform_group_is_on(wind
 
     panel.apply()
 
-    assert np.allclose(centre(a), [10, 0, 0.5], atol=1e-6)
+    assert np.allclose(center(a), [10, 0, 0.5], atol=1e-6)
 
 
 def test_scale_with_uniform_uses_one_factor(window):

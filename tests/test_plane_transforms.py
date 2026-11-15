@@ -32,7 +32,7 @@ def test_rotating_a_plane_tilts_it_and_it_is_named_transformed():
     assert plane.name == "Plane 1 (transformed)"
 
 
-def test_rotating_two_planes_turns_them_about_their_common_centre():
+def test_rotating_two_planes_turns_them_about_their_common_center():
     project = Project.new()
     first = project.add_plane("x", 2.0)   # origin (2, 0, 0)
     second = project.add_plane("x", -2.0)  # origin (-2, 0, 0)

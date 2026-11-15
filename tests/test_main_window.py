@@ -277,16 +277,16 @@ def test_changing_the_base_moves_the_tags(window):
     assert [row.tag.text() for row in window._rows] == ["[subtracted]", "[kept]", "[subtracted]"]
 
 
-def test_kept_and_cut_models_are_coloured_in_the_viewport(window):
-    from meshmaster.viewport import CUT_COLOUR, KEPT_COLOUR
+def test_kept_and_cut_models_are_colored_in_the_viewport(window):
+    from meshmaster.viewport import CUT_COLOR, KEPT_COLOR
 
     window.project.select_all()
     window.refresh()
     window.boolean_panel.set_operation("difference")
     window.boolean_panel.set_base(window.project.models[0])
 
-    assert window.viewport.colour_of(window.project.models[0]) == KEPT_COLOUR
-    assert window.viewport.colour_of(window.project.models[1]) == CUT_COLOUR
+    assert window.viewport.color_of(window.project.models[0]) == KEPT_COLOR
+    assert window.viewport.color_of(window.project.models[1]) == CUT_COLOR
 
 
 def test_the_right_panel_fits_its_contents_without_clipping(window):
@@ -299,7 +299,7 @@ def test_the_right_panel_fits_its_contents_without_clipping(window):
 
 
 def test_undoing_a_subtract_restores_the_kept_and_subtracted_tags(qapp):
-    from meshmaster.viewport import CUT_COLOUR, KEPT_COLOUR
+    from meshmaster.viewport import CUT_COLOR, KEPT_COLOR
 
     project = Project.new()
     project.add_shape("box")
@@ -321,8 +321,8 @@ def test_undoing_a_subtract_restores_the_kept_and_subtracted_tags(qapp):
     win._undo()
 
     assert [row.tag.text() for row in win._rows] == ["[kept]", "[subtracted]"]
-    assert win.viewport.colour_of(win.project.models[0]) == KEPT_COLOUR
-    assert win.viewport.colour_of(win.project.models[1]) == CUT_COLOUR
+    assert win.viewport.color_of(win.project.models[0]) == KEPT_COLOR
+    assert win.viewport.color_of(win.project.models[1]) == CUT_COLOR
     win.close()
 
 

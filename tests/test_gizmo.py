@@ -12,7 +12,7 @@ from meshmaster.gizmo import Gizmo, move_vector, rotate_angle, scale_factors
 from meshmaster.project import Project
 
 VIEW = np.array([0.0, 0.0, -1.0])  # looking straight down
-CENTRE = np.zeros(3)
+CENTER = np.zeros(3)
 
 
 def ray(x, y, z=10.0):
@@ -41,22 +41,22 @@ class FakeView:
 # The drag maths. Each case has an answer worked out by hand.
 
 def test_moving_along_an_axis_follows_the_mouse_along_that_axis():
-    v = move_vector(("axis", 0), CENTRE, VIEW, ray(0, 0), ray(2, 5))
+    v = move_vector(("axis", 0), CENTER, VIEW, ray(0, 0), ray(2, 5))
     assert np.allclose(v, [2, 0, 0])
 
 
 def test_a_free_move_slides_in_the_plane_facing_the_view():
-    v = move_vector(("free",), CENTRE, VIEW, ray(0, 0), ray(2, 1))
+    v = move_vector(("free",), CENTER, VIEW, ray(0, 0), ray(2, 1))
     assert np.allclose(v, [2, 1, 0])
 
 
 def test_shift_with_an_axis_moves_in_the_plane_perpendicular_to_it():
-    v = move_vector(("plane", 0), CENTRE, VIEW, sideways(1, 0), sideways(2, 3))
+    v = move_vector(("plane", 0), CENTER, VIEW, sideways(1, 0), sideways(2, 3))
     assert np.allclose(v, [0, 1, 3])  # the plane x = 0 is hit at (0, 1, 0), then at (0, 2, 3)
 
 
 def test_rotating_about_z_by_a_quarter_turn_is_ninety_degrees_counterclockwise():
-    axis, degrees = rotate_angle(("axis", 2), CENTRE, VIEW, ray(1, 0), ray(0, 1))
+    axis, degrees = rotate_angle(("axis", 2), CENTER, VIEW, ray(1, 0), ray(0, 1))
     assert np.allclose(axis, [0, 0, 1])
     assert degrees == pytest.approx(90.0)
 
@@ -65,24 +65,24 @@ HALF = np.array([1.0, 1.0, 1.0])  # the selection reaches 1 unit each way from i
 
 
 def test_scaling_along_an_axis_grows_that_side_by_the_distance_dragged():
-    factors = scale_factors(("axis", 0), CENTRE, VIEW, ray(2, 0), ray(4, 0), HALF)
+    factors = scale_factors(("axis", 0), CENTER, VIEW, ray(2, 0), ray(4, 0), HALF)
     assert np.allclose(factors, [3, 1, 1])  # dragged out by 2: the half size goes from 1 to 3
 
 
 def test_a_free_scale_is_uniform():
-    factors = scale_factors(("free",), CENTRE, VIEW, ray(1, 0), ray(2, 0), HALF)
+    factors = scale_factors(("free",), CENTER, VIEW, ray(1, 0), ray(2, 0), HALF)
     expected = (np.sqrt(3) + 1) / np.sqrt(3)  # the corner is sqrt(3) away; dragged out by 1
     assert np.allclose(factors, [expected] * 3)
 
 
 def test_shift_with_an_axis_scales_in_the_plane_perpendicular_to_it():
-    factors = scale_factors(("plane", 0), CENTRE, VIEW, sideways(1, 0), sideways(2, 0), HALF)
+    factors = scale_factors(("plane", 0), CENTER, VIEW, sideways(1, 0), sideways(2, 0), HALF)
     expected = (np.sqrt(2) + 1) / np.sqrt(2)  # the corner in the YZ plane is sqrt(2) away; dragged out by 1
     assert np.allclose(factors, [1, expected, expected])
 
 
 def test_a_scale_that_would_flip_the_shape_is_held_at_a_small_positive_factor():
-    factors = scale_factors(("axis", 0), CENTRE, VIEW, ray(2, 0), ray(-1, 0), HALF)
+    factors = scale_factors(("axis", 0), CENTER, VIEW, ray(2, 0), ray(-1, 0), HALF)
     assert np.all(factors > 0)
 
 
@@ -90,7 +90,7 @@ def test_a_flattened_shape_scales_back_out_with_an_ordinary_drag():
     thin = np.array([1.0, 1.0, 0.005])
     side = (np.array([-4.0, 0.0, 0.2]), np.array([1.0, 0.0, 0.0]))  # passes the Z axis at height 0.2
     higher = (np.array([-4.0, 0.0, 0.7]), np.array([1.0, 0.0, 0.0]))
-    factors = scale_factors(("axis", 2), CENTRE, VIEW, side, higher, thin)
+    factors = scale_factors(("axis", 2), CENTER, VIEW, side, higher, thin)
     assert factors[2] == pytest.approx(101.0)  # half size 0.005 grows by 0.5 to 0.505
 
 
@@ -147,7 +147,7 @@ def test_the_handles_follow_a_move_while_it_is_dragged():
 
 # The controls on screen.
 
-def test_the_move_handles_are_the_three_axes_and_a_centre():
+def test_the_move_handles_are_the_three_axes_and_a_center():
     project = Project.new()
     box = project.add_shape("box")
     project.select_items([box])
@@ -175,7 +175,7 @@ def test_grabbing_an_arrow_tip_moves_the_selection_along_that_axis_and_undoes_in
     assert box.mesh.vertices[:, 0].min() == pytest.approx(-0.5)
 
 
-def test_holding_x_while_dragging_the_centre_constrains_the_move_to_x():
+def test_holding_x_while_dragging_the_center_constrains_the_move_to_x():
     project = Project.new()
     box = project.add_shape("box")
     project.select_items([box])
@@ -283,7 +283,7 @@ def test_a_shift_click_on_a_handle_still_picks_the_face_under_it(shown_window):
 
     window, project, box = shown_window
     viewport = window.viewport
-    x, y = viewport.to_display(window.gizmo.handles()[3].polyline[0])  # the centre handle
+    x, y = viewport.to_display(window.gizmo.handles()[3].polyline[0])  # the center handle
 
     QTest.mouseClick(viewport, Qt.LeftButton, Qt.ShiftModifier, QPoint(round(x), round(y)))
 

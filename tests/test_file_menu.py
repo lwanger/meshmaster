@@ -142,7 +142,7 @@ def test_a_clean_project_does_not_ask(window, tmp_path, monkeypatch):
     assert window.project.models == []
 
 
-def test_closing_the_window_asks_and_can_be_cancelled(window, monkeypatch):
+def test_closing_the_window_asks_and_can_be_canceled(window, monkeypatch):
     from PySide6.QtGui import QCloseEvent
 
     monkeypatch.setattr(MainWindow, "_choose_unsaved", lambda self: "cancel")

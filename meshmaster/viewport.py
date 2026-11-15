@@ -13,11 +13,11 @@ from meshmaster import geometry
 
 DEFAULT_COLOR = "#b8c4d6"
 SELECTED_COLOR = "#f0a040"
-# Subtract: kept models use the selected colour, cut models are red.
-KEPT_COLOUR = SELECTED_COLOR
-CUT_COLOUR = "#d7301f"
-PLANE_COLOUR = "#5b8fd6"
-PLANE_SELECTED_COLOUR = "#f0a040"
+# Subtract: kept models use the selected color, cut models are red.
+KEPT_COLOR = SELECTED_COLOR
+CUT_COLOR = "#d7301f"
+PLANE_COLOR = "#5b8fd6"
+PLANE_SELECTED_COLOR = "#f0a040"
 
 # Direction the camera sits in (from the focus point) and the screen-up direction, for each standard view.
 STANDARD_VIEWS = {
@@ -61,8 +61,8 @@ def move_display(display, matrix):
     return True
 
 
-def _hex_to_rgb(colour):
-    return tuple(int(colour[i:i + 2], 16) / 255 for i in (1, 3, 5))
+def _hex_to_rgb(color):
+    return tuple(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
 
 
 class Viewport(QtInteractor):
@@ -91,7 +91,7 @@ class Viewport(QtInteractor):
         self.gizmo = None  # set by the window: the on-screen move, rotate and scale controls
         self._dragged = []  # what is drawn that a handle drag is moving by its matrix
         self._styles = {}
-        self._plane_actors, self._planes, self._plane_colours = {}, {}, {}
+        self._plane_actors, self._planes, self._plane_colors = {}, {}, {}
         self._gizmo_actors = []
         self._gizmo_drag = False
         self._held_letter = None  # X, Y or Z while held: constrains a drag
@@ -130,7 +130,7 @@ class Viewport(QtInteractor):
         self._measurement = None
         self._measure_actors = []
         self.setFocusPolicy(Qt.StrongFocus)  # so the arrow and zoom keys reach the view
-        self._colours = {}
+        self._colors = {}
         self._shaded = {}
         self._display_cache = {}
         self._pan_from = None
@@ -260,7 +260,7 @@ class Viewport(QtInteractor):
         return None, None
 
     def show_measurement(self, measurement):
-        """Draw the measurement lines between two faces, each in its colour. None clears them."""
+        """Draw the measurement lines between two faces, each in its color. None clears them."""
         self._measurement = measurement
         for actor in self._measure_actors:
             self._overlay.RemoveActor(actor)
@@ -276,7 +276,7 @@ class Viewport(QtInteractor):
                 actor = vtkActor()
                 mapper = vtkPolyDataMapper()
                 mapper.SetInputData(line)
-                mapper.ScalarVisibilityOff()  # one solid colour along the line, not a blend of point colours
+                mapper.ScalarVisibilityOff()  # one solid color along the line, not a blend of point colors
                 actor.SetMapper(mapper)
                 actor.GetProperty().SetColor(*_hex_to_rgb(distance.color))
                 actor.GetProperty().SetLineWidth(4)
@@ -364,7 +364,7 @@ class Viewport(QtInteractor):
         self.show_gizmo()
 
     def _projection(self):
-        """World to normalised screen coordinates (-1 to 1), from the camera and the widget's shape. Worked
+        """World to normalized screen coordinates (-1 to 1), from the camera and the widget's shape. Worked
         out here, not by the render window, so it does not depend on the window's pixel scaling."""
         aspect = self.width() / max(self.height(), 1)
         matrix = self.renderer.GetActiveCamera().GetCompositeProjectionTransformMatrix(aspect, -1.0, 1.0)
@@ -400,7 +400,7 @@ class Viewport(QtInteractor):
                 mapper.SetInputData(mesh)
                 mapper.ScalarVisibilityOff()
                 actor.SetMapper(mapper)
-                actor.GetProperty().SetColor(*_hex_to_rgb(handle.colour))
+                actor.GetProperty().SetColor(*_hex_to_rgb(handle.color))
                 actor.GetProperty().SetLineWidth(3)
                 actor.GetProperty().SetPointSize(14)
                 actor.GetProperty().SetRenderPointsAsSpheres(True)
@@ -493,11 +493,11 @@ class Viewport(QtInteractor):
             for model in visible:
                 key = id(model)
                 if key in kept_ids:
-                    colour = KEPT_COLOUR
+                    color = KEPT_COLOR
                 elif key in cut_ids:
-                    colour = CUT_COLOUR
+                    color = CUT_COLOR
                 else:
-                    colour = SELECTED_COLOR if key in selected else DEFAULT_COLOR
+                    color = SELECTED_COLOR if key in selected else DEFAULT_COLOR
                 style = "wireframe" if model.wireframe else "surface"
                 self._follow_move(project, model)
                 cached = self._display_cache.get(key)
@@ -506,26 +506,26 @@ class Viewport(QtInteractor):
                     if key in self._actors:
                         self._undraw(key)
                     display = cached[1] if current else build_display(model.mesh)
-                    self._actors[key] = self.add_mesh(display, color=colour, smooth_shading=True, specular=0.3,
+                    self._actors[key] = self.add_mesh(display, color=color, smooth_shading=True, specular=0.3,
                                                       show_edges=False, style=style, reset_camera=False,
                                                       render=False)
                     self._display_cache[key] = (model.mesh, display)
                     self._styles[key] = style
                     self._shaded[key] = "Normals" in display.point_data
-                elif self._colours.get(key) != colour:
-                    self._actors[key].prop.color = colour
+                elif self._colors.get(key) != color:
+                    self._actors[key].prop.color = color
                 self._models[key] = model
-                self._colours[key] = colour
+                self._colors[key] = color
             for actor in self._plane_actors.values():
                 self.remove_actor(actor, reset_camera=False, render=False)
-            self._plane_actors, self._planes, self._plane_colours = {}, {}, {}
+            self._plane_actors, self._planes, self._plane_colors = {}, {}, {}
             for plane in project.planes:
                 if plane.hidden:
                     continue
-                colour = PLANE_SELECTED_COLOUR if any(plane is p for p in project.plane_selection) else PLANE_COLOUR
-                self._plane_actors[id(plane)] = self._add_plane(plane, project.models, colour)
+                color = PLANE_SELECTED_COLOR if any(plane is p for p in project.plane_selection) else PLANE_COLOR
+                self._plane_actors[id(plane)] = self._add_plane(plane, project.models, color)
                 self._planes[id(plane)] = plane
-                self._plane_colours[id(plane)] = colour
+                self._plane_colors[id(plane)] = color
             self.show_face_selection(self._faces)
             self.show_measurement(self._measurement)
             self.show_gizmo()
@@ -537,7 +537,7 @@ class Viewport(QtInteractor):
 
     def _undraw(self, key):
         self.remove_actor(self._actors.pop(key), reset_camera=False, render=False)
-        for record in (self._models, self._colours, self._styles, self._shaded):
+        for record in (self._models, self._colors, self._styles, self._shaded):
             record.pop(key, None)
 
     def _follow_move(self, project, model):
@@ -599,13 +599,13 @@ class Viewport(QtInteractor):
 
     @staticmethod
     def _plane_frame(plane, models):
-        """The square's centre on the plane, its size, and its normal, from the models' extent."""
+        """The square's center on the plane, its size, and its normal, from the models' extent."""
         points = np.vstack([m.mesh.vertices for m in models]) if models else np.zeros((1, 3))
         low, high = points.min(axis=0), points.max(axis=0)
-        centre = (low + high) / 2
+        center = (low + high) / 2
         size = float((high - low).max()) * 1.5 or 2.0
         normal = plane.normal
-        origin = centre - ((centre - plane.origin) @ normal) * normal  # the centre, moved onto the plane
+        origin = center - ((center - plane.origin) @ normal) * normal  # the center, moved onto the plane
         return origin, size, normal
 
     @staticmethod
@@ -622,11 +622,11 @@ class Viewport(QtInteractor):
         """The point at the middle of a plane's square."""
         return self._plane_frame(plane, models)[0]
 
-    def _add_plane(self, plane, models, colour):
+    def _add_plane(self, plane, models, color):
         """A translucent square through the plane, sized to the models so it can be seen beside them."""
         origin, size, normal = self._plane_frame(plane, models)
         square = pv.Plane(center=origin, direction=normal, i_size=size, j_size=size)
-        return self.add_mesh(square, color=colour, opacity=0.25, show_edges=False, reset_camera=False, render=False)
+        return self.add_mesh(square, color=color, opacity=0.25, show_edges=False, reset_camera=False, render=False)
 
     def point_in_view(self, point):
         """True when the point is inside the visible part of the view, not behind the camera."""
@@ -665,7 +665,7 @@ class Viewport(QtInteractor):
         if self.scene_in_view(models, planes):
             return
         low, high = self._scene_bounds(models, planes)
-        centre = (low + high) / 2
+        center = (low + high) / 2
         radius = max(float(np.linalg.norm(high - low)) / 2, 1e-6)
         camera = self.renderer.GetActiveCamera()
         position = np.array(camera.GetPosition(), dtype=float)
@@ -679,22 +679,22 @@ class Viewport(QtInteractor):
         aspect = width / height if width > 0 and height > 0 else 4 / 3
         horizontal = np.arctan(np.tan(vertical) * aspect)
         distance = radius / np.sin(min(vertical, horizontal)) * 1.1
-        camera.SetFocalPoint(*centre)
-        camera.SetPosition(*(centre + direction * distance))
+        camera.SetFocalPoint(*center)
+        camera.SetPosition(*(center + direction * distance))
         self._fit_clipping()
         self.render()
 
     def drawn_plane_count(self):
         return len(self._plane_actors)
 
-    def plane_colour_of(self, plane):
-        return self._plane_colours.get(id(plane))
+    def plane_color_of(self, plane):
+        return self._plane_colors.get(id(plane))
 
     def drawn_model_count(self):
         return len(self._actors)
 
-    def colour_of(self, model):
-        return self._colours.get(id(model))
+    def color_of(self, model):
+        return self._colors.get(id(model))
 
     def is_shaded(self, model):
         return self._shaded.get(id(model), False)

@@ -379,7 +379,7 @@ class Project:
         return self._measured[2]
 
     def add_plane_on_face(self, offset=0.0):
-        """A plane through the centre of the one selected face, parallel to it, facing the same way.
+        """A plane through the center of the one selected face, parallel to it, facing the same way.
         The offset moves it along the face normal (positive is the way the face faces)."""
         if len(self.face_selection) != 1:
             raise ValueError("Select one face first.")
@@ -551,7 +551,7 @@ class Project:
             if pairs:
                 names = ", ".join(f"part {i + 1} and part {j + 1}" for i, j in pairs)
                 raise ValueError(f"{model.name} is made of parts that cut through each other ({names}), so it "
-                                 "cannot be combined. Fix the model in your modelling tool so its parts do not "
+                                 "cannot be combined. Fix the model in your modeling tool so its parts do not "
                                  "overlap, then import it again.")
         if operation == "difference":
             if isinstance(base, Group):
@@ -669,7 +669,7 @@ class Project:
     def mirror(self, axis=None, plane=None):
         """Add a mirrored copy of each selected model and select the copies. The originals stay where they are.
 
-        The mirror is across the plane given, or else across the axis (x, y or z) through the centre of the
+        The mirror is across the plane given, or else across the axis (x, y or z) through the center of the
         selection. Each copy joins the groups its original is in."""
         if not self.selection:
             raise ValueError("nothing selected to mirror")
@@ -869,8 +869,8 @@ class Project:
         return model
 
     def _write_stl(self, models, path, binary, unit=None):
-        """Write the models in `unit`. STL files carry no unit, and slicers read the numbers as millimetres,
-        so a file written in centimetres shows up a tenth of its size."""
+        """Write the models in `unit`. STL files carry no unit, and slicers read the numbers as millimeters,
+        so a file written in centimeters shows up a tenth of its size."""
         vertices, triangles, offset = [], [], 0
         for model in models:
             vertices.append(model.mesh.vertices)

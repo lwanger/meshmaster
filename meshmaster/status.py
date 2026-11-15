@@ -23,18 +23,18 @@ def summarize(project, warn_mb=25.0):
 
 UNIT_SHORT = {"millimeter": "mm", "centimeter": "cm", "inch": "in"}
 MEASURE_EMPTY = "Select two faces (polygons) or planes to measure."
-MEASURE_WIDTH_SAMPLE = "Angle 180.0°   Minimum 999.99 cm   Maximum 999.99 cm   Centre to centre 999.99 cm"
+MEASURE_WIDTH_SAMPLE = "Angle 180.0°   Minimum 999.99 cm   Maximum 999.99 cm   Center to center 999.99 cm"
 
 
 def measure_status(measurement, unit):
-    """The readings for the status line, each in its colour, labelled and in the project unit."""
+    """The readings for the status line, each in its color, labeled and in the project unit."""
     if measurement is None:
         return MEASURE_EMPTY
     readings = [("Angle", f"{measurement.angle:.1f}°", ANGLE_COLOR)]
     readings += [(d.label, f"{d.value:.2f} {unit}", d.color) for d in measurement.distances]
     return "&nbsp;&nbsp;&nbsp;".join(
-        f'<span style="color:{colour}; font-weight:600;">{label} {text}</span>'
-        for label, text, colour in readings)
+        f'<span style="color:{color}; font-weight:600;">{label} {text}</span>'
+        for label, text, color in readings)
 
 
 def format_status(summary):

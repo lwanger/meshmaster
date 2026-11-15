@@ -49,18 +49,18 @@ def test_a_collapsed_group_stays_collapsed_when_renamed_and_does_not_fold_its_na
 
 # B11: closing the window stopped a running boolean before asking about unsaved changes.
 
-def test_cancelling_the_close_leaves_a_running_boolean_alone(window, monkeypatch):
+def test_canceling_the_close_leaves_a_running_boolean_alone(window, monkeypatch):
     window.project.add_shape("box")  # an unsaved change
-    cancelled = []
-    monkeypatch.setattr(window, "_cancel_boolean", lambda: cancelled.append(1))
+    canceled = []
+    monkeypatch.setattr(window, "_cancel_boolean", lambda: canceled.append(1))
     monkeypatch.setattr(window, "_choose_unsaved", lambda: "cancel")
 
     window.show()
     window.close()
 
     assert window.isVisible()
-    assert cancelled == []
+    assert canceled == []
 
     monkeypatch.setattr(window, "_choose_unsaved", lambda: "discard")
     window.close()
-    assert cancelled == [1]
+    assert canceled == [1]

@@ -8,7 +8,7 @@ import pytest
 from meshmaster.project import Project
 
 
-def centre_of(model):
+def center_of(model):
     v = model.mesh.vertices
     return (v.max(axis=0) + v.min(axis=0)) / 2
 
@@ -19,7 +19,7 @@ def moved_box(project, x):
     return box
 
 
-def test_mirror_across_an_axis_through_the_selection_centre_puts_a_symmetric_copy_on_top():
+def test_mirror_across_an_axis_through_the_selection_center_puts_a_symmetric_copy_on_top():
     project = Project.new()
     box = moved_box(project, 5.0)
     project.select([box])
@@ -27,10 +27,10 @@ def test_mirror_across_an_axis_through_the_selection_centre_puts_a_symmetric_cop
     project.mirror(axis="x")
 
     assert len(project.models) == 2
-    assert centre_of(box)[0] == pytest.approx(5.0)  # the original stays put
+    assert center_of(box)[0] == pytest.approx(5.0)  # the original stays put
     copy = project.selection[0]
     assert copy is not box
-    assert centre_of(copy)[0] == pytest.approx(5.0)  # the box is symmetric about its own centre
+    assert center_of(copy)[0] == pytest.approx(5.0)  # the box is symmetric about its own center
 
 
 def test_the_mirrored_copy_has_its_surface_pointing_outward():
@@ -52,7 +52,7 @@ def test_mirror_across_a_plane_in_the_project():
     project.mirror(plane=plane)
 
     copy = project.selection[0]
-    assert centre_of(copy)[0] == pytest.approx(-3.0)  # reflected across x = 1
+    assert center_of(copy)[0] == pytest.approx(-3.0)  # reflected across x = 1
 
 
 def test_undoing_a_mirror_removes_the_copies():
@@ -93,7 +93,7 @@ def test_the_mirror_panel_mirrors_the_selected_models_across_the_selected_plane(
         panel.apply()
 
         assert len(project.models) == 2
-        assert centre_of(project.selection[0])[0] == pytest.approx(-3.0)  # reflected across x = 1
+        assert center_of(project.selection[0])[0] == pytest.approx(-3.0)  # reflected across x = 1
     finally:
         window.close()
 

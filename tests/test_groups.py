@@ -3,7 +3,7 @@ import numpy as np
 from meshmaster.project import Project
 
 
-def centre(model):
+def center(model):
     pts = model.mesh.vertices
     return (pts.max(axis=0) + pts.min(axis=0)) / 2
 
@@ -45,8 +45,8 @@ def test_transforming_a_grouped_model_moves_the_whole_group():
 
     project.translate(x=2)
 
-    assert np.isclose(centre(a)[0], 2)
-    assert np.isclose(centre(b)[0], 12)
+    assert np.isclose(center(a)[0], 2)
+    assert np.isclose(center(b)[0], 12)
 
 
 def test_with_transform_group_off_only_the_selected_model_moves():
@@ -57,19 +57,19 @@ def test_with_transform_group_off_only_the_selected_model_moves():
 
     project.translate(x=2)
 
-    assert np.isclose(centre(a)[0], 2)
-    assert np.isclose(centre(b)[0], 10)
+    assert np.isclose(center(a)[0], 2)
+    assert np.isclose(center(b)[0], 10)
 
 
-def test_rotating_a_group_turns_it_about_the_group_centre():
+def test_rotating_a_group_turns_it_about_the_group_center():
     project, a, b = two_boxes_ten_apart()
     project.group([a, b])
     project.select([a])
 
     project.rotate("z", 180)
 
-    # Group centre is x = 5, so a box centred at x = 0 moves to x = 10.
-    assert np.allclose(centre(a), [10, 0, 0.5], atol=1e-6)
+    # Group center is x = 5, so a box centered at x = 0 moves to x = 10.
+    assert np.allclose(center(a), [10, 0, 0.5], atol=1e-6)
 
 
 def test_ungrouping_keeps_the_models_and_removes_the_group():

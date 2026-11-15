@@ -514,13 +514,13 @@ class MainWindow(QMainWindow):
     def export_selection_to(self, path, binary=True, unit=None):
         self.project.export_stl(path, binary=binary, unit=unit)
 
-    STL_UNITS = ["millimeter", "centimeter", "inch"]  # millimetre first: slicers read STL numbers as millimetres
+    STL_UNITS = ["millimeter", "centimeter", "inch"]  # millimeter first: slicers read STL numbers as millimeters
 
     def export_each_to(self, folder, keep_groups=True, binary=True, unit=None):
         self.project.export_selection_separately(folder, binary=binary, keep_groups=keep_groups, unit=unit)
 
     def _ask_stl_unit(self):
-        """The unit to write the numbers in, or None if cancelled."""
+        """The unit to write the numbers in, or None if canceled."""
         unit, ok = QInputDialog.getItem(self, "Export units", "Write the numbers in:", self.STL_UNITS, 0, False)
         return unit if ok else None
 
@@ -807,7 +807,7 @@ class MainWindow(QMainWindow):
         self.viewport.frame_scene(self.project.models, self.project.planes)
 
     def _ask_plane(self):
-        """One dialog for the plane's kind and its offset. Returns (label, offset), or None if cancelled."""
+        """One dialog for the plane's kind and its offset. Returns (label, offset), or None if canceled."""
         dialog = QDialog(self)
         dialog.setWindowTitle("Add plane")
         kind = QComboBox()
@@ -898,8 +898,8 @@ class MainWindow(QMainWindow):
     def _update_status(self):
         summary = summarize(self.project, warn_mb=Preferences.defaults().size_warning_mb)
         self._status_label.setText(format_status(summary))
-        colour = "#a03030" if summary["over_warning"] else "#1d1d1b"
-        self._status_label.setStyleSheet(f"color: {colour};")
+        color = "#a03030" if summary["over_warning"] else "#1d1d1b"
+        self._status_label.setStyleSheet(f"color: {color};")
 
     def _sync_headers(self):
         models = self.project.models

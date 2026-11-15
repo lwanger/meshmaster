@@ -85,7 +85,7 @@ def test_a_worker_finishes_with_the_kernel_result():
     assert len(outcome[2]) == 24
 
 
-def test_cancelling_a_worker_stops_it_and_reports_nothing():
+def test_canceling_a_worker_stops_it_and_reports_nothing():
     project = Project.new()
     cone = project.add_shape("cone")
     sphere = project.add_shape("sphere")
@@ -95,7 +95,7 @@ def test_cancelling_a_worker_stops_it_and_reports_nothing():
 
     worker.cancel()
 
-    assert worker.cancelled is True
+    assert worker.canceled is True
     assert worker.poll() is None
     assert worker.running() is False
 

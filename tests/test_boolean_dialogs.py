@@ -57,7 +57,7 @@ def test_a_small_boolean_runs_in_the_background_and_replaces_the_models(window):
     assert window.project.models[0].name.startswith("Union")
 
 
-def test_cancelling_a_boolean_leaves_the_models_and_undo_alone(window):
+def test_canceling_a_boolean_leaves_the_models_and_undo_alone(window):
     window.project.select_all()
     window.refresh()
     before = [m for m in window.project.models]

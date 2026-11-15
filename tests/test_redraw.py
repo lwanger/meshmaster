@@ -50,7 +50,7 @@ def test_a_refresh_draws_the_view_once(scene):
     assert window.viewport.render_count - before == 1
 
 
-def test_a_selection_change_recolours_the_drawn_model_without_making_it_again(scene, builds):
+def test_a_selection_change_recolors_the_drawn_model_without_making_it_again(scene, builds):
     window, project, sphere, box = scene
     viewport = window.viewport
     drawn = {id(m): viewport._actors[id(m)] for m in (sphere, box)}
@@ -60,7 +60,7 @@ def test_a_selection_change_recolours_the_drawn_model_without_making_it_again(sc
 
     assert builds == []
     assert viewport._actors[id(box)] is drawn[id(box)] and viewport._actors[id(sphere)] is drawn[id(sphere)]
-    assert viewport.colour_of(box) == SELECTED_COLOR
+    assert viewport.color_of(box) == SELECTED_COLOR
     assert np.allclose(drawn[id(box)].GetProperty().GetColor(), viewport_module._hex_to_rgb(SELECTED_COLOR), atol=0.01)
 
 

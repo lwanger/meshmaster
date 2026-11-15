@@ -457,7 +457,7 @@ class ArrayPanel(_Panel):
             self.layout_.addLayout(row)
         self._hint = QLabel(
             "Count is how many copies along each axis, including the original. "
-            "Gap is the space between neighbouring copies, in the project unit. "
+            "Gap is the space between neighboring copies, in the project unit. "
             "A gap of 0 means the copies touch."
         )
         self._hint.setWordWrap(True)

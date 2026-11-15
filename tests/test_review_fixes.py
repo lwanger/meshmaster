@@ -1,4 +1,4 @@
-"""Bugs found in the November review. Each test names the behaviour that was wrong."""
+"""Bugs found in the November review. Each test names the behavior that was wrong."""
 import json
 import os
 
