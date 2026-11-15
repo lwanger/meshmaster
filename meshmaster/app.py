@@ -30,8 +30,10 @@ from PySide6.QtWidgets import (
 )
 
 
-def eye_icon(visible, color=QColor("#3d4450")):
+def eye_icon(visible, color=None):
     """An open eye when visible, an eye with a slash when hidden."""
+    if color is None:
+        color = QColor(theme.current.icon)
     pixmap = QPixmap(18, 18)
     pixmap.fill(Qt.transparent)
     painter = QPainter(pixmap)
@@ -51,7 +53,7 @@ def eye_icon(visible, color=QColor("#3d4450")):
 from meshmaster.booleans import BooleanWorker
 from meshmaster.operation_panels import (ArrayPanel, BooleanPanel, MirrorPanel, ShapePanel,
                                          SplitPanel)
-from meshmaster import __version__
+from meshmaster import __version__, theme
 from meshmaster.preferences import Preferences
 from meshmaster.project import Project
 from meshmaster.gizmo import Gizmo
@@ -102,7 +104,7 @@ class ModelRow(QWidget):
             font.setBold(True)
             self.label.setFont(font)
         self.tag = QLabel(f"[{tag}]" if tag else "")
-        self.tag.setStyleSheet("color: #55554f; font-size: 12px;")
+        self.tag.setStyleSheet(theme.hint_style())
         self.wire = QToolButton()
         self.wire.setText("Wire")
         self.wire.setCheckable(True)
@@ -214,7 +216,7 @@ class MainWindow(QMainWindow):
             if i < len(sections) - 1:
                 line = QFrame()
                 line.setFrameShape(QFrame.HLine)
-                line.setStyleSheet("background: black; min-height: 2px; max-height: 2px; border: none;")
+                line.setStyleSheet(theme.separator_style())
                 self.separators.append(line)
                 column_layout.addWidget(line)
         column_layout.addStretch(1)
@@ -935,8 +937,7 @@ class MainWindow(QMainWindow):
     def _update_status(self):
         summary = summarize(self.project, warn_mb=Preferences.defaults().size_warning_mb)
         self._status_label.setText(format_status(summary))
-        color = "#a03030" if summary["over_warning"] else "#1d1d1b"
-        self._status_label.setStyleSheet(f"color: {color};")
+        self._status_label.setStyleSheet(theme.error_style() if summary["over_warning"] else theme.text_style())
 
     def _sync_headers(self):
         models = self.project.models

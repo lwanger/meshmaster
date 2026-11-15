@@ -9,15 +9,16 @@ from pyvistaqt import QtInteractor
 from vtkmodules.vtkCommonMath import vtkMatrix4x4
 from vtkmodules.vtkRenderingCore import vtkActor, vtkCellPicker, vtkPolyDataMapper, vtkRenderer
 
-from meshmaster import geometry
+from meshmaster import geometry, theme
 
-DEFAULT_COLOR = "#b8c4d6"
-SELECTED_COLOR = "#f0a040"
+# New code should read theme.current; these names stay for existing imports.
+DEFAULT_COLOR = theme.LIGHT.model
+SELECTED_COLOR = theme.LIGHT.selected
 # Subtract: kept models use the selected color, cut models are red.
-KEPT_COLOR = SELECTED_COLOR
-CUT_COLOR = "#d7301f"
-PLANE_COLOR = "#5b8fd6"
-PLANE_SELECTED_COLOR = "#f0a040"
+KEPT_COLOR = theme.LIGHT.kept
+CUT_COLOR = theme.LIGHT.cut
+PLANE_COLOR = theme.LIGHT.plane
+PLANE_SELECTED_COLOR = theme.LIGHT.plane_selected
 
 # Direction the camera sits in (from the focus point) and the screen-up direction, for each standard view.
 STANDARD_VIEWS = {
@@ -114,7 +115,7 @@ class Viewport(QtInteractor):
             self.mode_buttons[label] = button
         # Says what the keys do; while a key is held during a drag, says what the drag is kept to.
         self.mode_hint = QLabel(self.MODE_HINT)
-        self.mode_hint.setStyleSheet("background: rgba(255, 255, 255, 200); color: #1d1d1b; padding: 2px 6px;")
+        self.mode_hint.setStyleSheet(theme.mode_hint_style())
         self.mode_hint.setWordWrap(True)  # under the buttons and wrapped, so the right panel never cuts it off
         self.mode_hint.setFixedWidth(270)
         bar.addStretch(1)
@@ -302,8 +303,8 @@ class Viewport(QtInteractor):
                 cells += [3, len(points), len(points) + 1, len(points) + 2]
                 points += list(corners)
         highlight = pv.PolyData(np.asarray(points, dtype=float), np.asarray(cells))
-        self._face_actor = self.add_mesh(highlight, color="#ff5000", opacity=0.5, show_edges=True,
-                                         edge_color="#000000", line_width=3, lighting=False,
+        self._face_actor = self.add_mesh(highlight, color=theme.current.face_highlight, opacity=0.5, show_edges=True,
+                                         edge_color=theme.current.face_edges, line_width=3, lighting=False,
                                          reset_camera=False)
         # The highlight lies exactly on the surface; push it forward so it isn't hidden by it.
         mapper = self._face_actor.GetMapper()
@@ -493,11 +494,11 @@ class Viewport(QtInteractor):
             for model in visible:
                 key = id(model)
                 if key in kept_ids:
-                    color = KEPT_COLOR
+                    color = theme.current.kept
                 elif key in cut_ids:
-                    color = CUT_COLOR
+                    color = theme.current.cut
                 else:
-                    color = SELECTED_COLOR if key in selected else DEFAULT_COLOR
+                    color = theme.current.selected if key in selected else theme.current.model
                 style = "wireframe" if model.wireframe else "surface"
                 self._follow_move(project, model)
                 cached = self._display_cache.get(key)
@@ -522,7 +523,7 @@ class Viewport(QtInteractor):
             for plane in project.planes:
                 if plane.hidden:
                     continue
-                color = PLANE_SELECTED_COLOR if any(plane is p for p in project.plane_selection) else PLANE_COLOR
+                color = theme.current.plane_selected if any(plane is p for p in project.plane_selection) else theme.current.plane
                 self._plane_actors[id(plane)] = self._add_plane(plane, project.models, color)
                 self._planes[id(plane)] = plane
                 self._plane_colors[id(plane)] = color

@@ -12,11 +12,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from meshmaster import geometry
+from meshmaster import geometry, theme
 
 AXES = np.eye(3)
-AXIS_COLORS = ("#d1242f", "#1a7f37", "#1f6feb")
-FREE_COLOR = "#55554f"
+# New code should read theme.current; these names stay for existing imports.
+AXIS_COLORS = (theme.LIGHT.axis_x, theme.LIGHT.axis_y, theme.LIGHT.axis_z)
+FREE_COLOR = theme.LIGHT.free_handle
 MODES = ("move", "rotate", "scale")
 GRAB_PIXELS = 9
 MIN_FACTOR = 0.01
@@ -176,12 +177,12 @@ class Gizmo:
                 line = _ring(center, radius, axis)
             else:
                 line = np.array([center, center + radius * axis])
-            handles.append(Handle(name, ("axis", i), AXIS_COLORS[i], line))
+            handles.append(Handle(name, ("axis", i), (theme.current.axis_x, theme.current.axis_y, theme.current.axis_z)[i], line))
         if self.mode == "rotate":
-            handles.append(Handle("free", ("free",), FREE_COLOR,
+            handles.append(Handle("free", ("free",), theme.current.free_handle,
                                   _ring(center, radius, np.asarray(self.view.view_direction(), dtype=float))))
         else:
-            handles.append(Handle("free", ("free",), FREE_COLOR, np.array([center])))
+            handles.append(Handle("free", ("free",), theme.current.free_handle, np.array([center])))
         return handles
 
     def _radius(self, diagonal):
