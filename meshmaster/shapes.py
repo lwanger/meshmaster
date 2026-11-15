@@ -1,7 +1,15 @@
 """Built-in shapes. Each shape sits on z = 0 and is centered on x and y."""
 import numpy as np
 
-SEGMENTS = 32
+from meshmaster import settings
+
+# Normally None: round shapes use the shape_segments setting. A number here overrides the setting (tests
+# set it to get a fine or coarse shape no matter what the user's settings say).
+SEGMENTS = None
+
+
+def _segments():
+    return SEGMENTS if SEGMENTS is not None else settings.get().shape_segments
 
 
 def _orient_outward(vertices, triangles):
@@ -37,15 +45,16 @@ def _ring(radius, z, count, offset=0.0):
 
 def cylinder(diameter, height):
     r = diameter / 2
-    bottom = _ring(r, 0.0, SEGMENTS)
-    top = _ring(r, height, SEGMENTS)
+    segments = _segments()
+    bottom = _ring(r, 0.0, segments)
+    top = _ring(r, height, segments)
     vertices = np.vstack([bottom, top, [[0, 0, 0]], [[0, 0, height]]])
-    center_bottom, center_top = 2 * SEGMENTS, 2 * SEGMENTS + 1
-    b = list(range(SEGMENTS))
-    t = list(range(SEGMENTS, 2 * SEGMENTS))
+    center_bottom, center_top = 2 * segments, 2 * segments + 1
+    b = list(range(segments))
+    t = list(range(segments, 2 * segments))
     faces = []
-    for i in range(SEGMENTS):
-        j = (i + 1) % SEGMENTS
+    for i in range(segments):
+        j = (i + 1) % segments
         faces += [(b[i], b[j], t[j]), (b[i], t[j], t[i])]
     faces += _fan(b, center_bottom) + _fan(t, center_top)
     return vertices, _orient_outward(vertices, np.array(faces))
@@ -67,33 +76,34 @@ def pyramid(sides, base, height):
 
 
 def cone(diameter, height):
-    return _pyramid_like(SEGMENTS, diameter / 2, height)
+    return _pyramid_like(_segments(), diameter / 2, height)
 
 
 def sphere(diameter):
     """A closed sphere. Each pole is a single vertex, so the faces around it meet exactly."""
     r = diameter / 2
+    segments = _segments()
     bands = 16
     rings = []
     for lat in range(1, bands):
         phi = -np.pi / 2 + lat * np.pi / bands
         ring_radius = r * np.cos(phi)
         z = r + r * np.sin(phi)
-        for lon in range(SEGMENTS):
-            theta = lon * 2 * np.pi / SEGMENTS
+        for lon in range(segments):
+            theta = lon * 2 * np.pi / segments
             rings.append([ring_radius * np.cos(theta), ring_radius * np.sin(theta), z])
     vertices = np.array([[0.0, 0.0, 0.0]] + rings + [[0.0, 0.0, 2 * r]])
     bottom, top = 0, len(vertices) - 1
 
     def ring(k, j):
-        return 1 + (k - 1) * SEGMENTS + (j % SEGMENTS)
+        return 1 + (k - 1) * segments + (j % segments)
 
     faces = []
-    for j in range(SEGMENTS):
+    for j in range(segments):
         faces.append((bottom, ring(1, j + 1), ring(1, j)))
         faces.append((top, ring(bands - 1, j), ring(bands - 1, j + 1)))
     for k in range(1, bands - 1):
-        for j in range(SEGMENTS):
+        for j in range(segments):
             a, b = ring(k, j), ring(k, j + 1)
             c, d = ring(k + 1, j), ring(k + 1, j + 1)
             faces.append((a, b, d))

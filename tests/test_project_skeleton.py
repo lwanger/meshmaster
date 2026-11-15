@@ -1,8 +1,9 @@
 import json
 import zipfile
+from dataclasses import fields
 
-from meshmaster.preferences import Preferences
 from meshmaster.project import Project
+from meshmaster.settings import Settings
 
 
 def test_new_project_is_empty():
@@ -36,11 +37,7 @@ def test_saving_twice_writes_the_same_content(tmp_path):
     assert path.read_bytes() == first
 
 
-def test_preferences_have_defaults_and_stay_out_of_the_project_file(tmp_path):
-    prefs = Preferences.defaults()
-    assert prefs.size_warning_mb == 25
-    assert prefs.default_unit == "centimeter"
-    assert prefs.default_export_format == "binary"
+def test_settings_stay_out_of_the_project_file(tmp_path):
 
     project = Project.new()
     project.add_shape("box")
@@ -48,4 +45,6 @@ def test_preferences_have_defaults_and_stay_out_of_the_project_file(tmp_path):
     project.save(path)
 
     with zipfile.ZipFile(path) as archive:
-        assert "size_warning_mb" not in archive.read("project.json").decode()
+        text = archive.read("project.json").decode()
+    for field in fields(Settings):
+        assert field.name not in text
