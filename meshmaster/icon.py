@@ -3,6 +3,7 @@
 It is drawn in code on a 96 x 96 grid, so it is sharp at every size and there is no artwork to keep in step.
 `meshmaster.ico` beside this file is the same drawing saved for the Windows shortcut; write_ico() makes it again."""
 import struct
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QBuffer, QByteArray, QIODevice, QPointF, QRectF, Qt
@@ -24,6 +25,28 @@ FACETS = (
 ICON_SIZES = (16, 24, 32, 48, 64, 128, 256)
 ICO_SIZES = (16, 24, 32, 48, 64, 256)
 ICO_PATH = Path(__file__).with_name("meshmaster.ico")
+APP_ID = "MeshMaster.MeshMaster"
+_claimed = False
+
+
+def _set_app_id(app_id):
+    import ctypes
+
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID(app_id)
+
+
+def claim_taskbar_entry():
+    """On Windows, give this process its own taskbar entry. Without it Windows groups the window under
+    python.exe and shows Python's icon instead of ours. It must run before the first window is shown; it
+    runs once, however the app was started (main(), an IDE, a script that builds the window itself)."""
+    global _claimed
+    if _claimed or sys.platform != "win32":
+        return
+    _claimed = True
+    try:
+        _set_app_id(APP_ID)
+    except (AttributeError, OSError):  # an unusual Windows without the call: keep Python's icon, do not crash
+        pass
 
 
 def icon_pixmap(size):

@@ -4,6 +4,7 @@ from pathlib import Path
 from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
     QCheckBox,
     QFrame,
     QScrollArea,
@@ -56,7 +57,7 @@ from meshmaster.operation_panels import (ArrayPanel, BooleanPanel, MirrorPanel, 
 from meshmaster import __version__, settings, theme
 from meshmaster.project import Project
 from meshmaster.gizmo import Gizmo
-from meshmaster.icon import app_icon, icon_pixmap
+from meshmaster.icon import app_icon, claim_taskbar_entry, icon_pixmap
 from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
 from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import Viewport
@@ -140,6 +141,9 @@ class MainWindow(QMainWindow):
         self._rows = []
         self._entries = []
         self.setWindowTitle("MeshMaster")
+        claim_taskbar_entry()  # in case the app was not started through main()
+        if QApplication.instance().windowIcon().isNull():
+            QApplication.instance().setWindowIcon(app_icon())
         self.setWindowIcon(app_icon())
 
         self.select_all_box = QCheckBox("Models")

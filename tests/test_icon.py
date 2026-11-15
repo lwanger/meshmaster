@@ -84,3 +84,30 @@ def test_the_ico_file_in_the_package_is_an_icon_with_every_size():
     reserved, kind, count = struct.unpack("<HHH", packaged[:6])
     assert (reserved, kind, count) == (0, 1, len(icon.ICO_SIZES))
     assert not QImage(str(icon.ICO_PATH)).isNull()
+
+
+def test_the_window_claims_its_own_taskbar_entry_however_the_app_was_started(monkeypatch):
+    """main() is not the only way in (an IDE, a script that builds the window). Creating the window must
+    claim the taskbar entry too, or Windows groups it under Python and shows Python's icon."""
+    claimed = []
+    monkeypatch.setattr(icon, "_claimed", False)
+    monkeypatch.setattr(icon.sys, "platform", "win32")
+    monkeypatch.setattr(icon, "_set_app_id", lambda app_id: claimed.append(app_id))
+
+    window = MainWindow(Project.new())
+    try:
+        assert claimed == [icon.APP_ID]
+        assert not QApplication.instance().windowIcon().isNull()
+        MainWindow(Project.new()).close()  # a second window does not claim it again
+        assert claimed == [icon.APP_ID]
+    finally:
+        window.close()
+
+
+def test_claiming_the_taskbar_entry_does_nothing_off_windows(monkeypatch):
+    called = []
+    monkeypatch.setattr(icon, "_claimed", False)
+    monkeypatch.setattr(icon.sys, "platform", "linux")
+    monkeypatch.setattr(icon, "_set_app_id", lambda app_id: called.append(app_id))
+    icon.claim_taskbar_entry()
+    assert called == []

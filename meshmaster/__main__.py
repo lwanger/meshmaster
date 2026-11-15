@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QApplication
 
 from meshmaster import __version__
 from meshmaster.app import MainWindow
-from meshmaster.icon import app_icon
+from meshmaster.icon import app_icon, claim_taskbar_entry
 from meshmaster.project import Project
 
 
@@ -49,10 +49,7 @@ def create_window(argv):
 
 def main(argv=None):
     argv = sys.argv if argv is None else argv
-    if sys.platform == "win32":
-        # Without its own id, Windows groups the window under Python and shows Python's icon on the taskbar.
-        import ctypes
-        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("MeshMaster.MeshMaster")
+    claim_taskbar_entry()  # before any window: the taskbar shows our icon, not Python's
     app = QApplication(argv)
     app.setWindowIcon(app_icon())
     window = create_window(argv[1:])
