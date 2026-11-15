@@ -21,7 +21,7 @@ The set of **Models** that the next operation acts on. It can be one model, a su
 _Avoid_: Active, current, focus
 
 **Shape**:
-A built-in parametric model the app can create, sized by typed numbers. Shapes are ordinary **Models** once added. The standard set is box, sphere, three-sided pyramid, four-sided pyramid, cone, cylinder, and teapot.
+A built-in parametric model the app can create, sized by typed numbers. Shapes are ordinary **Models** once added. The standard set is box, sphere, three-sided pyramid, four-sided pyramid, cone, and cylinder.
 _Avoid_: Primitive, preset
 
 **Array**:

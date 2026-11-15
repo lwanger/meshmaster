@@ -14,3 +14,5 @@
 - [x] A union of two overlapping copies gives a closed model, or a clear message that says why it cannot.
 
   The finger copies now get the clear message in about 4 s: "is made of parts that cut through each other". A closed result needs a repair of the file (merging the two shells), which is a separate decision.
+
+Note (2026-11-14): the teapot shape was removed in 0.2.0; import a teapot STL instead.

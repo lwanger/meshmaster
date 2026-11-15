@@ -23,14 +23,13 @@ SHAPE_KINDS = {
     "Cone": ("cone", ["diameter", "height"]),
     "Pyramid (3-sided)": ("pyramid", ["base", "height"]),
     "Pyramid (4-sided)": ("pyramid", ["base", "height"]),
-    "Teapot": ("teapot", ["size"]),
     "Plane": ("plane", ["offset"]),
 }
 
 FIELD_LABELS = {
     "size_x": "X", "size_y": "Y", "size_z": "Z", "offset": "Offset",
     "diameter": "Diameter", "height": "Height",
-    "base": "Base diameter", "size": "Size",
+    "base": "Base diameter",
 }
 
 
@@ -185,7 +184,7 @@ class ShapePanel(_Panel):
                 self._add_plane(_number(self.fields["offset"]))
                 return
             else:
-                self.project.add_shape("teapot", size=_number(self.fields["size"]))
+                raise ValueError(f"Unknown shape kind: {kind}")
         except ValueError as error:
             self._show_error(error)
             return

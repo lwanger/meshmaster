@@ -21,7 +21,7 @@ def window(qapp):
     project = Project.new()
     project.add_shape("box")
     project.add_shape("sphere")
-    project.add_shape("teapot")
+    project.add_shape("cylinder")
     win = MainWindow(project)
     yield win
     win.close()

@@ -43,13 +43,13 @@ def test_a_loaded_model_is_named_after_its_file(tmp_path):
 def test_names_survive_save_and_reopen(tmp_path):
     project = Project.new()
     project.add_shape("box")
-    project.add_shape("teapot")
+    project.add_shape("cone")
     path = tmp_path / "project.mmproj"
     project.save(path)
 
     reopened = Project.open(path)
 
-    assert [m.name for m in reopened.models] == ["Box 1", "Teapot 1"]
+    assert [m.name for m in reopened.models] == ["Box 1", "Cone 1"]
 
 
 def test_a_model_without_a_stored_name_gets_a_default_name(tmp_path):

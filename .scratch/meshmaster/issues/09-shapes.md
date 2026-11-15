@@ -16,3 +16,5 @@
 
 - Teapot: built from `assets/teapot.stl` (binary, 17,382 triangles, from https://users.cs.utah.edu/~dejohnso/models/teapot.stl). The source page states no license; resolve before publishing the repo publicly.
 - Box, cylinder, cone, pyramid, sphere, and teapot are built; each sits on the build plate and is centred on x and y.
+
+Note (2026-11-14): the teapot shape was removed in 0.2.0; import a teapot STL instead.

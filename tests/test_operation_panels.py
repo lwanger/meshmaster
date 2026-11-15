@@ -47,8 +47,8 @@ def test_shape_fields_change_with_the_shape_kind(window):
     panel.kind.setCurrentText("Cylinder")
     assert visible(panel.fields["diameter"]) and visible(panel.fields["height"])
 
-    panel.kind.setCurrentText("Teapot")
-    assert visible(panel.fields["size"]) and not visible(panel.fields["diameter"])
+    panel.kind.setCurrentText("Pyramid (4-sided)")
+    assert visible(panel.fields["base"]) and visible(panel.fields["height"]) and not visible(panel.fields["diameter"])
 
     panel.kind.setCurrentText("Box")
     assert visible(panel.uniform)
@@ -106,14 +106,19 @@ def test_three_sided_pyramid_is_added_with_base_and_height(window):
     assert len(new.mesh.triangles) == 6  # three side faces and a three-triangle base
 
 
-def test_adding_a_teapot_uses_the_size_as_the_largest_dimension(window):
+def test_an_unknown_shape_kind_shows_a_message_and_adds_nothing(window, monkeypatch):
+    from meshmaster import operation_panels
+
+    monkeypatch.setitem(operation_panels.SHAPE_KINDS, "Dodecahedron", ("dodecahedron", []))
     panel = window.shape_panel
-    panel.kind.setCurrentText("Teapot")
-    panel.fields["size"].setText("2")
+    panel.kind.addItem("Dodecahedron")
+    panel.kind.setCurrentText("Dodecahedron")
+    before = len(window.project.models)
 
     panel.add()
 
-    assert np.isclose(extent(window.project.selection[0]).max(), 2)
+    assert len(window.project.models) == before
+    assert "Unknown shape kind" in panel.status.text()
 
 
 def test_a_bad_number_shows_a_message_and_adds_nothing(window):

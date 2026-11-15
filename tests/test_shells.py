@@ -59,8 +59,8 @@ def test_a_boolean_still_works_when_the_parts_are_apart():
 
 def test_a_union_of_two_overlapping_copies_of_a_clean_model_works():
     project = Project.new()
-    first = project.add_shape("teapot")
-    second = project.add_shape("teapot")
+    first = project.add_shape("sphere")
+    second = project.add_shape("sphere")
     project.select([second])
     project.translate(x=2)
     project.select([first, second])

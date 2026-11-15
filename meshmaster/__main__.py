@@ -11,7 +11,7 @@ from meshmaster.project import Project
 def demo_project():
     """A project with a few shapes, so the window has something to show before shapes can be added from the GUI."""
     project = Project.new()
-    for kind, x in (("box", -4.0), ("sphere", 0.0), ("teapot", 4.0)):
+    for kind, x in (("box", -4.0), ("sphere", 0.0), ("cone", 4.0)):
         model = project.add_shape(kind)
         project.select([model])
         project.translate(x=x)
@@ -26,7 +26,7 @@ def build_parser():
     )
     parser.add_argument("file", nargs="?",
                         help="a MeshMaster project (.meshmaster) to open when the app starts")
-    parser.add_argument("--demo", action="store_true", help="start with a box, a sphere and a teapot")
+    parser.add_argument("--demo", action="store_true", help="start with a box, a sphere and a cone")
     parser.add_argument("--version", action="version", version=f"MeshMaster {__version__}")
     return parser
 

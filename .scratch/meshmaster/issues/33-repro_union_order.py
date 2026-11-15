@@ -1,17 +1,19 @@
 """Reproduces: smlibpy mesh union gives different results depending on the order of the operands.
 
-Setup: a MeshMaster teapot (a closed, single-shell model) and a copy of it moved 0.5 along x.
+Setup: a teapot (a closed, single-shell model, in 33-teapot-closed.stl beside this script) and a copy of it
+moved 0.5 along x.
 Expected: the union works in either order and both orders give the same result.
 Observed: teapot + moved works, moved + teapot raises ModelingError.
 
-Requires: meshmaster (for the teapot), with smlibpy 0.6.2 installed.
-Run: python repro_union_order.py
+Requires: smlibpy 0.6.2. MeshMaster is not needed.
+Run: python 33-repro_union_order.py
 """
-import numpy as np
-from smlibpy import Mesh
-from meshmaster.project import Project
+from pathlib import Path
 
-teapot = Project.new().add_shape("teapot").mesh
+import numpy as np
+from smlibpy import Mesh, import_stl
+
+teapot = import_stl(str(Path(__file__).with_name("33-teapot-closed.stl")))
 moved = Mesh(np.asarray(teapot.vertices) + [0.5, 0.0, 0.0], np.asarray(teapot.triangles))
 print("teapot volume:", round(float(teapot.volume), 6), "closed:", teapot.is_closed())
 

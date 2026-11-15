@@ -20,7 +20,7 @@ def window(qapp):
     project = Project.new()
     project.add_shape("box")
     project.add_shape("sphere")
-    project.add_shape("teapot")
+    project.add_shape("cylinder")
     project.select([])
     win = MainWindow(project)
     yield win
@@ -28,7 +28,7 @@ def window(qapp):
 
 
 def test_the_model_list_shows_every_model_by_name(window):
-    assert window.model_rows() == ["Box 1", "Sphere 1", "Teapot 1"]
+    assert window.model_rows() == ["Box 1", "Sphere 1", "Cylinder 1"]
 
 
 def test_checking_a_row_adds_that_model_to_the_selection(window):
@@ -62,7 +62,7 @@ def test_the_list_follows_the_project_when_a_shape_is_added(window):
     window.project.add_shape("cone")
     window.refresh()
 
-    assert window.model_rows() == ["Box 1", "Sphere 1", "Teapot 1", "Cone 1"]
+    assert window.model_rows() == ["Box 1", "Sphere 1", "Cylinder 1", "Cone 1"]
 
 
 def test_undo_from_the_edit_menu_reverts_the_last_change(window):
@@ -71,7 +71,7 @@ def test_undo_from_the_edit_menu_reverts_the_last_change(window):
 
     window.undo_action.trigger()
 
-    assert window.model_rows() == ["Box 1", "Sphere 1", "Teapot 1"]
+    assert window.model_rows() == ["Box 1", "Sphere 1", "Cylinder 1"]
 
 
 def test_a_row_eye_shows_whether_its_model_is_visible(window):
@@ -109,7 +109,7 @@ def test_the_header_eye_hides_every_model_then_shows_every_model(window):
 def test_hidden_models_show_their_name_without_a_marker(window):
     window.row_eye(2).click()
 
-    assert window.model_rows() == ["Box 1", "Sphere 1", "Teapot 1"]
+    assert window.model_rows() == ["Box 1", "Sphere 1", "Cylinder 1"]
 
 
 def test_groups_show_as_a_parent_row_with_members_below(window):
@@ -117,7 +117,7 @@ def test_groups_show_as_a_parent_row_with_members_below(window):
     project.group([project.models[0], project.models[1]], name="Pair")
     window.refresh()
 
-    assert window.model_rows() == ["Pair", "Box 1", "Sphere 1", "Teapot 1"]
+    assert window.model_rows() == ["Pair", "Box 1", "Sphere 1", "Cylinder 1"]
     assert window.row_kinds() == ["group", "model", "model", "model"]
 
 
@@ -149,7 +149,7 @@ def test_delete_removes_only_the_selected_models(window):
 
     window.delete_action.trigger()
 
-    assert window.model_rows() == ["Sphere 1", "Teapot 1"]
+    assert window.model_rows() == ["Sphere 1", "Cylinder 1"]
 
 
 def test_delete_on_a_selected_group_row_removes_the_group_and_its_members(window):
@@ -160,7 +160,7 @@ def test_delete_on_a_selected_group_row_removes_the_group_and_its_members(window
 
     window.delete_action.trigger()
 
-    assert window.model_rows() == ["Teapot 1"]
+    assert window.model_rows() == ["Cylinder 1"]
 
 
 def test_group_action_groups_the_selection(window):
@@ -169,7 +169,7 @@ def test_group_action_groups_the_selection(window):
 
     window.group_action.trigger()
 
-    assert window.model_rows() == ["Group 1", "Box 1", "Sphere 1", "Teapot 1"]
+    assert window.model_rows() == ["Group 1", "Box 1", "Sphere 1", "Cylinder 1"]
 
 
 def test_ungroup_action_removes_the_group_row_and_keeps_its_models(window):
@@ -180,7 +180,7 @@ def test_ungroup_action_removes_the_group_row_and_keeps_its_models(window):
 
     window.ungroup_action.trigger()
 
-    assert window.model_rows() == ["Box 1", "Sphere 1", "Teapot 1"]
+    assert window.model_rows() == ["Box 1", "Sphere 1", "Cylinder 1"]
 
 
 def test_duplicate_on_a_selected_group_row_copies_the_whole_group(window):
@@ -192,7 +192,7 @@ def test_duplicate_on_a_selected_group_row_copies_the_whole_group(window):
     window.duplicate_action.trigger()
 
     assert window.model_rows() == [
-        "Pair", "Box 1", "Sphere 1", "Group 1", "Box 2", "Sphere 2", "Teapot 1",
+        "Pair", "Box 1", "Sphere 1", "Group 1", "Box 2", "Sphere 2", "Cylinder 1",
     ]
 
 
@@ -228,7 +228,7 @@ def test_ctrl_i_inverts_the_selection(window):
 
     window.invert_action.trigger()
 
-    assert [m.name for m in window.project.selection] == ["Sphere 1", "Teapot 1"]
+    assert [m.name for m in window.project.selection] == ["Sphere 1", "Cylinder 1"]
     assert dict(window.keyboard_shortcuts())["Invert selection"] == "Ctrl+I"
 
 

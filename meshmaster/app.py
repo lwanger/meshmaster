@@ -273,7 +273,7 @@ class MainWindow(QMainWindow):
         shapes = self.menuBar().addMenu("Shapes")
         self.shape_actions = {}
         for kind, label in (("box", "Box"), ("sphere", "Sphere"), ("cylinder", "Cylinder"),
-                            ("cone", "Cone"), ("pyramid", "Pyramid"), ("teapot", "Teapot")):
+                            ("cone", "Cone"), ("pyramid", "Pyramid")):
             action = QAction(label, self, triggered=lambda c=False, k=kind: self._add_shape_from_menu(k))
             shapes.addAction(action)
             self.shape_actions[kind] = action

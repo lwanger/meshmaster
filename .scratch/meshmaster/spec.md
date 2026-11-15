@@ -60,7 +60,7 @@ MeshMaster is a desktop application for editing STL meshes in a **Project**. A p
 
 ### Shapes
 
-33. As a maker, I want to add a box, sphere, three-sided pyramid, four-sided pyramid, cone, cylinder, or teapot to the project, so that I can build parts without a separate file.
+33. As a maker, I want to add a box, sphere, three-sided pyramid, four-sided pyramid, cone, or cylinder to the project, so that I can build parts without a separate file.
 34. As a maker, I want to set each shape's size by typing numbers in the project's units, so that its dimensions are exact.
 35. As a maker, I want a new box to default to 1 by 1 by 1 in the project's unit, so that there's a sensible starting size.
 36. As a maker, I want a shape I add to behave like any other model, so that I can transform, combine, and export it the same way.

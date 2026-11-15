@@ -18,16 +18,16 @@ def test_the_summary_for_nothing_selected_has_no_size_or_watertight_value():
     assert summary["est_mb"] is None
 
 
-def test_the_estimated_size_of_the_teapot_matches_its_binary_stl_size():
+def test_the_estimated_size_of_a_model_matches_its_binary_stl_size():
     project = Project.new()
-    teapot = project.add_shape("teapot")
-    project.select([teapot])
+    sphere = project.add_shape("sphere")
+    project.select([sphere])
 
     summary = summarize(project)
 
     # 84-byte header plus 50 bytes per triangle is the size of the binary STL the export writes.
-    assert summary["est_mb"] == round((84 + 50 * 17382) / 1e6, 2)
-    assert summary["est_mb"] == 0.87
+    assert summary["est_mb"] == round((84 + 50 * len(sphere.triangles)) / 1e6, 2)
+    assert summary["est_mb"] == 0.05
 
 
 def test_the_summary_does_not_check_watertight_so_refreshing_stays_fast():
@@ -58,11 +58,11 @@ def test_the_watertight_report_names_each_model_and_its_result():
 
 def test_the_warning_flag_follows_the_size_threshold():
     project = Project.new()
-    teapot = project.add_shape("teapot")
-    project.select([teapot])
+    sphere = project.add_shape("sphere")
+    project.select([sphere])
 
     assert summarize(project, warn_mb=25)["over_warning"] is False
-    assert summarize(project, warn_mb=0.5)["over_warning"] is True
+    assert summarize(project, warn_mb=0.01)["over_warning"] is True
 
 
 def test_the_status_line_reads_as_one_sentence_of_facts():

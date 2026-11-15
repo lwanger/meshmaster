@@ -16,7 +16,7 @@ Other ways to start it:
 
 ```
 uv run meshmaster saves/endcap.meshmaster   open a saved project
-uv run meshmaster --demo                    start with a box, a sphere and a teapot
+uv run meshmaster --demo                    start with a box, a sphere and a cone
 uv run meshmaster --help                    show all the options
 ```
 

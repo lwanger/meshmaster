@@ -47,7 +47,7 @@ def test_a_file_missing_its_models_is_refused_with_a_clear_message(tmp_path):
 
 def test_a_file_that_is_not_json_is_refused_with_a_clear_message(tmp_path):
     path = tmp_path / "bad.meshmaster"
-    path.write_text("solid teapot\nfacet normal 0 0 1\n")
+    path.write_text("solid part\nfacet normal 0 0 1\n")
     with pytest.raises(ProjectFileError, match="not a MeshMaster project"):
         Project.open(path)
 

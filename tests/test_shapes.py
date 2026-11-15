@@ -68,37 +68,8 @@ def test_unknown_shape_is_an_error():
         project.add_shape("dodecahedron")
 
 
-def test_teapot_is_scaled_so_its_largest_dimension_is_the_size():
-    project = Project.new()
-
-    model = project.add_shape("teapot", size=10)
-
-    assert np.isclose(extent(model.triangles).max(), 10.0, atol=1e-6)
-
-
-def test_teapot_sits_on_the_build_plate_and_is_centred():
-    project = Project.new()
-
-    model = project.add_shape("teapot", size=10)
-
-    pts = model.triangles.reshape(-1, 3)
-    assert np.isclose(pts[:, 2].min(), 0.0, atol=1e-6)
-    assert np.isclose((pts[:, 0].max() + pts[:, 0].min()) / 2, 0.0, atol=1e-6)
-    assert np.isclose((pts[:, 1].max() + pts[:, 1].min()) / 2, 0.0, atol=1e-6)
-
-
-def test_teapot_keeps_every_triangle_of_the_file_and_is_closed():
-    project = Project.new()
-
-    model = project.add_shape("teapot")
-
-    # The file has 17382 triangles. The open base is closed with 32 more, so booleans see a closed surface.
-    assert len(model.triangles) == 17382 + 32
-    assert project.is_watertight(model)
-
-
 def test_every_built_in_shape_is_closed():
     project = Project.new()
 
-    for kind in ("box", "sphere", "cylinder", "cone", "pyramid", "teapot"):
+    for kind in ("box", "sphere", "cylinder", "cone", "pyramid"):
         assert project.is_watertight(project.add_shape(kind)), kind

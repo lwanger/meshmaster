@@ -87,9 +87,9 @@ def test_a_worker_finishes_with_the_kernel_result():
 
 def test_cancelling_a_worker_stops_it_and_reports_nothing():
     project = Project.new()
-    teapot = project.add_shape("teapot")
+    cone = project.add_shape("cone")
     sphere = project.add_shape("sphere")
-    project.select([teapot, sphere])
+    project.select([cone, sphere])
     worker = BooleanWorker(project.plan_boolean("union"))
     worker.start()
 
@@ -121,9 +121,9 @@ def test_an_error_inside_the_worker_comes_back_as_an_error_message():
 
 def test_a_worker_process_that_dies_is_reported_as_an_error_not_raised():
     project = Project.new()
-    teapot = project.add_shape("teapot")
+    cone = project.add_shape("cone")
     sphere = project.add_shape("sphere")
-    project.select([teapot, sphere])
+    project.select([cone, sphere])
     worker = BooleanWorker(project.plan_boolean("union"))
     worker.start()
     worker._process.kill()
