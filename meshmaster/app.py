@@ -53,8 +53,7 @@ def eye_icon(visible, color=None):
 from meshmaster.booleans import BooleanWorker
 from meshmaster.operation_panels import (ArrayPanel, BooleanPanel, MirrorPanel, ShapePanel,
                                          SplitPanel)
-from meshmaster import __version__, theme
-from meshmaster.preferences import Preferences
+from meshmaster import __version__, settings, theme
 from meshmaster.project import Project
 from meshmaster.gizmo import Gizmo
 from meshmaster.icon import app_icon, icon_pixmap
@@ -321,6 +320,9 @@ class MainWindow(QMainWindow):
         self.single_triangle_action = QAction("Pick single triangles, not whole flat faces", self, checkable=True)
         self.single_triangle_action.setToolTip("A Shift-click then selects one triangle. Quicker on very large "
                                                "models, and useful for measuring between two triangles.")
+        self.single_triangle_action.setChecked(settings.get().single_triangle_picking)
+        self.single_triangle_action.toggled.connect(
+            lambda checked: settings.update(single_triangle_picking=checked))
         tools.addAction(self.single_triangle_action)
         help_menu = self.menuBar().addMenu("Help")
         help_menu.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
@@ -555,8 +557,17 @@ class MainWindow(QMainWindow):
 
     def _ask_stl_unit(self):
         """The unit to write the numbers in, or None if canceled."""
-        unit, ok = QInputDialog.getItem(self, "Export units", "Write the numbers in:", self.STL_UNITS, 0, False)
+        remembered = settings.get().export_unit
+        if remembered == "project":
+            remembered = self.project.unit
+        current = self.STL_UNITS.index(remembered) if remembered in self.STL_UNITS else 0
+        unit, ok = QInputDialog.getItem(self, "Export units", "Write the numbers in:", self.STL_UNITS, current, False)
         return unit if ok else None
+
+    def _export_and_remember(self, export, binary, unit):
+        """Run the export; once it has worked, remember its format and unit in the settings."""
+        export()
+        settings.update(export_format="binary" if binary else "text", export_unit=unit)
 
     def _project_unit_dialog(self):
         units = list(self.STL_UNITS)
@@ -591,8 +602,10 @@ class MainWindow(QMainWindow):
         path, _ = QFileDialog.getOpenFileName(self, "Import STL", "", "STL files (*.stl)")
         if not path:
             return
-        unit, ok = QInputDialog.getItem(self, "Import STL", "Unit the STL file was made in:",
-                                        ["centimeter", "millimeter", "inch"], 0, False)
+        unit, ok = settings.get().import_unit, True
+        if unit == "ask":
+            unit, ok = QInputDialog.getItem(self, "Import STL", "Unit the STL file was made in:",
+                                            ["centimeter", "millimeter", "inch"], 0, False)
         if ok:
             self._run_file_action(lambda: self.import_stl_from(path, unit))
 
@@ -600,17 +613,21 @@ class MainWindow(QMainWindow):
         unit = self._ask_stl_unit()
         if unit is None:
             return
-        path, chosen = QFileDialog.getSaveFileName(
-            self, "Export selection as STL", "", f"{self.BINARY_STL_FILTER};;{self.TEXT_STL_FILTER}")
+        filters = [self.BINARY_STL_FILTER, self.TEXT_STL_FILTER]
+        if settings.get().export_format == "text":
+            filters.reverse()  # the first filter is the one the dialog starts on
+        path, chosen = QFileDialog.getSaveFileName(self, "Export selection as STL", "", ";;".join(filters))
         if path:
             binary = chosen != self.TEXT_STL_FILTER
-            self._run_file_action(lambda: self.export_selection_to(path, binary=binary, unit=unit))
+            self._run_file_action(lambda: self._export_and_remember(
+                lambda: self.export_selection_to(path, binary=binary, unit=unit), binary, unit))
 
     def _export_each_dialog(self):
         folder = QFileDialog.getExistingDirectory(self, "Export each selected model to a folder")
         if not folder:
             return
-        format_, ok = QInputDialog.getItem(self, "Export format", "Format:", ["Binary", "Text"], 0, False)
+        format_, ok = QInputDialog.getItem(self, "Export format", "Format:", ["Binary", "Text"],
+                                           1 if settings.get().export_format == "text" else 0, False)
         if not ok:
             return
         binary = format_ == "Binary"
@@ -622,8 +639,9 @@ class MainWindow(QMainWindow):
                                       "Yes: a group with all its members selected is one file.\n"
                                       "No: every model is its own file.",
                                       QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
-        self._run_file_action(lambda: self.export_each_to(folder, keep_groups=answer == QMessageBox.Yes,
-                                                          binary=binary, unit=unit))
+        self._run_file_action(lambda: self._export_and_remember(
+            lambda: self.export_each_to(folder, keep_groups=answer == QMessageBox.Yes, binary=binary, unit=unit),
+            binary, unit))
 
     def _undo(self):
         self.project.undo()
@@ -935,7 +953,7 @@ class MainWindow(QMainWindow):
         return self._status_label.text()
 
     def _update_status(self):
-        summary = summarize(self.project, warn_mb=Preferences.defaults().size_warning_mb)
+        summary = summarize(self.project, warn_mb=settings.get().size_warning_mb)
         self._status_label.setText(format_status(summary))
         self._status_label.setStyleSheet(theme.error_style() if summary["over_warning"] else theme.text_style())
 

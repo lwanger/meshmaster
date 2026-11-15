@@ -5,9 +5,12 @@ from collections import OrderedDict
 
 import numpy as np
 
+from meshmaster import settings
+
 # Above this many triangles a pick takes the single triangle, not the whole flat face: finding the face
-# means a first pass over the whole mesh, which is what gets slow.
-SINGLE_TRIANGLE_ABOVE = 2_000_000
+# means a first pass over the whole mesh, which is what gets slow. Normally None: the single_triangle_above
+# setting decides. A number here overrides the setting (tests set it).
+SINGLE_TRIANGLE_ABOVE = None
 _KEPT = 6  # meshes whose tables are kept at once
 
 _tables = OrderedDict()   # id(mesh) -> (mesh, normals, starts, neighbors)
@@ -62,7 +65,8 @@ def flat_face(mesh, index, cos_tol=0.9999, single=False):
     """The triangles of the flat face that triangle `index` belongs to: the connected triangles that face the
     same way, as a sorted tuple of triangle indices. With `single`, or on a mesh over SINGLE_TRIANGLE_ABOVE
     triangles, just that one triangle."""
-    if single or len(mesh.triangles) > SINGLE_TRIANGLE_ABOVE:
+    limit = SINGLE_TRIANGLE_ABOVE if SINGLE_TRIANGLE_ABOVE is not None else settings.get().single_triangle_above
+    if single or len(mesh.triangles) > limit:
         return (int(index),)
     tables = _recall(_tables, mesh)
     if tables is None:

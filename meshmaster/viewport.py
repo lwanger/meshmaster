@@ -9,7 +9,7 @@ from pyvistaqt import QtInteractor
 from vtkmodules.vtkCommonMath import vtkMatrix4x4
 from vtkmodules.vtkRenderingCore import vtkActor, vtkCellPicker, vtkPolyDataMapper, vtkRenderer
 
-from meshmaster import geometry, theme
+from meshmaster import geometry, settings, theme
 
 # New code should read theme.current; these names stay for existing imports.
 DEFAULT_COLOR = theme.LIGHT.model
@@ -313,8 +313,6 @@ class Viewport(QtInteractor):
         self.render()
 
     # Keyboard: arrow keys turn the view, Shift with an arrow key pans it, and + and - zoom.
-    KEY_TURN_DEGREES = 5.0
-    KEY_PAN_PIXELS = 40
 
     def keyPressEvent(self, event):
         key = event.key()
@@ -325,17 +323,19 @@ class Viewport(QtInteractor):
         down = {Qt.Key_Up: -1, Qt.Key_Down: 1}.get(key, 0)
         if across or down:
             if shift:
-                self.pan_by(across * self.KEY_PAN_PIXELS, down * self.KEY_PAN_PIXELS)
+                pixels = settings.get().key_pan_pixels
+                self.pan_by(across * pixels, down * pixels)
             else:
-                self.turn_by(across * self.KEY_TURN_DEGREES, down * self.KEY_TURN_DEGREES)
+                degrees = settings.get().key_turn_degrees
+                self.turn_by(across * degrees, down * degrees)
             event.accept()
             return
         if key in (Qt.Key_Plus, Qt.Key_Equal):
-            self.zoom_by(0.9)
+            self.zoom_by(settings.get().key_zoom_factor)
             event.accept()
             return
         if key in (Qt.Key_Minus, Qt.Key_Underscore):
-            self.zoom_by(1 / 0.9)
+            self.zoom_by(1 / settings.get().key_zoom_factor)
             event.accept()
             return
         super().keyPressEvent(event)

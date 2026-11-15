@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from smlibpy import Mesh, export_stl, import_stl
 
-from meshmaster import faces, geometry, shapes
+from meshmaster import faces, geometry, settings, shapes
 from meshmaster.booleans import combine
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.measure import face_item, measure, plane_item
@@ -168,7 +168,9 @@ class Group:
         self.members = list(members or [])
 
 
-# Booleans on more triangles than this are warned about before they start: they can take a long time.
+# Booleans on more triangles than the boolean_warning_triangles setting are warned about before they start:
+# they can take a long time. This name is the built-in default and stays for compatibility: setting it to
+# another number overrides the setting (tests do), while leaving it alone lets the setting decide.
 LARGE_BOOLEAN_TRIANGLES = 100_000
 
 
@@ -185,7 +187,10 @@ class BooleanPlan:
 
     @property
     def is_large(self):
-        return self.triangles > LARGE_BOOLEAN_TRIANGLES
+        limit = LARGE_BOOLEAN_TRIANGLES
+        if limit == 100_000:
+            limit = settings.get().boolean_warning_triangles
+        return self.triangles > limit
 
 
 def _outward(model):
@@ -265,7 +270,9 @@ class Project:
 
     @classmethod
     def new(cls):
-        return cls()
+        project = cls()
+        project.unit = settings.get().default_unit
+        return project
 
     @classmethod
     def open(cls, path):
