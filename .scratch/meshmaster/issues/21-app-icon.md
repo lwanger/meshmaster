@@ -4,9 +4,9 @@
 
 **Blocked by:** 03
 
-**Status:** done, pending a look at the Windows taskbar on victus
+**Status:** done
 
-- [x] The window and taskbar show the icon (window, application and About box; tests/test_icon.py). On Windows the app sets its own taskbar id so the icon is not replaced by Python's; that line cannot run in the development environment and needs a look on victus.
+- [x] The window and taskbar show the icon (window, application and About box; tests/test_icon.py). On Windows the app sets its own taskbar id so the icon is not replaced by Python's; confirmed on victus on 2026-11-15.
 - [x] The icon is legible at 16 px (tests/test_icon.py).
 - [x] The icon is included in the Windows build: meshmaster/meshmaster.ico, written by icon.write_ico(), holds 16, 24, 32, 48, 64 and 256 px.
 
