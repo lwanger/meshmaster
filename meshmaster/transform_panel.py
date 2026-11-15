@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from meshmaster import theme
 from meshmaster.widgets import FieldEdit, reset_button
 
 
@@ -29,7 +30,7 @@ class TransformPanel(QWidget):
         self.setMinimumWidth(300)
 
         title = QLabel("Transform selection")
-        title.setStyleSheet("font-weight: 600;")
+        title.setStyleSheet(theme.title_style())
 
         self.mode_buttons = QButtonGroup(self)
         self._radios = {}
@@ -73,7 +74,7 @@ class TransformPanel(QWidget):
         layout.addWidget(self.transform_group)
 
         self.status = QLabel("")
-        self.status.setStyleSheet("color: #a03030;")
+        self.status.setStyleSheet(theme.error_style())
         layout.addWidget(self.status)
 
         self.apply_button = QPushButton("Apply")

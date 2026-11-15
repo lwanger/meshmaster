@@ -4,10 +4,13 @@ from dataclasses import dataclass
 
 import numpy as np
 
-MINIMUM_COLOR = "#1f6feb"
-MAXIMUM_COLOR = "#d1242f"
-CENTER_COLOR = "#1a7f37"
-ANGLE_COLOR = "#55554f"
+from meshmaster import theme
+
+# New code should read theme.current; these names stay for existing imports.
+MINIMUM_COLOR = theme.LIGHT.measure_minimum
+MAXIMUM_COLOR = theme.LIGHT.measure_maximum
+CENTER_COLOR = theme.LIGHT.measure_center
+ANGLE_COLOR = theme.LIGHT.measure_angle
 PARALLEL_COS = 0.9999  # the same tolerance a flat face is picked with
 
 
@@ -80,7 +83,7 @@ def _angle(a, b):
 
 def _faces(face_a, face_b):
     angle, parallel = _angle(face_a, face_b)
-    center = _distance("Center to center", face_a.center, face_b.center, CENTER_COLOR)
+    center = _distance("Center to center", face_a.center, face_b.center, theme.current.measure_center)
     if parallel:
         return Measurement("faces", angle, True, (center,))
     minimum_value, closest_a, closest_b = _minimum(face_a, face_b)
@@ -88,8 +91,8 @@ def _faces(face_a, face_b):
     return Measurement(
         "faces", angle, False,
         (
-            Distance("Minimum", minimum_value, tuple(closest_a), tuple(closest_b), MINIMUM_COLOR),
-            Distance("Maximum", maximum_value, tuple(far_a), tuple(far_b), MAXIMUM_COLOR),
+            Distance("Minimum", minimum_value, tuple(closest_a), tuple(closest_b), theme.current.measure_minimum),
+            Distance("Maximum", maximum_value, tuple(far_a), tuple(far_b), theme.current.measure_maximum),
             center,
         ),
     )
@@ -101,7 +104,7 @@ def _face_plane(face, plane):
         return Measurement("face-plane", angle, False, ())
     offset = float(np.dot(face.center - plane.center, plane.normal))
     foot = face.center - offset * plane.normal
-    gap = Distance("Center to plane", abs(offset), tuple(face.center), tuple(foot), CENTER_COLOR)
+    gap = Distance("Center to plane", abs(offset), tuple(face.center), tuple(foot), theme.current.measure_center)
     return Measurement("face-plane", angle, True, (gap,))
 
 
@@ -111,7 +114,7 @@ def _planes(first, second):
         return Measurement("planes", angle, False, ())
     offset = float(np.dot(second.center - first.center, second.normal))
     foot = first.center + offset * second.normal  # the first origin, moved onto the second plane
-    gap = Distance("Between planes", abs(offset), tuple(first.center), tuple(foot), CENTER_COLOR)
+    gap = Distance("Between planes", abs(offset), tuple(first.center), tuple(foot), theme.current.measure_center)
     return Measurement("planes", angle, True, (gap,))
 
 

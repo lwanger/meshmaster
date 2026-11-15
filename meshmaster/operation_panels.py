@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from meshmaster import theme
 from meshmaster.project import Group
 from meshmaster.status import UNIT_SHORT
 from meshmaster.widgets import FieldEdit, reset_button
@@ -49,9 +50,9 @@ class _Panel(QWidget):
     def __init__(self, title, parent=None):
         super().__init__(parent)
         self.title = QLabel(title)
-        self.title.setStyleSheet("font-weight: 600;")
+        self.title.setStyleSheet(theme.title_style())
         self.status = QLabel("")
-        self.status.setStyleSheet("color: #a03030;")
+        self.status.setStyleSheet(theme.error_style())
         self.layout_ = QVBoxLayout(self)
         self.layout_.addWidget(self.title)
 
@@ -72,7 +73,7 @@ class ShapePanel(_Panel):
         self.plane_kind.addItems(["XY", "XZ", "YZ"])
         self._hint = QLabel("")  # what the Plane kind will do with the current selection
         self._hint.setWordWrap(True)
-        self._hint.setStyleSheet("color: #55554f; font-size: 12px;")
+        self._hint.setStyleSheet(theme.hint_style())
         self.uniform = QCheckBox("Uniform")
         self.uniform.setChecked(True)
 
@@ -366,7 +367,7 @@ class SplitPanel(_Panel):
         self._on_change = on_change
         self._hint = QLabel("")
         self._hint.setWordWrap(True)
-        self._hint.setStyleSheet("color: #55554f; font-size: 12px;")
+        self._hint.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(self._hint)
         self.layout_.addWidget(self.status)
         self.button = QPushButton("Split")
@@ -403,7 +404,7 @@ class MirrorPanel(_Panel):
         self._on_change = on_change
         self._hint = QLabel("")
         self._hint.setWordWrap(True)
-        self._hint.setStyleSheet("color: #55554f; font-size: 12px;")
+        self._hint.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(self._hint)
         self.layout_.addWidget(self.status)
         self.button = QPushButton("Mirror across plane")
@@ -461,7 +462,7 @@ class ArrayPanel(_Panel):
             "A gap of 0 means the copies touch."
         )
         self._hint.setWordWrap(True)
-        self._hint.setStyleSheet("color: #55554f; font-size: 12px;")
+        self._hint.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(self._hint)
         self.layout_.addWidget(self.status)
         self.apply_button = QPushButton("Make array")
