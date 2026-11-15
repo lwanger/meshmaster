@@ -1,10 +1,15 @@
 """The 3D view. It only draws what the Project holds; it never changes geometry."""
+from contextlib import contextmanager
+
 import numpy as np
 import pyvista as pv
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from pyvistaqt import QtInteractor
+from vtkmodules.vtkCommonMath import vtkMatrix4x4
 from vtkmodules.vtkRenderingCore import vtkActor, vtkCellPicker, vtkPolyDataMapper, vtkRenderer
+
+from meshmaster import geometry
 
 DEFAULT_COLOR = "#b8c4d6"
 SELECTED_COLOR = "#f0a040"
@@ -37,45 +42,23 @@ def build_display(mesh):
         cell_normals=False, feature_angle=30, split_vertices=True)
 
 
-def moved_display(old_mesh, old_display, new_mesh):
-    """Reuse a drawn mesh after the geometry moved, without recomputing its normals.
-
-    Angles between neighbouring faces are kept by translations, rotations, mirrors and uniform
-    scales, so the 30-degree normal splits stay the same and the old normals just move with the
-    surface. Any other change (non-uniform scale, booleans, new vertices) returns None and the
-    caller recomputes. Mirrors also reverse the triangles, so the drawn faces are reversed too.
-    """
-    if len(old_mesh.vertices) != len(new_mesh.vertices) or len(old_mesh.triangles) != len(new_mesh.triangles):
-        return None
-    if np.array_equal(new_mesh.triangles, old_mesh.triangles):
-        reversed_faces = False
-    elif np.array_equal(new_mesh.triangles, old_mesh.triangles[:, [0, 2, 1]]):
-        reversed_faces = True
-    else:
-        return None
-    old_v = np.asarray(old_mesh.vertices, dtype=float)
-    new_v = np.asarray(new_mesh.vertices, dtype=float)
-    homogeneous = np.hstack([old_v, np.ones((len(old_v), 1))])
-    if np.linalg.matrix_rank(homogeneous) < 4:
-        return None  # flat or degenerate: the move cannot be recovered from the points alone
-    fitted, *_ = np.linalg.lstsq(homogeneous, new_v, rcond=None)
-    linear, offset = fitted[:3], fitted[3]
-    if np.abs(old_v @ linear + offset - new_v).max() > 1e-6 * max(1.0, np.abs(new_v).max()):
-        return None  # the new points are not an affine image of the old ones
-    singular = np.linalg.svd(linear, compute_uv=False)
-    if singular.min() <= 0 or not np.allclose(singular, singular[0], rtol=1e-6):
-        return None  # non-uniform scale: angles between faces change, so the splits may too
-    rotation = linear / singular[0]  # orthogonal (possibly a mirror)
-
-    moved = old_display.copy(deep=True)
-    moved.points = np.asarray(moved.points, dtype=float) @ linear + offset
-    # Normals transform by the inverse transpose; for a similarity that is the same rotation (no scale).
-    moved.point_data["Normals"] = np.asarray(moved.point_data["Normals"]) @ rotation
-    if reversed_faces:
-        faces = np.asarray(moved.faces).reshape(-1, 4).copy()
+def move_display(display, matrix):
+    """Move a drawn mesh by the matrix its geometry was moved by, in place, so nothing is worked out again.
+    The drawn normals turn with it. Returns False, leaving the drawing untouched, when the matrix does not
+    keep the shape (a stretch): the 30-degree shading splits can then differ, so it must be drawn afresh."""
+    if not geometry.is_similarity(matrix):
+        return False
+    linear = matrix[:3, :3]
+    turn = linear / abs(np.linalg.det(linear)) ** (1.0 / 3.0)
+    display.points = np.asarray(display.points, dtype=float) @ linear.T + matrix[:3, 3]
+    if "Normals" in display.point_data:
+        display.point_data["Normals"] = np.asarray(display.point_data["Normals"], dtype=float) @ turn.T
+    if geometry.reflects(matrix):  # a mirror reverses the triangles, as the geometry's own were
+        faces = np.asarray(display.faces).reshape(-1, 4).copy()
         faces[:, [2, 3]] = faces[:, [3, 2]]
-        moved.faces = faces.ravel()
-    return moved
+        display.faces = faces.ravel()
+    display.Modified()
+    return True
 
 
 def _hex_to_rgb(colour):
@@ -83,6 +66,10 @@ def _hex_to_rgb(colour):
 
 
 class Viewport(QtInteractor):
+    _hold = 0  # redraws are held while this is above zero; see batch()
+    _render_wanted = False
+    render_count = 0  # how many times the view has really been redrawn
+
     # Emitted after a click that did not drag: the model under the mouse (or None), and whether Ctrl was held.
     model_picked = Signal(object, bool)
     plane_picked = Signal(object, bool)
@@ -102,6 +89,9 @@ class Viewport(QtInteractor):
         self.ren_win.SetNumberOfLayers(2)
         self.ren_win.AddRenderer(self._overlay)
         self.gizmo = None  # set by the window: the on-screen move, rotate and scale controls
+        self._dragged = []  # what is drawn that a handle drag is moving by its matrix
+        self._styles = {}
+        self._plane_actors, self._planes, self._plane_colours = {}, {}, {}
         self._gizmo_actors = []
         self._gizmo_drag = False
         self._held_letter = None  # X, Y or Z while held: constrains a drag
@@ -185,7 +175,7 @@ class Viewport(QtInteractor):
             shift = bool(event.modifiers() & Qt.ShiftModifier)
             self.gizmo.move(event.position().x(), event.position().y(), letter=self._held_letter, shift=shift)
             self._show_hint(self.gizmo.constraint_text(self._held_letter, shift) or self.MODE_HINT)
-            self.gizmo_changed.emit()
+            self._show_drag()  # only the matrix on what is drawn changes; the window is not refreshed
             event.accept()
             return
         if self._pan_from is not None and event.buttons() & Qt.RightButton:
@@ -200,7 +190,8 @@ class Viewport(QtInteractor):
     def mouseReleaseEvent(self, event):
         if self._gizmo_drag and event.button() == Qt.LeftButton:
             self._gizmo_drag = False
-            self.gizmo.end()
+            self._end_drag()
+            self.gizmo.end()  # the geometry moves now, once
             self._show_hint(self.MODE_HINT)
             self.gizmo_changed.emit()
             event.accept()
@@ -271,8 +262,6 @@ class Viewport(QtInteractor):
     def show_measurement(self, measurement):
         """Draw the measurement lines between two faces, each in its colour. None clears them."""
         self._measurement = measurement
-        for actor in self._measure_actors:
-            self.remove_actor(actor, reset_camera=False)
         for actor in self._measure_actors:
             self._overlay.RemoveActor(actor)
         self._measure_actors = []
@@ -487,56 +476,126 @@ class Viewport(QtInteractor):
             self.render()
 
     def show_project(self, project, kept=(), cut=()):
-        # Redrawing resets the camera in PyVista, so keep the user's view and put it back afterwards.
-        saved = self._camera_state()
-        kept_ids = {id(m) for m in kept}
-        cut_ids = {id(m) for m in cut}
-        self.clear()
-        self.enable_lightkit()
-        self._actors = {}
-        self._colours = {}
-        self._models = {}
-        drawn = {}
-        selected = {id(m) for m in project.selection}
-        for model in project.models:
-            if model.hidden or len(model.mesh.triangles) == 0:
-                continue
-            if id(model) in kept_ids:
-                colour = KEPT_COLOUR
-            elif id(model) in cut_ids:
-                colour = CUT_COLOUR
-            else:
-                colour = SELECTED_COLOR if id(model) in selected else DEFAULT_COLOR
-            mesh = self._display_for(model, drawn)
-            self._actors[id(model)] = self.add_mesh(mesh, color=colour, smooth_shading=True,
-                                                    specular=0.3, show_edges=False,
-                                                    style="wireframe" if model.wireframe else "surface")
-            self._models[id(model)] = model
-            self._colours[id(model)] = colour
-            self._shaded[id(model)] = "Normals" in mesh.point_data
-        self._display_cache = drawn
-        self._plane_actors = {}
-        self._planes = {}
-        self._plane_colours = {}
-        for plane in project.planes:
-            if plane.hidden:
-                continue
-            colour = PLANE_SELECTED_COLOUR if any(plane is p for p in project.plane_selection) else PLANE_COLOUR
-            self._plane_actors[id(plane)] = self._add_plane(plane, project.models, colour)
-            self._planes[id(plane)] = plane
-            self._plane_colours[id(plane)] = colour
-        # The redraw cleared the scene, including the face highlight and measurement lines: draw them again.
-        self._face_actor = None
-        self.show_face_selection(self._faces)
-        self.show_measurement(self._measurement)  # replaces the lines from before the redraw
-        self.show_gizmo()
-        if self._fitted:
-            self._set_camera_state(saved)
-        elif self._actors:
-            self.reset_camera()
-            self._fitted = True
-            self._home = self._camera_state()
-        self.render()
+        """Bring the drawing up to date with the project, changing only what differs. A model is drawn again
+        only when its geometry or its style changed in a way the drawing cannot follow; otherwise its color is
+        set on what is already drawn, and a moved model's drawing is moved with it. One redraw at the end."""
+        with self.batch():
+            kept_ids = {id(m) for m in kept}
+            cut_ids = {id(m) for m in cut}
+            selected = {id(m) for m in project.selection}
+            visible = [m for m in project.models if not m.hidden and len(m.mesh.triangles)]
+            visible_ids = {id(m) for m in visible}
+            for key in [k for k in self._actors if k not in visible_ids]:
+                self._undraw(key)
+            present = {id(m) for m in project.models}
+            for key in [k for k in self._display_cache if k not in present]:
+                del self._display_cache[key]  # deleted models; a hidden one keeps its drawing for when it returns
+            for model in visible:
+                key = id(model)
+                if key in kept_ids:
+                    colour = KEPT_COLOUR
+                elif key in cut_ids:
+                    colour = CUT_COLOUR
+                else:
+                    colour = SELECTED_COLOR if key in selected else DEFAULT_COLOR
+                style = "wireframe" if model.wireframe else "surface"
+                self._follow_move(project, model)
+                cached = self._display_cache.get(key)
+                current = cached is not None and cached[0] is model.mesh
+                if key not in self._actors or not current or self._styles.get(key) != style:
+                    if key in self._actors:
+                        self._undraw(key)
+                    display = cached[1] if current else build_display(model.mesh)
+                    self._actors[key] = self.add_mesh(display, color=colour, smooth_shading=True, specular=0.3,
+                                                      show_edges=False, style=style, reset_camera=False,
+                                                      render=False)
+                    self._display_cache[key] = (model.mesh, display)
+                    self._styles[key] = style
+                    self._shaded[key] = "Normals" in display.point_data
+                elif self._colours.get(key) != colour:
+                    self._actors[key].prop.color = colour
+                self._models[key] = model
+                self._colours[key] = colour
+            for actor in self._plane_actors.values():
+                self.remove_actor(actor, reset_camera=False, render=False)
+            self._plane_actors, self._planes, self._plane_colours = {}, {}, {}
+            for plane in project.planes:
+                if plane.hidden:
+                    continue
+                colour = PLANE_SELECTED_COLOUR if any(plane is p for p in project.plane_selection) else PLANE_COLOUR
+                self._plane_actors[id(plane)] = self._add_plane(plane, project.models, colour)
+                self._planes[id(plane)] = plane
+                self._plane_colours[id(plane)] = colour
+            self.show_face_selection(self._faces)
+            self.show_measurement(self._measurement)
+            self.show_gizmo()
+            if not self._fitted and self._actors:
+                self.reset_camera()
+                self._fitted = True
+                self._home = self._camera_state()
+            self.render()
+
+    def _undraw(self, key):
+        self.remove_actor(self._actors.pop(key), reset_camera=False, render=False)
+        for record in (self._models, self._colours, self._styles, self._shaded):
+            record.pop(key, None)
+
+    def _follow_move(self, project, model):
+        """If the model's geometry was just moved by a known matrix (or that move was undone), move its drawing
+        the same way so it does not have to be made again."""
+        cached = self._display_cache.get(id(model))
+        move = getattr(project, "last_moves", {}).get(id(model))
+        if cached is None or move is None or cached[0] is model.mesh:
+            return
+        before, after, matrix = move
+        if cached[0] is before and model.mesh is after:
+            pass
+        elif cached[0] is after and model.mesh is before:  # the move was undone
+            matrix = np.linalg.inv(matrix)
+        else:
+            return
+        if move_display(cached[1], matrix):
+            self._display_cache[id(model)] = (model.mesh, cached[1])
+
+    @contextmanager
+    def batch(self):
+        """Hold redraws until the block ends, then redraw once if anything asked to."""
+        self._hold += 1
+        try:
+            yield
+        finally:
+            self._hold -= 1
+            if self._hold == 0 and self._render_wanted:
+                self._render_wanted = False
+                self.render()
+
+    def render(self):
+        if self._hold:
+            self._render_wanted = True
+            return
+        self.render_count += 1
+        super().render()
+
+    def _show_drag(self):
+        """While a handle is dragged, move what is drawn by the drag's matrix. No geometry changes."""
+        matrix = vtkMatrix4x4()
+        for row in range(4):
+            for column in range(4):
+                matrix.SetElement(row, column, float(self.gizmo.matrix[row, column]))
+        project = self.gizmo.project
+        with self.batch():
+            actors = [self._actors.get(id(model)) for model in project.transform_targets()]
+            actors += [self._plane_actors.get(id(plane)) for plane in project.plane_selection]
+            self._dragged = [actor for actor in actors if actor is not None]
+            for actor in self._dragged:
+                actor.SetUserMatrix(matrix)
+            self.show_gizmo()
+
+    def _end_drag(self):
+        """Take the drag's matrix off what is drawn: the geometry itself is about to move instead."""
+        for actor in self._dragged:
+            actor.SetUserMatrix(None)
+        self._dragged = []
 
     @staticmethod
     def _plane_frame(plane, models):
@@ -567,7 +626,7 @@ class Viewport(QtInteractor):
         """A translucent square through the plane, sized to the models so it can be seen beside them."""
         origin, size, normal = self._plane_frame(plane, models)
         square = pv.Plane(center=origin, direction=normal, i_size=size, j_size=size)
-        return self.add_mesh(square, color=colour, opacity=0.25, show_edges=False)
+        return self.add_mesh(square, color=colour, opacity=0.25, show_edges=False, reset_camera=False, render=False)
 
     def point_in_view(self, point):
         """True when the point is inside the visible part of the view, not behind the camera."""
@@ -630,19 +689,6 @@ class Viewport(QtInteractor):
 
     def plane_colour_of(self, plane):
         return self._plane_colours.get(id(plane))
-
-    def _display_for(self, model, drawn):
-        """The drawn polydata for a model, reused from the last redraw whenever its geometry allows.
-        Fills `drawn` (keyed by id(model)) with (mesh, display) so the next redraw can reuse it."""
-        cached = self._display_cache.get(id(model))
-        if cached is not None and cached[0] is model.mesh:
-            display = cached[1]
-        else:
-            display = moved_display(cached[0], cached[1], model.mesh) if cached is not None else None
-            if display is None:
-                display = build_display(model.mesh)
-        drawn[id(model)] = (model.mesh, display)
-        return display
 
     def drawn_model_count(self):
         return len(self._actors)

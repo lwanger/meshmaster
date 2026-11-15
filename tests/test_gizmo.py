@@ -94,53 +94,55 @@ def test_a_flattened_shape_scales_back_out_with_an_ordinary_drag():
     assert factors[2] == pytest.approx(101.0)  # half size 0.005 grows by 0.5 to 0.505
 
 
-# A drag is one undo step, and the moves in between do not pile up.
+# A drag changes nothing until it is released; then it is one undo step.
 
-def test_a_drag_is_one_undo_step_however_many_moves_it_has():
-    from meshmaster.gizmo import move_change
-
+def grabbed_x_arrow():
     project = Project.new()
     box = project.add_shape("box")
     project.select_items([box])
-    steps = len(project._undo)
-    drag = project.begin_transform()
-    for step in (1, 2, 3):
-        project.preview_transform(drag, move_change(np.array([step, 0.0, 0.0])))
-    project.end_transform(drag, moved=True)
+    view = FakeView()
+    gizmo = Gizmo(project, view)
+    x, y = view.to_display(gizmo.handles()[0].polyline[-1])
+    assert gizmo.begin(x, y)
+    return project, box, gizmo, x, y
 
-    assert box.mesh.vertices[:, 0].min() == pytest.approx(2.5)  # moved by 3 in all
+
+def test_a_drag_changes_no_geometry_until_release_and_is_then_one_undo_step():
+    project, box, gizmo, x, y = grabbed_x_arrow()
+    mesh, steps = box.mesh, len(project._undo)
+
+    for pixels in (10, 20, 30):
+        gizmo.move(x + pixels, y)
+
+    assert box.mesh is mesh and len(project._undo) == steps
+    assert np.allclose(gizmo.matrix[:3, 3], [3, 0, 0])  # 30 pixels is 3 units: the drag so far, as a matrix
+    gizmo.end()
+    assert box.mesh.vertices[:, 0].min() == pytest.approx(2.5)
     assert len(project._undo) == steps + 1
     project.undo()
     assert box.mesh.vertices[:, 0].min() == pytest.approx(-0.5)
 
 
-def test_a_preview_starts_from_where_the_drag_began():
-    from meshmaster.gizmo import move_change
-
-    project = Project.new()
-    box = project.add_shape("box")
-    project.select_items([box])
-    drag = project.begin_transform()
-    project.preview_transform(drag, move_change(np.array([3.0, 0, 0])))
-    project.preview_transform(drag, move_change(np.array([1.0, 0, 0])))
-    project.end_transform(drag, moved=True)
-
+def test_each_step_of_a_drag_starts_from_where_the_drag_began():
+    project, box, gizmo, x, y = grabbed_x_arrow()
+    gizmo.move(x + 30, y)
+    gizmo.move(x + 10, y)
+    gizmo.end()
     assert box.mesh.vertices[:, 0].min() == pytest.approx(0.5)  # 1 from the start, not 4
 
 
 def test_a_drag_that_did_not_move_leaves_no_undo_step():
-    from meshmaster.gizmo import move_change
+    project, box, gizmo, x, y = grabbed_x_arrow()
+    mesh, steps = box.mesh, len(project._undo)
+    gizmo.end()
+    assert box.mesh is mesh and len(project._undo) == steps
 
-    project = Project.new()
-    box = project.add_shape("box")
-    project.select_items([box])
-    steps = len(project._undo)
-    drag = project.begin_transform()
-    project.preview_transform(drag, move_change(np.array([3.0, 0, 0])))
-    project.end_transform(drag, moved=False)
 
-    assert box.mesh.vertices[:, 0].min() == pytest.approx(-0.5)
-    assert len(project._undo) == steps
+def test_the_handles_follow_a_move_while_it_is_dragged():
+    project, box, gizmo, x, y = grabbed_x_arrow()
+    before = gizmo.handles()[3].polyline[0]  # the center handle
+    gizmo.move(x + 30, y)
+    assert np.allclose(gizmo.handles()[3].polyline[0] - before, [3, 0, 0])
 
 
 # The controls on screen.

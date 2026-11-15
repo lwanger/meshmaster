@@ -9,7 +9,7 @@ import numpy as np
 from smlibpy import Mesh, export_stl, import_stl
 
 from meshmaster import shapes
-from meshmaster import faces
+from meshmaster import faces, geometry
 from meshmaster.booleans import combine
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.measure import face_item, measure, plane_item
@@ -240,6 +240,9 @@ class Project:
         self.face_selection = []  # (model, triangle indices) pairs; a face is a flat region, or one triangle
         self.pick_single_triangles = False  # a pick takes one triangle, not the whole flat face
         self._measured = None  # (what was measured, the result), so the same selection is not measured twice
+        # id(model) -> (mesh before, mesh after, matrix) for each model's latest transform. The 3D view uses it
+        # to move what it has drawn instead of working the drawing out again. Not part of undo or the file.
+        self.last_moves = {}
         self.dirty = False  # True once the project has changed since it was last saved or opened
         self._saved_top = None  # the newest undo step when the project was last saved (None: no steps)
         self._display_changed = False  # hide, show or wireframe since the last save: not undo steps
@@ -487,43 +490,34 @@ class Project:
         self._redo.clear()
         self.dirty = True
 
-    def _transform(self, change, reflects=False):
+    def _transform(self, matrix):
+        """Apply a 4 x 4 matrix (see geometry.py) to the selected models and planes, as one undo step."""
         if not self.selection and not self.plane_selection:
             raise ValueError("nothing selected to transform")
-        center = self._selection_center()
         before = self._snapshot()
-        self._apply(change, center, reflects)
-        self._commit(before)
-
-    def _apply(self, change, center, reflects=False):
-        """Change the selected models and planes about the centre. Nothing is recorded for undo."""
+        flips = geometry.reflects(matrix)
         for model in self._targets():
-            triangles = model.mesh.triangles[:, [0, 2, 1]] if reflects else model.mesh.triangles
-            model.mesh = Mesh(change(model.mesh.vertices, center), triangles)
+            old = model.mesh
+            # A mirror turns the surface inside out unless the triangles are reversed.
+            triangles = old.triangles[:, [0, 2, 1]] if flips else old.triangles
+            model.mesh = Mesh(geometry.apply(matrix, old.vertices), triangles)
+            self.last_moves[id(model)] = (old, model.mesh, matrix)
         for plane in self.plane_selection:
-            origin = change(plane.origin[None, :], center)[0]
-            tip = change((plane.origin + plane.normal)[None, :], center)[0]
+            origin = geometry.apply(matrix, plane.origin[None, :])[0]
+            tip = geometry.apply(matrix, (plane.origin + plane.normal)[None, :])[0]
             normal = tip - origin
             plane.origin = origin
             plane.normal = normal / np.linalg.norm(normal)
+        self._commit(before)
 
-    def begin_transform(self):
-        """Start a drag on the selection. Pair with preview_transform for each move and end_transform at the end."""
-        if not self.selection and not self.plane_selection:
-            raise ValueError("nothing selected to transform")
-        return {"before": self._snapshot(), "center": self._selection_center()}
+    def transform_by(self, matrix):
+        """Move, turn or scale the selection by a 4 x 4 matrix, as one undo step.
+        The on-screen controls call this once, when a drag is released."""
+        self._transform(np.asarray(matrix, dtype=float))
 
-    def preview_transform(self, drag, change, reflects=False):
-        """Show one move of a drag. It starts again from the state the drag began in, so moves do not add up."""
-        self._restore(drag["before"])
-        self._apply(change, drag["center"], reflects)
-
-    def end_transform(self, drag, moved=True):
-        """Finish a drag: one undo step if anything moved, otherwise the selection is put back as it was."""
-        if moved:
-            self._commit(drag["before"])
-        else:
-            self._restore(drag["before"])
+    def transform_targets(self):
+        """The models a transform acts on: the selection, widened to whole groups when that is switched on."""
+        return self._targets()
 
     def selection_extent(self):
         """The middle and the size along X, Y and Z of the selected models and planes together."""
@@ -599,16 +593,11 @@ class Project:
         return new
 
     def translate(self, x=0.0, y=0.0, z=0.0):
-        offset = np.array([x, y, z], dtype=float)
-        self._transform(lambda v, c: v + offset)
+        self._transform(geometry.move_matrix([x, y, z]))
 
     def rotate(self, axis="z", degrees=0.0):
         unit = {"x": [1, 0, 0], "y": [0, 1, 0], "z": [0, 0, 1]}[axis]
-        k = np.array(unit, dtype=float)
-        theta = np.radians(degrees)
-        K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
-        R = np.eye(3) + np.sin(theta) * K + (1 - np.cos(theta)) * (K @ K)
-        self._transform(lambda v, c: (v - c) @ R.T + c)
+        self._transform(geometry.rotate_matrix(unit, degrees, self._selection_center()))
 
     def scale(self, factor=None, x=None, y=None, z=None):
         if self.plane_selection:
@@ -619,8 +608,7 @@ class Project:
             f = np.array([x if x is not None else 1.0,
                           y if y is not None else 1.0,
                           z if z is not None else 1.0], dtype=float)
-        # A negative factor mirrors the shape, which turns its surface inside out unless the triangles are reversed.
-        self._transform(lambda v, c: (v - c) * f + c, reflects=bool(np.prod(f) < 0))
+        self._transform(geometry.scale_matrix(f, self._selection_center()))
 
     def array(self, count=(1, 1, 1), gap=(0.0, 0.0, 0.0)):
         if not self.selection:

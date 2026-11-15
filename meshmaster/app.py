@@ -723,6 +723,11 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def refresh(self):
+        """Bring the whole window up to date with the project. The 3D view is redrawn once, at the end."""
+        with self.viewport.batch():
+            self._refresh()
+
+    def _refresh(self):
         self.viewport.show_face_selection(self.project.face_selection)
         measurement = self.project.measurement()
         self.viewport.show_measurement(measurement)

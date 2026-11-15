@@ -12,6 +12,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from meshmaster import geometry
+
 AXES = np.eye(3)
 AXIS_COLOURS = ("#d1242f", "#1a7f37", "#1f6feb")
 FREE_COLOUR = "#55554f"
@@ -113,25 +115,6 @@ def scale_factors(constraint, centre, view, start, now, half):
     return np.full(3, f)
 
 
-def move_change(vector):
-    vector = np.asarray(vector, dtype=float)
-    return lambda vertices, centre: vertices + vector
-
-
-def rotate_change(axis, degrees):
-    k = np.asarray(axis, dtype=float)
-    k = k / np.linalg.norm(k)
-    theta = np.radians(degrees)
-    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
-    R = np.eye(3) + np.sin(theta) * K + (1 - np.cos(theta)) * (K @ K)
-    return lambda vertices, centre: (vertices - centre) @ R.T + centre
-
-
-def scale_change(factors):
-    f = np.asarray(factors, dtype=float)
-    return lambda vertices, centre: (vertices - centre) * f + centre
-
-
 @dataclass(frozen=True)
 class Handle:
     name: str  # "X", "Y", "Z" or "free"
@@ -158,9 +141,13 @@ class Gizmo:
         self.project = project
         self.view = view
         self.mode = "move"
-        self._drag = None
+        self.matrix = np.eye(4)  # the drag so far; the project is not touched until the drag is released
+        self.dragging = False
         self._grip = None
         self._start = None
+        self._center = None
+        self._size = None
+        self._half = None
         self._moved = False
 
     def set_mode(self, mode):
@@ -175,7 +162,12 @@ class Gizmo:
     def handles(self):
         if not self.available():
             return []
-        centre, size = self.project.selection_extent()
+        if self.dragging:
+            # The geometry has not moved yet, so the handles follow the drag's matrix. The selection's extent
+            # was measured when the drag began; measuring it on every step would cost more the bigger the model.
+            centre, size = geometry.apply(self.matrix, self._center[None, :])[0], self._size
+        else:
+            centre, size = self.project.selection_extent()
         radius = self._radius(float(np.linalg.norm(size)))
         handles = []
         for i, name in enumerate(("X", "Y", "Z")):
@@ -234,35 +226,41 @@ class Gizmo:
             return False
         self._grip = handle
         self._start = self.view.ray(x, y)
-        self._drag = self.project.begin_transform()
-        self._half = self.project.selection_extent()[1] / 2
+        self._center, self._size = self.project.selection_extent()
+        self._half = self._size / 2
+        self.matrix = np.eye(4)
+        self.dragging = True
         self._moved = False
         return True
 
     def move(self, x, y, letter=None, shift=False):
         """A drag step. Holding X, Y or Z (with Shift for the plane perpendicular to it) overrides the handle."""
-        if self._drag is None:
+        if not self.dragging:
             return
         constraint = self._constraint(letter, shift)
         now = self.view.ray(x, y)
-        centre = self._drag["center"]
+        centre = self._center
         view = self.view.view_direction()
         if self.mode == "move":
-            change = move_change(move_vector(constraint, centre, view, self._start, now))
+            self.matrix = geometry.move_matrix(move_vector(constraint, centre, view, self._start, now))
         elif self.mode == "rotate":
             axis, degrees = rotate_angle(constraint, centre, view, self._start, now)
-            change = rotate_change(axis, degrees)
+            self.matrix = geometry.rotate_matrix(axis, degrees, centre)
         else:
-            change = scale_change(scale_factors(constraint, centre, view, self._start, now, self._half))
-        self.project.preview_transform(self._drag, change)
+            factors = scale_factors(constraint, centre, view, self._start, now, self._half)
+            self.matrix = geometry.scale_matrix(factors, centre)
         self._moved = True
 
     def end(self):
-        if self._drag is None:
+        """Release the drag: the geometry changes now, once, as one undo step. A drag that went nowhere does nothing."""
+        if not self.dragging:
             return
-        self.project.end_transform(self._drag, moved=self._moved)
-        self._drag = None
+        matrix, moved = self.matrix, self._moved
+        self.dragging = False
         self._grip = None
+        self.matrix = np.eye(4)
+        if moved and not np.allclose(matrix, np.eye(4)):
+            self.project.transform_by(matrix)
 
     def _constraint(self, letter, shift):
         if letter in ("x", "y", "z"):

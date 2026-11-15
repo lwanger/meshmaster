@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from meshmaster.project import Project
-from meshmaster.viewport import build_display, moved_display
+from meshmaster.viewport import build_display, move_display
 
 
 def signature(display):
@@ -37,37 +37,34 @@ def test_the_drawing_after_a_move_matches_a_fresh_drawing(shape, name, operation
     project = Project.new()
     model = project.add_shape(shape)
     project.select([model])
-    old_mesh = model.mesh
-    old_display = build_display(old_mesh)
+    display = build_display(model.mesh)
+    before = signature(display)
 
     operation(project)
 
-    reused = moved_display(old_mesh, old_display, model.mesh)
-    fresh = build_display(model.mesh)
-    assert (reused is not None) == reusable, name
-    if reused is not None:
-        assert len(reused.points) == len(fresh.points)
-        assert signature(reused) == signature(fresh)
+    old_mesh, new_mesh, matrix = project.last_moves[id(model)]
+    assert new_mesh is model.mesh
+    moved = move_display(display, matrix)  # in place, when the move keeps the shape
+    assert moved == reusable, name
+    if moved:
+        fresh = build_display(model.mesh)
+        assert len(display.points) == len(fresh.points)
+        assert signature(display) == signature(fresh)
+    else:
+        assert signature(display) == before  # left untouched
 
 
-def test_a_change_of_vertex_count_is_never_reused():
+def test_a_flat_sheet_is_moved_too_because_the_move_is_known_not_guessed():
     project = Project.new()
     box = project.add_shape("box")
-    sphere = project.add_shape("sphere")
+    box.mesh = type(box.mesh)(box.mesh.vertices * [1, 1, 0], box.mesh.triangles)  # every point on z = 0
+    project.select([box])
     display = build_display(box.mesh)
 
-    assert moved_display(box.mesh, display, sphere.mesh) is None
+    project.translate(x=1, z=2)
 
-
-def test_a_flat_shape_is_never_reused_because_its_move_is_not_recoverable_from_points():
-    project = Project.new()
-    box = project.add_shape("box")
-    # A flat sheet: all points on z = 0, so the out-of-plane part of a move cannot be read back.
-    flat = type(box.mesh)(box.mesh.vertices * [1, 1, 0], box.mesh.triangles)
-    display = build_display(flat)
-    moved = type(box.mesh)(flat.vertices + [1, 0, 0], flat.triangles)
-
-    assert moved_display(flat, display, moved) is None
+    assert move_display(display, project.last_moves[id(box)][2])
+    assert signature(display) == signature(build_display(box.mesh))
 
 
 def test_moving_a_model_redraws_only_the_model_that_changed(monkeypatch):
