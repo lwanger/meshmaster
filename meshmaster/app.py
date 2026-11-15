@@ -195,6 +195,9 @@ class MainWindow(QMainWindow):
         self.viewport.plane_picked.connect(self._on_viewport_plane_pick)
         self.viewport.plane_shift_picked.connect(self._on_viewport_plane_shift_pick)
         self.gizmo = Gizmo(self.project, self.viewport)
+        self._refreshing = False
+        self._refresh_due = False
+        self._listen()
         self.viewport.set_gizmo(self.gizmo)
         self.viewport.gizmo_changed.connect(self.refresh)
         self._path = None
@@ -360,13 +363,32 @@ class MainWindow(QMainWindow):
         self.setWindowTitle(f"MeshMaster - {Path(self._path).name}" if self._path else "MeshMaster")
 
     def _replace_project(self, new):
-        # Panels and the viewport keep their reference to self.project, so its contents are swapped in place.
-        self.project.__dict__.clear()
-        self.project.__dict__.update(new.__dict__)
-        self.project.selected._owner = self.project  # the selection reads the project's models and planes
+        """Work on a different project from now on (New and Open). Everything holding the project is handed
+        the new one, and the window stops listening to the old one."""
+        self._stop_listening()
+        self.project = new
+        for holder in (self.transform_panel, self.shape_panel, self.boolean_panel, self.split_panel,
+                       self.mirror_panel, self.array_panel, self.gizmo):
+            holder.project = new
+        self._listen()
         self._active_group = None
         self._collapsed_groups = []
         self.refresh()
+
+    def _listen(self):
+        self._stop_listening = self.project.subscribe(self._on_project_changed)
+
+    def _on_project_changed(self, what):
+        """A change the window did not make itself (a script, a panel, undo) still shows: the window waits
+        until the change is over, then refreshes once however many notices came."""
+        if self._refreshing or self._refresh_due:
+            return
+        self._refresh_due = True
+        QTimer.singleShot(0, self._refresh_if_due)
+
+    def _refresh_if_due(self):
+        if self._refresh_due:
+            self.refresh()
 
     def _choose_unsaved(self):
         """Ask what to do about unsaved changes: "save", "discard" or "cancel"."""
@@ -734,8 +756,13 @@ class MainWindow(QMainWindow):
 
     def refresh(self):
         """Bring the whole window up to date with the project. The 3D view is redrawn once, at the end."""
-        with self.viewport.batch():
-            self._refresh()
+        self._refreshing = True
+        try:
+            with self.viewport.batch():
+                self._refresh()
+        finally:
+            self._refreshing = False
+            self._refresh_due = False  # this refresh covers any notice waiting for one
 
     def _refresh(self):
         self.viewport.show_face_selection(self.project.face_selection)

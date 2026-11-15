@@ -235,7 +235,8 @@ class Project:
         self._redo = []
         self.scripts = {}
         self.planes = []
-        self.selected = Selection(self)  # models, planes, faces and vertices; see selection.py
+        self._listeners = []  # told what changed; see subscribe()
+        self.selected = Selection(self, on_change=lambda: self._notify("selection"))
         self.pick_single_triangles = False  # a pick takes one triangle, not the whole flat face
         self._measured = None  # (what was measured, the result), so the same selection is not measured twice
         # id(model) -> (mesh before, mesh after, matrix) for each model's latest transform. The 3D view uses it
@@ -513,6 +514,18 @@ class Project:
         self._undo.append((before, self._snapshot()))
         self._redo.clear()
         self.dirty = True
+        self._notify("content")
+
+    def subscribe(self, listener):
+        """Call `listener(what)` after each change, `what` being a set of the kinds of change:
+        "content" (models, planes, groups, names, unit: anything undo covers), "selection", "display"
+        (hidden, shown, wireframe) and "saved". Returns a function that stops the listening."""
+        self._listeners.append(listener)
+        return lambda: self._listeners.remove(listener) if listener in self._listeners else None
+
+    def _notify(self, *what):
+        for listener in list(self._listeners):
+            listener(set(what))
 
     def _transform(self, matrix):
         """Apply a 4 x 4 matrix (see geometry.py) to the selected models and planes, as one undo step."""
@@ -821,11 +834,13 @@ class Project:
         """After undo or redo: the project is unchanged only when it is back at the step it was saved at."""
         top = self._undo[-1] if self._undo else None
         self.dirty = self._display_changed or top is not self._saved_top
+        self._notify("content")
 
     def _display_change(self):
         """How something is displayed changed. That is saved with the project but is never an undo step."""
         self.dirty = True
         self._display_changed = True
+        self._notify("display")
 
     def can_operate(self):
         return len(self.selection) > 0
@@ -862,6 +877,7 @@ class Project:
         self.dirty = False
         self._saved_top = self._undo[-1] if self._undo else None
         self._display_changed = False
+        self._notify("saved")
 
     def set_unit(self, unit):
         if unit not in UNIT_TO_CM:
