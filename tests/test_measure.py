@@ -1,4 +1,5 @@
 import os
+import zipfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -138,8 +139,9 @@ def test_the_measurement_is_worked_out_from_the_selection_and_not_stored(tmp_pat
     first, second = angled_pair(project)
     select_faces(project, (first, [0, 0, 1]), (second, [-1, 0, 0]))
     assert project.measurement() is not None
-    project.save(tmp_path / "scene.json")
-    assert "measure" not in (tmp_path / "scene.json").read_text()
+    project.save(tmp_path / "scene.meshmaster")
+    with zipfile.ZipFile(tmp_path / "scene.meshmaster") as archive:
+        assert "measure" not in archive.read("project.json").decode()
 
     project.select_face(first, face_index(first, [0, 0, 1]))  # deselects the top, leaving one face
     assert project.measurement() is None

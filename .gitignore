@@ -12,3 +12,4 @@ __pycache__/
 
 # Locked versions are made per machine by uv sync
 uv.lock
+.claude/worktrees/

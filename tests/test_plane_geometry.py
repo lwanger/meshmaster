@@ -1,5 +1,6 @@
 import json
 import os
+import zipfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -44,9 +45,11 @@ def test_a_file_that_stores_axis_and_offset_still_opens(tmp_path):
     project.add_plane("x", 2.0)
     path = tmp_path / "old.meshmaster"
     project.save(path)
-    data = json.loads(path.read_text())
+    with zipfile.ZipFile(path) as archive:
+        data = json.loads(archive.read("project.json"))
     data["planes"] = [{"axis": "x", "offset": 2.0, "name": "Plane 1", "hidden": False}]
-    path.write_text(json.dumps(data))
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("project.json", json.dumps(data))
 
     reopened = Project.open(path)
 

@@ -1,6 +1,7 @@
 """Bugs found in the November review. Each test names the behavior that was wrong."""
 import json
 import os
+import zipfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -38,9 +39,15 @@ def test_changing_the_unit_rescales_planes_with_the_models():
 
 # B3: a damaged or unknown project file raised KeyError, which File > Open did not catch.
 
+def write_manifest_only(path, data):
+    """A project zip holding only project.json."""
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("project.json", json.dumps(data))
+
+
 def test_a_file_missing_its_models_is_refused_with_a_clear_message(tmp_path):
     path = tmp_path / "bad.meshmaster"
-    path.write_text(json.dumps({"unit": "centimeter"}))
+    write_manifest_only(path, {"format": 2, "unit": "centimeter"})
     with pytest.raises(ProjectFileError, match="not a complete MeshMaster project"):
         Project.open(path)
 
@@ -57,11 +64,12 @@ def test_a_saved_file_records_its_format_and_a_newer_format_is_refused(tmp_path)
     project.add_shape("box")
     path = tmp_path / "box.meshmaster"
     project.save(path)
-    data = json.loads(path.read_text())
-    assert data["format"] == 1
+    with zipfile.ZipFile(path) as archive:
+        data = json.loads(archive.read("project.json"))
+    assert data["format"] == 2
 
     data["format"] = 99
-    path.write_text(json.dumps(data))
+    write_manifest_only(path, data)
     with pytest.raises(ProjectFileError, match="newer version of MeshMaster"):
         Project.open(path)
 
@@ -71,7 +79,7 @@ def test_opening_a_damaged_file_from_the_window_shows_a_message_and_keeps_the_pr
     monkeypatch.setattr(QMessageBox, "warning", lambda *args: shown.append(args[2]))
     box = window.project.add_shape("box")
     path = tmp_path / "bad.meshmaster"
-    path.write_text(json.dumps({"unit": "centimeter"}))
+    write_manifest_only(path, {"format": 2, "unit": "centimeter"})
 
     window._run_file_action(lambda: window.open_project_from(str(path)))
 

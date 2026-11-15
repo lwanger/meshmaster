@@ -1,4 +1,3 @@
-import base64
 import io
 import json
 import re
@@ -16,11 +15,31 @@ from meshmaster.selection import Face, Selection, Vertex
 from meshmaster.shells import overlapping_shells
 
 UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
-FILE_FORMAT = 1  # written into every project file; a file with a higher number is from a newer MeshMaster
+# Written into every project file; a file with a higher number is from a newer MeshMaster.
+# 1: one JSON text file (MeshMaster 0.1). 2: a zip of project.json and one geometry file per model.
+FILE_FORMAT = 2
 
 
 class ProjectFileError(ValueError):
     """A project file that cannot be opened. The message is written for the person opening it."""
+
+
+def _why_not_a_project(path, name):
+    """The message for a file that is not a zip: a project from MeshMaster 0.1, or not a project at all."""
+    try:
+        data = json.loads(Path(path).read_text())
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+        return f"{name} is not a MeshMaster project."
+    if isinstance(data, dict) and "unit" in data:
+        return (f"{name} was saved by MeshMaster 0.1, whose project files this version cannot open. "
+                "Open it in MeshMaster 0.1 and export the models as STL, then import them here.")
+    return f"{name} is not a MeshMaster project."
+
+
+def _app_version():
+    from meshmaster import __version__  # here, not at the top, so this module loads on its own
+
+    return __version__
 
 
 class Model:
@@ -36,26 +55,24 @@ class Model:
         return self.mesh.vertices[self.mesh.triangles]
 
 
-def _encode_models(models):
-    encoded = []
-    for model in models:
-        buf = io.BytesIO()
-        np.savez(buf, vertices=model.mesh.vertices, triangles=model.mesh.triangles,
-                 load_unit=np.array(model.load_unit), hidden=np.array(model.hidden),
-                 name=np.array(model.name), wireframe=np.array(model.wireframe))
-        encoded.append(base64.b64encode(buf.getvalue()).decode("ascii"))
-    return encoded
+def _geometry_bytes(model):
+    """A model's exact vertices and triangles, as a NumPy archive."""
+    buffer = io.BytesIO()
+    np.savez(buffer, vertices=np.asarray(model.mesh.vertices), triangles=np.asarray(model.mesh.triangles))
+    return buffer.getvalue()
 
 
-def _decode_models(encoded):
-    models = []
-    for index, text in enumerate(encoded):
-        data = np.load(io.BytesIO(base64.b64decode(text)))
-        name = str(data["name"]) if "name" in data.files else f"Model {index + 1}"
-        wireframe = bool(data["wireframe"]) if "wireframe" in data.files else False
-        models.append(Model(Mesh(data["vertices"], data["triangles"]), str(data["load_unit"]),
-                            bool(data["hidden"]), name, wireframe))
-    return models
+def _model_from(entry, archive):
+    data = np.load(io.BytesIO(archive.read(entry["file"])))
+    return Model(Mesh(data["vertices"], data["triangles"]), entry["load_unit"], bool(entry["hidden"]),
+                 entry["name"], bool(entry["wireframe"]))
+
+
+def _write_entry(archive, name, content):
+    """Write one file into the zip with a fixed date, so saving the same project twice gives the same bytes."""
+    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+    info.compress_type = zipfile.ZIP_DEFLATED
+    archive.writestr(info, content)
 
 
 def _named_plane(plane, existing):
@@ -253,28 +270,40 @@ class Project:
     @classmethod
     def open(cls, path):
         name = Path(path).name
+        if not zipfile.is_zipfile(path):
+            raise ProjectFileError(_why_not_a_project(path, name))
         try:
-            data = json.loads(Path(path).read_text())
-        except (json.JSONDecodeError, UnicodeDecodeError) as error:
-            raise ProjectFileError(f"{name} is not a MeshMaster project.") from error
-        if not isinstance(data, dict):
-            raise ProjectFileError(f"{name} is not a MeshMaster project.")
-        if data.get("format", 1) > FILE_FORMAT:
-            raise ProjectFileError(f"{name} was saved by a newer version of MeshMaster, "
-                                   "so this version cannot open it.")
+            with zipfile.ZipFile(path) as archive:
+                if "project.json" not in archive.namelist():
+                    raise ProjectFileError(f"{name} is not a MeshMaster project.")
+                data = json.loads(archive.read("project.json"))
+                if not isinstance(data, dict):
+                    raise ProjectFileError(f"{name} is not a MeshMaster project.")
+                if data.get("format", 0) > FILE_FORMAT:
+                    raise ProjectFileError(f"{name} was saved by a newer version of MeshMaster, "
+                                           "so this version cannot open it.")
+                return cls._from_manifest(data, archive, name)
+        except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError) as error:
+            raise ProjectFileError(f"{name} is not a complete MeshMaster project (damaged: {error}).") from error
+
+    @classmethod
+    def _from_manifest(cls, data, archive, name):
         try:
             project = cls()
             project.unit = data["unit"]
-            project.models = _decode_models(data["current"])
+            project.models = [_model_from(entry, archive) for entry in data["models"]]
             project.groups = [Group(g["name"], [project.models[i] for i in g["members"]])
                               for g in data.get("groups", [])]
             project.transform_groups = data.get("transform_groups", True)
             project.selection = [project.models[i] for i in data["selection"]]
             project.scripts = data.get("scripts", {})
             project.planes = [_plane_from_file(p, i) for i, p in enumerate(data.get("planes", []))]
+        except ProjectFileError:
+            raise
         except (KeyError, IndexError, TypeError, ValueError, OSError, zipfile.BadZipFile) as error:
             raise ProjectFileError(f"{name} is not a complete MeshMaster project "
                                    f"(missing or damaged: {error}).") from error
+        project.dirty = False
         return project
 
     def add_script(self, name, source):
@@ -868,12 +897,18 @@ class Project:
         index = {id(m): i for i, m in enumerate(self.models)}
         groups = [{"name": g.name, "members": [index[id(m)] for m in g.members if id(m) in index]}
                   for g in self.groups]
-        data = {"format": FILE_FORMAT, "unit": self.unit, "current": _encode_models(self.models),
+        files = {f"models/{i + 1}.npz": model for i, model in enumerate(self.models)}
+        data = {"format": FILE_FORMAT, "app": f"MeshMaster {_app_version()}", "unit": self.unit,
+                "models": [{"file": file, "name": m.name, "load_unit": m.load_unit, "hidden": m.hidden,
+                            "wireframe": m.wireframe} for file, m in files.items()],
                 "selection": selection,
                 "scripts": self.scripts, "groups": groups, "transform_groups": self.transform_groups,
                 "planes": [{"origin": [float(v) for v in p.origin], "normal": [float(v) for v in p.normal],
                             "name": p.base, "renamed": p.renamed, "hidden": p.hidden} for p in self.planes]}
-        Path(path).write_text(json.dumps(data))
+        with zipfile.ZipFile(path, "w") as archive:
+            _write_entry(archive, "project.json", json.dumps(data, indent=1))
+            for file, model in files.items():
+                _write_entry(archive, file, _geometry_bytes(model))
         self.dirty = False
         self._saved_top = self._undo[-1] if self._undo else None
         self._display_changed = False
