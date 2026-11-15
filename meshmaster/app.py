@@ -57,7 +57,7 @@ from meshmaster.operation_panels import (ArrayPanel, BooleanPanel, MirrorPanel, 
 from meshmaster import __version__, settings, theme
 from meshmaster.project import Project
 from meshmaster.gizmo import Gizmo
-from meshmaster.icon import app_icon, claim_taskbar_entry, icon_pixmap
+from meshmaster.icon import TASKBAR_RETRY_MS, app_icon, claim_taskbar_entry, give_window_our_icon, icon_pixmap
 from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
 from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import Viewport
@@ -421,6 +421,14 @@ class MainWindow(QMainWindow):
             self.save_project()
             return not self.project.dirty
         return choice == "discard"
+
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not getattr(self, "_icon_handed", False):  # the first showing: see give_window_our_icon
+            self._icon_handed = True
+            hwnd = int(self.winId())
+            give_window_our_icon(hwnd)
+            QTimer.singleShot(TASKBAR_RETRY_MS, self, lambda: give_window_our_icon(hwnd))
 
     def closeEvent(self, event):
         if self._resolve_unsaved():

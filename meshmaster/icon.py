@@ -49,6 +49,52 @@ def claim_taskbar_entry():
         pass
 
 
+TASKBAR_RETRY_MS = 1500  # when to hand Windows the icon again, once the 3D view has finished starting
+_windows_icons = []  # icon handles given to Windows; kept for the life of the process, as Windows uses them
+
+
+def give_window_our_icon(hwnd):
+    """On Windows, make sure the taskbar shows our icon for the window `hwnd`.
+
+    Qt gives the window our icon, but leaves its window class with Windows' generic one. When the taskbar
+    asks a new window for its icon and the window is too busy to answer (the 3D view keeps it busy while the
+    app starts), Windows uses the class icon instead, and keeps it. So the class gets our icon too, and the
+    window is handed it again, which makes the taskbar look again."""
+    if sys.platform != "win32":
+        return
+    try:
+        _hand_windows_our_icon(hwnd)
+    except (AttributeError, OSError):  # keep the generic icon rather than crash
+        pass
+
+
+def _hand_windows_our_icon(hwnd):
+    import ctypes
+
+    user32 = ctypes.windll.user32
+    user32.LoadImageW.restype = ctypes.c_void_p
+    user32.LoadImageW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_uint, ctypes.c_int, ctypes.c_int,
+                                  ctypes.c_uint]
+    user32.SetClassLongPtrW.restype = ctypes.c_size_t
+    user32.SetClassLongPtrW.argtypes = [ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t]
+    user32.SendMessageW.restype = ctypes.c_size_t
+    user32.SendMessageW.argtypes = [ctypes.c_void_p, ctypes.c_uint, ctypes.c_size_t, ctypes.c_size_t]
+    image_icon, load_from_file = 1, 0x10
+    wm_seticon, icon_small, icon_big = 0x0080, 0, 1
+    gclp_hicon, gclp_hiconsm = -14, -34
+    sizes = {icon_big: (user32.GetSystemMetrics(11), user32.GetSystemMetrics(12)),  # SM_CXICON, SM_CYICON
+             icon_small: (user32.GetSystemMetrics(49), user32.GetSystemMetrics(50))}  # SM_CXSMICON, SM_CYSMICON
+    for which, slot in ((icon_big, gclp_hicon), (icon_small, gclp_hiconsm)):
+        width, height = sizes[which]
+        # A fresh handle each time: a window handed the icon it already has does not make the taskbar look again.
+        handle = user32.LoadImageW(None, str(ICO_PATH), image_icon, width, height, load_from_file)
+        if not handle:
+            raise OSError(f"could not load {ICO_PATH}")
+        _windows_icons.append(handle)
+        user32.SetClassLongPtrW(hwnd, slot, handle)
+        user32.SendMessageW(hwnd, wm_seticon, which, handle)
+
+
 def icon_pixmap(size):
     """The icon as a square picture `size` pixels across, with clear corners."""
     pixmap = QPixmap(size, size)

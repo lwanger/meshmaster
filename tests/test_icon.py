@@ -111,3 +111,42 @@ def test_claiming_the_taskbar_entry_does_nothing_off_windows(monkeypatch):
     monkeypatch.setattr(icon, "_set_app_id", lambda app_id: called.append(app_id))
     icon.claim_taskbar_entry()
     assert called == []
+
+
+def test_showing_the_window_hands_windows_our_icon_now_and_again_once_started(monkeypatch):
+    """The taskbar asks a new window for its icon; while the 3D view is starting up the window is too busy to
+    answer, and Windows falls back to the window class's icon, which Qt leaves as the generic one. So the
+    window gives Windows our icon as it is shown, and again once start-up is over."""
+    from PySide6.QtTest import QTest
+
+    given = []
+    monkeypatch.setattr(icon.sys, "platform", "win32")
+    monkeypatch.setattr(icon, "_hand_windows_our_icon", lambda hwnd: given.append(hwnd))
+    window = MainWindow(Project.new())
+    try:
+        window.show()
+        mine = int(window.winId())  # windows left open by other tests may hand theirs over meanwhile
+        assert given.count(mine) == 1
+        QTest.qWait(icon.TASKBAR_RETRY_MS + 300)
+        assert given.count(mine) == 2
+        window.hide()
+        window.show()  # only the first showing needs it
+        QTest.qWait(icon.TASKBAR_RETRY_MS + 300)
+        assert given.count(mine) == 2
+    finally:
+        window.close()
+
+
+def test_handing_windows_our_icon_does_nothing_off_windows_and_never_crashes(monkeypatch):
+    called = []
+    monkeypatch.setattr(icon.sys, "platform", "linux")
+    monkeypatch.setattr(icon, "_hand_windows_our_icon", lambda hwnd: called.append(hwnd))
+    icon.give_window_our_icon(1234)
+    assert called == []
+
+    def fails(hwnd):
+        raise OSError("no such call")
+
+    monkeypatch.setattr(icon.sys, "platform", "win32")
+    monkeypatch.setattr(icon, "_hand_windows_our_icon", fails)
+    icon.give_window_our_icon(1234)  # keeps the generic icon rather than crash
