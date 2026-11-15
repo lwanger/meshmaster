@@ -829,20 +829,6 @@ class Project:
     def project_polygon_count(self):
         return sum(self.polygon_count(m) for m in self.models)
 
-    def touches_or_overlaps(self, a, b, tolerance=1e-6):
-        pa = a.mesh.vertices
-        pb = b.mesh.vertices
-        separated = np.maximum(pb.min(axis=0) - pa.max(axis=0), pa.min(axis=0) - pb.max(axis=0))
-        return bool(np.all(separated <= tolerance))
-
-    def overlaps(self, a, b, tolerance=1e-6):
-        shared = (a.mesh & b.mesh)
-        if len(shared.triangles) == 0:
-            return False
-        tris = shared.vertices[shared.triangles]
-        volume = float(np.einsum("ij,ij->i", tris[:, 0], np.cross(tris[:, 1], tris[:, 2])).sum() / 6.0)
-        return abs(volume) > tolerance
-
     def undo(self):
         if not self._undo:
             return
@@ -870,9 +856,6 @@ class Project:
         self.dirty = True
         self._display_changed = True
         self._notify("display")
-
-    def can_operate(self):
-        return len(self.selection) > 0
 
     def set_wireframe(self, model, on):
         model.wireframe = bool(on)
@@ -925,14 +908,6 @@ class Project:
             plane.origin = plane.origin * factor
         self.unit = unit
         self._commit(before)
-
-    def set_load_unit(self, model, unit):
-        if unit not in UNIT_TO_CM:
-            raise ValueError(f"unknown unit: {unit}")
-        factor = UNIT_TO_CM[unit] / UNIT_TO_CM[model.load_unit]
-        model.mesh = model.mesh.scale(factor)
-        model.load_unit = unit
-        self._display_change()
 
     def load_stl(self, path, unit):
         mesh = import_stl(path)

@@ -312,11 +312,6 @@ class Viewport(QtInteractor):
         mapper.SetRelativeCoincidentTopologyPolygonOffsetParameters(-2, -2)
         self.render()
 
-    def pick_model_at(self, x, y):
-        """The model drawn under the point (Qt widget coordinates), or None for empty space."""
-        kind, target = self.pick_at(x, y)
-        return target if kind == "model" else None
-
     # Keyboard: arrow keys turn the view, Shift with an arrow key pans it, and + and - zoom.
     KEY_TURN_DEGREES = 5.0
     KEY_PAN_PIXELS = 40

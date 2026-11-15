@@ -41,15 +41,6 @@ def test_invert_selection_selects_the_other_models(tmp_path):
     assert project.selection == [second]
 
 
-def test_operations_are_disabled_when_nothing_is_selected(tmp_path):
-    project, first, second = two_model_project(tmp_path)
-    assert project.can_operate() is False
-
-    project.select([first])
-
-    assert project.can_operate() is True
-
-
 def test_hiding_a_model_keeps_its_geometry(tmp_path):
     project, first, second = two_model_project(tmp_path)
     before = first.triangles.copy()
