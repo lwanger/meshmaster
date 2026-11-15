@@ -197,7 +197,7 @@ class MainWindow(QMainWindow):
         self.viewport.gizmo_changed.connect(self.refresh)
         self._path = None
         self._boolean = None
-        self._collapsed_groups = set()
+        self._collapsed_groups = []  # the groups folded in the list, kept by identity so a rename keeps the fold
         self._planes_collapsed = False  # names of groups collapsed in the list
         column = QWidget()
         column_layout = QVBoxLayout(column)
@@ -362,6 +362,7 @@ class MainWindow(QMainWindow):
         self.project.__dict__.clear()
         self.project.__dict__.update(new.__dict__)
         self._active_group = None
+        self._collapsed_groups = []
         self.refresh()
 
     def _choose_unsaved(self):
@@ -389,8 +390,8 @@ class MainWindow(QMainWindow):
         return choice == "discard"
 
     def closeEvent(self, event):
-        self._cancel_boolean()
         if self._resolve_unsaved():
+            self._cancel_boolean()  # only once the window is really closing
             event.accept()
         else:
             event.ignore()
@@ -748,7 +749,7 @@ class MainWindow(QMainWindow):
                 all_selected = bool(members) and all(id(m) in selected for m in members)
                 any_visible = any(not m.hidden for m in members)
                 all_wire = bool(members) and all(m.wireframe for m in members)
-                expanded = group.name not in self._collapsed_groups
+                expanded = not self._is_collapsed(group)
                 self._add_row(("group", group), group.name, all_selected, any_visible, is_group=True,
                               wireframe=all_wire, expanded=expanded)
                 if not expanded:
@@ -852,11 +853,14 @@ class MainWindow(QMainWindow):
 
     def _toggle_group(self, group):
         """Collapse or expand a group in the list. Only the list changes; the group and its members do not."""
-        if group.name in self._collapsed_groups:
-            self._collapsed_groups.discard(group.name)
+        if self._is_collapsed(group):
+            self._collapsed_groups = [g for g in self._collapsed_groups if g is not group]
         else:
-            self._collapsed_groups.add(group.name)
+            self._collapsed_groups.append(group)
         self.refresh()
+
+    def _is_collapsed(self, group):
+        return any(g is group for g in self._collapsed_groups)
 
     def _add_row(self, entry, name, selected, visible, indented=False, is_group=False, wireframe=False,
                  expanded=None):

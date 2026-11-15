@@ -2,7 +2,7 @@
 import numpy as np
 import pyvista as pv
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QWidget
+from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from pyvistaqt import QtInteractor
 from vtkmodules.vtkRenderingCore import vtkActor, vtkCellPicker, vtkPolyDataMapper, vtkRenderer
 
@@ -106,8 +106,11 @@ class Viewport(QtInteractor):
         self._gizmo_drag = False
         self._held_letter = None  # X, Y or Z while held: constrains a drag
         self._mode_bar = QWidget(self)
-        bar = QHBoxLayout(self._mode_bar)
-        bar.setContentsMargins(0, 0, 0, 0)
+        column = QVBoxLayout(self._mode_bar)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(4)
+        bar = QHBoxLayout()
+        column.addLayout(bar)
         self.mode_buttons = {}
         group = QButtonGroup(self._mode_bar)
         group.setExclusive(True)
@@ -122,7 +125,10 @@ class Viewport(QtInteractor):
         # Says what the keys do; while a key is held during a drag, says what the drag is kept to.
         self.mode_hint = QLabel(self.MODE_HINT)
         self.mode_hint.setStyleSheet("background: rgba(255, 255, 255, 200); color: #1d1d1b; padding: 2px 6px;")
-        bar.addWidget(self.mode_hint)
+        self.mode_hint.setWordWrap(True)  # under the buttons and wrapped, so the right panel never cuts it off
+        self.mode_hint.setFixedWidth(270)
+        bar.addStretch(1)
+        column.addWidget(self.mode_hint)
         self._mode_bar.move(8, 8)
         self._mode_bar.show()
         self._actors = {}
@@ -391,11 +397,6 @@ class Viewport(QtInteractor):
         direction = far - near
         return near, direction / np.linalg.norm(direction)
 
-    def view_direction(self):
-        """The unit direction the camera looks in."""
-        direction = np.array(self.renderer.GetActiveCamera().GetDirectionOfProjection(), dtype=float)
-        return direction / np.linalg.norm(direction)
-
     def show_gizmo(self):
         """Draw the handles of the on-screen controls, in the overlay so they show over the solid."""
         for actor in self._gizmo_actors:
@@ -656,6 +657,8 @@ class Viewport(QtInteractor):
         return len(self.renderer.lights)
 
     def view_direction(self):
+        """The unit direction from the focus point toward the camera (the opposite of the way it looks). The
+        on-screen controls use it only as the normal of the plane facing the view, where the sign does not matter."""
         position, focus, _ = self.camera_position
         offset = np.array(position, dtype=float) - np.array(focus, dtype=float)
         return offset / np.linalg.norm(offset)
