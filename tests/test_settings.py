@@ -262,8 +262,8 @@ def test_the_boolean_warning_uses_its_setting_unless_overridden(monkeypatch):
     settings.set_current(Settings(boolean_warning_triangles=100))
     assert plan.is_large
     settings.set_current(Settings())
-    monkeypatch.setattr(project_module, "LARGE_BOOLEAN_TRIANGLES", 10)
-    assert plan.is_large
+    assert not plan.is_large
+    assert Settings().boolean_warning_triangles == project_module.LARGE_BOOLEAN_TRIANGLES
 
 
 def test_picking_one_triangle_above_the_setting():

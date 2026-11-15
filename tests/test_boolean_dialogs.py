@@ -4,6 +4,7 @@ import pytest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 import meshmaster.project as project_module
+from meshmaster import settings
 from meshmaster.app import MainWindow
 from meshmaster.project import Project
 
@@ -29,7 +30,7 @@ def wait(window, seconds=60):
 
 
 def test_a_large_boolean_asks_first_and_does_nothing_when_declined(window, monkeypatch):
-    monkeypatch.setattr(project_module, "LARGE_BOOLEAN_TRIANGLES", 10)
+    settings.set_current(settings.Settings(default_unit="centimeter", boolean_warning_triangles=10))
     asked = []
     monkeypatch.setattr(QMessageBox, "question",
                         lambda *args, **kwargs: asked.append(args[2]) or QMessageBox.No)

@@ -169,8 +169,7 @@ class Group:
 
 
 # Booleans on more triangles than the boolean_warning_triangles setting are warned about before they start:
-# they can take a long time. This name is the built-in default and stays for compatibility: setting it to
-# another number overrides the setting (tests do), while leaving it alone lets the setting decide.
+# they can take a long time. This is the setting's built-in value, kept as a name for code that refers to it.
 LARGE_BOOLEAN_TRIANGLES = 100_000
 
 
@@ -187,10 +186,7 @@ class BooleanPlan:
 
     @property
     def is_large(self):
-        limit = LARGE_BOOLEAN_TRIANGLES
-        if limit == 100_000:
-            limit = settings.get().boolean_warning_triangles
-        return self.triangles > limit
+        return self.triangles > settings.get().boolean_warning_triangles
 
 
 def _outward(model):
