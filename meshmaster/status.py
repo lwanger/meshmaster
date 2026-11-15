@@ -1,6 +1,6 @@
 """Facts for the status bar. Pure functions over the Project, so they are tested without the window."""
 
-from meshmaster.measure import ANGLE_COLOR
+from meshmaster import theme
 
 BINARY_STL_HEADER_BYTES = 84
 BINARY_STL_BYTES_PER_TRIANGLE = 50
@@ -30,7 +30,7 @@ def measure_status(measurement, unit):
     """The readings for the status line, each in its color, labeled and in the project unit."""
     if measurement is None:
         return MEASURE_EMPTY
-    readings = [("Angle", f"{measurement.angle:.1f}°", ANGLE_COLOR)]
+    readings = [("Angle", f"{measurement.angle:.1f}°", theme.current.measure_angle)]
     readings += [(d.label, f"{d.value:.2f} {unit}", d.color) for d in measurement.distances]
     return "&nbsp;&nbsp;&nbsp;".join(
         f'<span style="color:{color}; font-weight:600;">{label} {text}</span>'
