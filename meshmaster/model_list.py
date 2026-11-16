@@ -668,7 +668,7 @@ class ModelList(QWidget):
 
     MENU_ITEMS = (("rename", "Rename"), ("duplicate", "Duplicate"), ("show_only", "Show only this"),
                   ("hide", "Hide"), ("wireframe", "Show as wireframe"), ("group", "Group"),
-                  ("ungroup", "Ungroup"), ("lay_flat", "Lay flat…"), ("export", "Export…"),
+                  ("ungroup", "Ungroup"), ("lay_flat", "Lay flat"), ("export", "Export…"),
                   ("delete", "Delete"))
 
     def context_menu(self, index):
@@ -682,8 +682,8 @@ class ModelList(QWidget):
             shortcut = source.shortcut().toString() if source is not None else ""
             action = QAction(f"{label}\t{shortcut}" if shortcut else label, menu)
             action.setData(label)
-            if key == "lay_flat" or source is None:
-                action.setEnabled(False)  # Lay flat comes later
+            if source is None:
+                action.setEnabled(False)
             else:
                 action.setEnabled(source.isEnabled() and (key != "rename" or self._can_rename()))
                 action.triggered.connect(lambda checked=False, s=source: s.trigger())
