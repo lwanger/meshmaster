@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from meshmaster import theme
+from meshmaster import settings, theme
 from meshmaster.widgets import FieldEdit, reset_button
 
 
@@ -36,6 +36,23 @@ class TransformPanel(QWidget):
         self._radios = {}
         self._mode_widgets = {"move": [], "rotate": [], "scale": []}
 
+        self._populating = False  # True while the page fills its own number fields
+        self._extent = None  # (middle, size) of the selection as last read, or None
+        self._edited = {"position": set(), "size": set()}
+        self.position_fields = [_field("", 60) for _ in range(3)]
+        self.size_fields = [_field("", 60) for _ in range(3)]
+        self.keep_proportions = QCheckBox("Keep proportions")
+        self.keep_proportions.setChecked(True)
+        self.move_hint = QLabel("")
+        self.scale_hint = QLabel("")
+        for hint in (self.move_hint, self.scale_hint):
+            hint.setStyleSheet(theme.text_style())
+            hint.setWordWrap(True)
+        for i, edit in enumerate(self.position_fields):
+            edit.textChanged.connect(lambda _t, i=i: self._number_edited("position", i))
+        for i, edit in enumerate(self.size_fields):
+            edit.textChanged.connect(lambda _t, i=i: self._number_edited("size", i))
+
         self.move_fields = [_field("0") for _ in range(3)]
         self.move_reset = reset_button(self._reset_move, "Reset x, y and z to 0")
 
@@ -51,13 +68,22 @@ class TransformPanel(QWidget):
         self.scale_axes = [_field("1", 48) for _ in range(3)]
         self.scale_reset = reset_button(self._reset_scale, "Reset scale to 1")
         self.scale_uniform.toggled.connect(self._sync_scale_fields)
+        for edit in self.move_fields:
+            edit.textChanged.connect(lambda _t: self._typed_by_factor("move"))
+        for edit in [self.scale_factor, *self.scale_axes]:
+            edit.textChanged.connect(lambda _t: self._typed_by_factor("scale"))
+        self.scale_uniform.toggled.connect(lambda _c: self._typed_by_factor("scale"))
+        self.keep_proportions.toggled.connect(lambda _c: self._typed_by_factor("scale"))
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.title)
+        layout.addLayout(self._numbers_row("move", "Position of the middle", self.position_fields))
         layout.addLayout(self._move_row(self.move_fields))
+        layout.addWidget(self._hint("move", self.move_hint))
         layout.addLayout(self._row("rotate", "Rotate", "Turn by", [self.rotate_axis, self.rotate_degrees,
                                                                    QLabel("deg"), self.rotate_reset]))
+        layout.addLayout(self._numbers_row("scale", "Size", self.size_fields))
         layout.addLayout(self._row("scale", "Scale", "Scale by", [self.scale_factor, self.scale_uniform,
                                                                   self.scale_reset]))
         self._scale_axis_row = QHBoxLayout()
@@ -70,6 +96,8 @@ class TransformPanel(QWidget):
             self._scale_axis_row.addWidget(edit)
         self._scale_axis_row.addStretch(1)
         layout.addLayout(self._scale_axis_row)
+        layout.addWidget(self._row_widget("scale", self.keep_proportions))
+        layout.addWidget(self._hint("scale", self.scale_hint))
 
         self.transform_group = QCheckBox("Transform group")
         self.transform_group.setChecked(project.transform_groups)
@@ -93,6 +121,21 @@ class TransformPanel(QWidget):
             widgets += [QLabel(axis), edit]
         return self._row("move", "Move", "Move by", widgets + [self.move_reset])
 
+    def _numbers_row(self, mode, caption, edits):
+        """A row of X, Y, Z fields that show a number of the selection and can be typed over."""
+        widgets = []
+        for axis, edit in zip("XYZ", edits):
+            widgets += [QLabel(axis), edit]
+        return self._row(mode, mode.capitalize(), caption, widgets)
+
+    def _hint(self, mode, label):
+        self._mode_widgets[mode].append(label)
+        return label
+
+    def _row_widget(self, mode, widget):
+        self._mode_widgets[mode].append(widget)
+        return widget
+
     def _reset_move(self):
         for edit in self.move_fields:
             edit.setText("0")
@@ -101,6 +144,100 @@ class TransformPanel(QWidget):
         self.scale_factor.setText("1")
         for edit in self.scale_axes:
             edit.setText("1")
+
+    # ---- numbers of the selection: position and size --------------------------
+
+    def _decimals(self):
+        return settings.get().length_decimals
+
+    def _number_edited(self, kind, index):
+        """The user typed in a position or size field: it now says what Apply will do."""
+        if self._populating:
+            return
+        edited = self._edited[kind]
+        keep = kind == "size" and self.keep_proportions.isChecked()
+        if keep:
+            edited.clear()  # one size sets all three: the last one typed wins
+        edited.add(index)
+        if keep:
+            self._show_proportional(index)
+        self._paint_edited()
+        self._update_hints()
+
+    def _show_proportional(self, index):
+        """With Keep proportions, the other two sizes show what they will become."""
+        if self._extent is None:
+            return
+        size = self._extent[1]
+        try:
+            factor = float(self.size_fields[index].text()) / size[index]
+        except (ValueError, ZeroDivisionError):
+            return
+        self._populating = True
+        try:
+            for i, edit in enumerate(self.size_fields):
+                if i != index:
+                    edit.setText(f"{size[i] * factor:.{self._decimals()}f}")
+        finally:
+            self._populating = False
+
+    def _typed_by_factor(self, mode):
+        """Typing a Move by or Scale by value takes over from an edited position or size."""
+        if self._populating:
+            return
+        kind = "position" if mode == "move" else "size"
+        if self._edited[kind]:
+            self.refresh_numbers(force=True)
+        else:
+            self._update_hints()
+
+    def _paint_edited(self):
+        for kind, edits in (("position", self.position_fields), ("size", self.size_fields)):
+            for i, edit in enumerate(edits):
+                edit.setStyleSheet(theme.edited_field_style() if i in self._edited[kind] else "")
+
+    def refresh_numbers(self, force=False):
+        """Show the selection's current middle and size. A field the user is typing in is left alone unless
+        `force`; every other field takes the current number and stops being marked as edited."""
+        try:
+            self._extent = self.project.selection_extent()
+        except ValueError:
+            self._extent = None
+        planes_only = bool(self.project.plane_selection) and not self.project.selection
+        self._populating = True
+        try:
+            for kind, edits in (("position", self.position_fields), ("size", self.size_fields)):
+                for i, edit in enumerate(edits):
+                    if not force and edit.hasFocus():
+                        continue
+                    self._edited[kind].discard(i)
+                    values = None
+                    if self._extent is not None and not (kind == "size" and planes_only):
+                        values = self._extent[0 if kind == "position" else 1]
+                    edit.setText("" if values is None else f"{values[i]:.{self._decimals()}f}")
+        finally:
+            self._populating = False
+        self._paint_edited()
+        self._update_hints()
+
+    def _update_hints(self):
+        move = self._edited["position"]
+        if move:
+            parts = [f"{'xyz'[i]} = {self.position_fields[i].text() or '?'}" for i in sorted(move)]
+            self.move_hint.setText("Apply moves the middle to " + ", ".join(parts))
+        else:
+            values = [edit.text() or "0" for edit in self.move_fields]
+            self.move_hint.setText("Apply moves by " + ", ".join(f"{a} {v}" for a, v in zip("xyz", values)))
+        size = self._edited["size"]
+        if size:
+            parts = [f"{'xyz'[i]} = {self.size_fields[i].text() or '?'}" for i in sorted(size)]
+            how = ", keeping proportions" if self.keep_proportions.isChecked() else ""
+            self.scale_hint.setText("Apply resizes to " + ", ".join(parts) + how)
+        elif self.scale_uniform.isChecked():
+            self.scale_hint.setText(f"Apply scales by {self.scale_factor.text() or '1'}")
+        else:
+            values = [edit.text() or "1" for edit in self.scale_axes]
+            self.scale_hint.setText("Apply scales by " + ", ".join(f"{a} {v}" for a, v in zip("xyz", values)))
 
     def _row(self, mode, label, caption, widgets):
         """One mode's row: a caption and its fields. The radio button only records the mode; the tool rail
@@ -152,6 +289,12 @@ class TransformPanel(QWidget):
         can_scale = self.mode() != "scale" or not planes
         self.apply_button.setEnabled((bool(self.project.selection) or planes) and can_scale)
         self.status.setText("" if can_scale else "Planes cannot be scaled. Select models only.")
+        has_something = bool(self.project.selection) or planes
+        for edit in self.position_fields:
+            edit.setEnabled(has_something)
+        for widget in [*self.size_fields, self.keep_proportions]:
+            widget.setEnabled(has_something and not planes)
+        self.refresh_numbers()
 
     # ---- apply -------------------------------------------------------------
 
@@ -159,11 +302,16 @@ class TransformPanel(QWidget):
         mode = self.mode()
         try:
             if mode == "move":
-                x, y, z = (float(edit.text() or 0) for edit in self.move_fields)
+                if self._edited["position"]:
+                    place = {"xyz"[i]: float(self.position_fields[i].text()) for i in self._edited["position"]}
+                else:
+                    x, y, z = (float(edit.text() or 0) for edit in self.move_fields)
             elif mode == "rotate":
                 degrees = float(self.rotate_degrees.text() or 0)
             elif mode == "scale":
-                if self.scale_uniform.isChecked():
+                if self._edited["size"]:
+                    sizes = {"xyz"[i]: float(self.size_fields[i].text()) for i in self._edited["size"]}
+                elif self.scale_uniform.isChecked():
                     factor = float(self.scale_factor.text() or 1)
                 else:
                     x, y, z = (float(edit.text() or 1) for edit in self.scale_axes)
@@ -172,11 +320,16 @@ class TransformPanel(QWidget):
             return
         try:
             if mode == "move":
-                self.project.translate(x=x, y=y, z=z)
+                if self._edited["position"]:
+                    self.project.move_to(**place)
+                else:
+                    self.project.translate(x=x, y=y, z=z)
             elif mode == "rotate":
                 self.project.rotate(self.rotate_axis.currentText().lower(), degrees)
             elif mode == "scale":
-                if self.scale_uniform.isChecked():
+                if self._edited["size"]:
+                    self.project.resize_to(**sizes, keep_proportions=self.keep_proportions.isChecked())
+                elif self.scale_uniform.isChecked():
                     self.project.scale(factor=factor)
                 else:
                     self.project.scale(x=x, y=y, z=z)
@@ -185,3 +338,4 @@ class TransformPanel(QWidget):
             return
         self.status.setText("")
         self._on_change()
+        self.refresh_numbers(force=True)

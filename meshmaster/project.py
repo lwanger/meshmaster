@@ -510,6 +510,97 @@ class Project:
                           z if z is not None else 1.0], dtype=float)
         self._transform(geometry.scale_matrix(f, self._selection_center()))
 
+    def move_to(self, x=None, y=None, z=None):
+        """Move the selection (models, and planes by their origin) so the middle of its bounding box is at the
+        given coordinates. An axis given as None stays where it is. One undo step; nothing happens (and no undo
+        step is made) when no axis is given or the middle is already there."""
+        if not self.selection and not self.plane_selection:
+            raise ValueError("Select something to move.")
+        wanted = [x, y, z]
+        if any(v is not None and not np.isfinite(v) for v in wanted):
+            raise ValueError("A position must be a number.")
+        middle, _ = self.selection_extent()
+        delta = np.array([0.0 if v is None else float(v) - middle[i] for i, v in enumerate(wanted)])
+        if not delta.any():
+            return
+        self._transform(geometry.move_matrix(delta))
+
+    def resize_to(self, x=None, y=None, z=None, keep_proportions=True):
+        """Scale the selected models about the middle of their bounding box so the box measures the given size
+        along each given axis. One undo step.
+
+        With keep_proportions (the default) exactly one axis may be given and all three axes are scaled by the
+        same factor; giving several is a ValueError. Without it each given axis is scaled on its own and the
+        others are left alone. A size must be greater than zero; an axis the selection has no thickness along
+        cannot be resized, and planes cannot be resized."""
+        if not self.selection and not self.plane_selection:
+            raise ValueError("Select something to resize.")
+        if self.plane_selection:
+            raise ValueError("Planes cannot be resized. Select models only.")
+        given = {axis: v for axis, v in zip("xyz", (x, y, z)) if v is not None}
+        if not given:
+            raise ValueError("Give a size along at least one axis.")
+        if any(not np.isfinite(v) or v <= 0 for v in given.values()):
+            raise ValueError("A size must be greater than zero.")
+        if keep_proportions and len(given) > 1:
+            raise ValueError("Give one size to keep proportions, or turn keep proportions off.")
+        _, size = self.selection_extent()
+        factors = np.ones(3)
+        for axis, value in given.items():
+            current = size["xyz".index(axis)]
+            if current <= 1e-12:
+                raise ValueError(f"The selection has no size along {axis.upper()} to change.")
+            factors["xyz".index(axis)] = value / current
+        if keep_proportions:
+            factors[:] = factors["xyz".index(next(iter(given)))]
+        self._transform(geometry.scale_matrix(factors, self._selection_center()))
+
+    def center_on_origin(self, x=True, y=True, z=True):
+        """Move the selection so the middle of its bounding box is at 0 on each axis that is True."""
+        self.move_to(*(0.0 if on else None for on in (x, y, z)))
+
+    def lay_flat(self, face=None, plane=None):
+        """Turn the model of a face (its whole group when grouped and transform_groups is on) so the face
+        lies on a plane, then move it onto the plane. The face's outward normal ends up opposite the plane's
+        normal, so the model is on the side the plane's normal points to.
+
+        `face` defaults to the one selected face; `plane` to the one selected plane, or else Z = 0 (normal +Z,
+        the model above). One undo step. The model is selected afterward."""
+        if face is None:
+            if len(self.face_selection) != 1:
+                raise ValueError("Select one face to lay flat.")
+            face = self.face_selection[0]
+        model, region = face
+        if plane is None and len(self.plane_selection) == 1:
+            plane = self.plane_selection[0]
+        if plane is None:
+            origin, up = np.zeros(3), np.array([0.0, 0.0, 1.0])
+        else:
+            origin, up = np.asarray(plane.origin, dtype=float), np.asarray(plane.normal, dtype=float)
+            up = up / np.linalg.norm(up)
+        item = face_item(model, region)
+        normal, center = item.normal, item.center
+        want = -up
+        axis = np.cross(normal, want)
+        sine, cosine = float(np.linalg.norm(axis)), float(np.dot(normal, want))
+        if sine < 1e-9 and cosine > 0:
+            turn = np.eye(4)
+        else:
+            if sine < 1e-9:  # facing exactly away: turn half a revolution about any axis across the normal
+                axis = np.cross(normal, [1.0, 0.0, 0.0] if abs(normal[0]) < 0.9 else [0.0, 1.0, 0.0])
+            turn = geometry.rotate_matrix(axis, np.degrees(np.arctan2(sine, cosine)), center)
+        height = float(np.dot(center - origin, up))  # the center stays put in the turn
+        matrix = geometry.move_matrix(-height * up) @ turn
+        group = self.group_of(model) if self.transform_groups else None
+        wanted = {id(m) for m in (group.members if group else [model])}
+        before = self._snapshot()
+        for each in [m for m in self.models if id(m) in wanted]:
+            old = each.mesh
+            each.mesh = Mesh(geometry.apply(matrix, old.vertices), old.triangles)
+            self.last_moves[id(each)] = (old, each.mesh, matrix)
+        self.select([model])
+        self._commit(before)
+
     def array(self, count=(1, 1, 1), gap=(0.0, 0.0, 0.0)):
         if not self.selection:
             raise ValueError("nothing selected to array")

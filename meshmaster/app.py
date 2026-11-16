@@ -246,6 +246,19 @@ class MainWindow(QMainWindow):
             edit.addAction(action)
             self.addAction(action)
         edit.addSeparator()
+        self.center_action = QAction("Center on the origin", self, shortcut="C",
+                                     toolTip="Move the selection so the middle of its box is at 0, 0, 0",
+                                     triggered=lambda c=False: self._center_on_origin())
+        self.center_axis_actions = {
+            axis: QAction(f"Center on {axis.upper()} only", self,
+                          triggered=lambda c=False, a=axis: self._center_on_origin(**{k: k == a for k in "xyz"}))
+            for axis in "xyz"}
+        self.lay_flat_action = QAction("Lay flat", self, toolTip="Turn the model so the selected face lies flat",
+                                       triggered=lambda c=False: self._lay_flat())
+        for action in (self.center_action, *self.center_axis_actions.values(), self.lay_flat_action):
+            edit.addAction(action)
+            self.addAction(action)
+        edit.addSeparator()
         self.preferences_action = QAction("Preferences…", self, shortcut="Ctrl+,",
                                           triggered=lambda c=False: self._open_preferences())
         edit.addAction(self.preferences_action)
@@ -303,7 +316,8 @@ class MainWindow(QMainWindow):
             "rename": self.rename_action, "duplicate": self.duplicate_action, "show_only": self.show_only_action,
             "hide": self.hide_action, "wireframe": self.wire_selection_action,
             "section": self.section_action, "flip_section": self.flip_section_action, "group": self.group_action,
-            "ungroup": self.ungroup_action, "export": self.export_action, "delete": self.delete_action})
+            "ungroup": self.ungroup_action, "export": self.export_action, "delete": self.delete_action,
+            "lay_flat": self.lay_flat_action})
         self.view_top_action = self.view_actions["top"]
         self.view_front_action = self.view_actions["front"]
         tools = self.menuBar().addMenu("Tools")
@@ -349,10 +363,6 @@ class MainWindow(QMainWindow):
 
     def _build_toolbar(self):
         """The toolbar is made of the window's own actions, so a button does exactly what its menu item does."""
-        self.center_action = QAction("Center on the origin", self)  # comes in a later step
-        self.center_action.setEnabled(False)
-        self.lay_flat_action = QAction("Lay flat", self)  # comes in a later step
-        self.lay_flat_action.setEnabled(False)
         shading = QActionGroup(self)
         shading.setExclusionPolicy(QActionGroup.ExclusionPolicy.ExclusiveOptional)
         self.shaded_action = QAction("Shaded", self, checkable=True, toolTip="Show the selection shaded",
@@ -512,6 +522,22 @@ class MainWindow(QMainWindow):
 
     def _manage_views_dialog(self):
         self.build_manage_views_dialog().exec()
+
+    def _center_on_origin(self, x=True, y=True, z=True):
+        try:
+            self.project.center_on_origin(x=x, y=y, z=z)
+        except ValueError as error:
+            self.statusBar().showMessage(str(error), 4000)
+            return
+        self.refresh()
+
+    def _lay_flat(self):
+        try:
+            self.project.lay_flat()
+        except ValueError as error:
+            self.statusBar().showMessage(str(error), 4000)
+            return
+        self.refresh()
 
     def open_command_search(self):
         """Ctrl+K: the popup that finds a command by name. Returns it (not modal)."""
@@ -1204,6 +1230,10 @@ class MainWindow(QMainWindow):
             action.setChecked(unit == self.project.unit)
         self.facts_card.show_facts(facts_for(self.project))
         models = list(self.project.selection)
+        movable = bool(models) or bool(self.project.plane_selection)
+        for action in (self.center_action, *self.center_axis_actions.values()):
+            action.setEnabled(movable)
+        self.lay_flat_action.setEnabled(len(self.project.face_selection) == 1)
         for action, wire in ((self.shaded_action, False), (self.wire_action, True)):
             action.setEnabled(bool(models))
             action.setChecked(bool(models) and all(m.wireframe == wire for m in models))

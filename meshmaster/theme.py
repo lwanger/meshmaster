@@ -173,6 +173,11 @@ def error_style():
     return f"color: {current.error_text};"
 
 
+def edited_field_style():
+    """A number field the user has typed over: a colored outline, so it is clear Apply will use it."""
+    return f"QLineEdit {{ border: 1px solid {current.highlight}; border-radius: 2px; }}"
+
+
 def text_style():
     return f"color: {current.text};"
 
