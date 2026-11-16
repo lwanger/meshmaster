@@ -1,16 +1,22 @@
+"""Starting MeshMaster.
+
+The 3D libraries and the mesh kernel take several seconds to load, so this module loads only Qt and the icon
+at first: a small start-up window shows straight away, and the rest of the app is loaded behind it."""
 import argparse
 import sys
 
-from PySide6.QtWidgets import QApplication
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
+from PySide6.QtWidgets import QApplication, QSplashScreen
 
-from meshmaster import __version__
-from meshmaster.app import MainWindow
-from meshmaster.icon import app_icon, claim_taskbar_entry
-from meshmaster.project import Project
+from meshmaster import __version__, settings, theme
+from meshmaster.icon import app_icon, claim_taskbar_entry, icon_pixmap
 
 
 def demo_project():
     """A project with a few shapes, so the window has something to show before shapes can be added from the GUI."""
+    from meshmaster.project import Project
+
     project = Project.new()
     for kind, x in (("box", -4.0), ("sphere", 0.0), ("cone", 4.0)):
         model = project.add_shape(kind)
@@ -23,7 +29,7 @@ def demo_project():
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="meshmaster",
-        description="Edit STL meshes for 3D printing.",
+        description="View and edit STL meshes.",
     )
     parser.add_argument("file", nargs="?",
                         help="a MeshMaster project (.meshmaster) to open when the app starts")
@@ -37,8 +43,10 @@ def create_window(argv):
     args = build_parser().parse_args(argv)
     if args.file and not args.file.endswith(".meshmaster"):
         build_parser().error(f"{args.file} is not a MeshMaster project (expected a .meshmaster file)")
-    project = demo_project() if args.demo else Project.new()
-    window = MainWindow(project)
+    from meshmaster import app  # the slow part: the 3D view, pyvista and the mesh kernel
+    from meshmaster.project import Project
+
+    window = app.MainWindow(demo_project() if args.demo else Project.new())
     if args.file:
         try:
             window.open_project_from(args.file)
@@ -47,15 +55,59 @@ def create_window(argv):
     return window
 
 
-def main(argv=None):
-    argv = sys.argv if argv is None else argv
+def splash_text():
+    return f"MeshMaster {__version__}\nStarting…"
+
+
+def build_splash():
+    """The start-up window: the icon and the app's name, on a plain card in the chosen theme's colors."""
+    colors = theme.resolve(settings.get().theme)
+    width, height = 340, 120
+    card = QPixmap(width, height)
+    card.fill(QColor(colors.window))
+    painter = QPainter(card)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(QColor(colors.separator))
+    painter.drawRect(0, 0, width - 1, height - 1)
+    painter.drawPixmap(20, 20, icon_pixmap(80))
+    painter.setPen(QColor(colors.text))
+    font = QFont()
+    font.setPointSize(15)
+    font.setBold(True)
+    painter.setFont(font)
+    title, detail = splash_text().split("\n")
+    painter.drawText(120, 54, title)
+    font.setPointSize(10)
+    font.setBold(False)
+    painter.setFont(font)
+    painter.setPen(QColor(colors.muted_text))
+    painter.drawText(120, 80, detail)
+    painter.end()
+    splash = QSplashScreen(card, Qt.WindowStaysOnTopHint)
+    return splash
+
+
+def start(argv):
+    """Show the start-up window, load the app behind it, then show the main window. Returns
+    (application, window, start-up window)."""
+    build_parser().parse_args(argv[1:])  # --version and mistakes answer before anything loads
     claim_taskbar_entry()  # before any window: the taskbar shows our icon, not Python's
-    app = QApplication(argv)
-    app.setWindowIcon(app_icon())
+    application = QApplication.instance() or QApplication(argv)
+    application.setWindowIcon(app_icon())
+    splash = build_splash()
+    splash.show()
+    application.processEvents()  # draw it now, before the slow loading starts
     window = create_window(argv[1:])
     window.resize(1280, 800)
     window.show()
-    return app.exec()
+    splash.finish(window)
+    return application, window, splash
+
+
+def main(argv=None):
+    argv = sys.argv if argv is None else argv
+    application, _window, _splash = start(argv)
+    return application.exec()
 
 
 if __name__ == "__main__":

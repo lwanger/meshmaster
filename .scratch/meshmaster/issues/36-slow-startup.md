@@ -4,9 +4,9 @@
 
 **Blocked by:** None.
 
-**Status:** needs-triage (reported 2026-11-15)
+**Status:** in progress: measured on victus 2026-11-16; start-up window added; checking the folder and antivirus
 
-- [ ] Measure first, on victus: where the time goes between Enter and the window (uv, Python start, imports, building the window, the first draw).
+- [x] Measure first, on victus: where the time goes between Enter and the window (uv, Python start, imports, building the window, the first draw). Loading the code takes 8.7 s on victus (2.4 s on Linux); building the window about 0.3 s.
 - [ ] Fix the largest parts, then measure again.
 - [ ] Add a check that fails if importing the app or building the window gets much slower than it is after the fix.
 
@@ -21,3 +21,14 @@
   - Opening the project given on the command line before the window is shown.
 - A quick way to see the split on victus: `uv run python -X importtime -m meshmaster 2> import.log`, plus timestamps printed at the start of `main()`, after `MainWindow(...)` and after `window.show()`.
 - If the remaining time can't be cut far enough, show the window first and load the project file just after, so something appears quickly.
+
+## Measured on victus, 2026-11-16 (`python -X importtime`)
+
+- Loading the app's code: 8.7 s. matplotlib, which pyvista's plotting module imports unconditionally for colormaps and charts that MeshMaster does not use: about 2.0 s. The rest of pyvista plotting and pyvistaqt: about 1.6 s. pyvista core, including the pooch download helper: about 2.3 s. smlibpy, whose package imports everything (STEP and IGES readers, fonts, a web viewer): about 0.9 s. Qt: about 0.5 s.
+- Deferring matplotlib.pyplot with importlib's LazyLoader gained nothing: pyvista's chart module loads the same parts through the Agg backend.
+- smlibpy is maintained by AWV Informatik, so its all-at-once package import is not ours to change; a lazy `__init__` there would save most of its 0.9 s.
+- Each module costs several times longer on victus than on Linux, which points at antivirus scanning or the OneDrive folder.
+
+## Done
+
+- A start-up window (the icon, "MeshMaster 0.2.0, Starting…") shows as soon as Qt is loaded, before the slow parts. `--version` and mistakes on the command line answer without loading the app.
