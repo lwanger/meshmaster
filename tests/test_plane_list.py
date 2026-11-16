@@ -3,6 +3,7 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from meshmaster.app import MainWindow
@@ -36,16 +37,18 @@ def test_collapsing_the_planes_group_hides_its_planes_from_the_list(window):
     assert window.model_rows()[-1] == "Planes"
 
 
-def test_checking_a_plane_row_selects_that_plane_and_keeps_the_models_selected(window):
+def test_ctrl_clicking_a_plane_row_adds_that_plane_and_keeps_the_models_selected(window):
+    window.project.select_all()
+    window.refresh()
     models_before = list(window.project.selection)
-    window.set_row_checked(index_of(window, "Plane 2 (YZ at x = 2.00)"), True)
+    window.click_row(index_of(window, "Plane 2 (YZ at x = 2.00)"), Qt.ControlModifier)
 
     assert [p.name for p in window.project.plane_selection] == ["Plane 2 (YZ at x = 2.00)"]
     assert window.project.selection == models_before
 
 
-def test_checking_the_planes_group_selects_every_plane(window):
-    window.set_row_checked(index_of(window, "Planes"), True)
+def test_clicking_the_planes_row_selects_every_plane(window):
+    window.click_row(index_of(window, "Planes"))
 
     assert [p.name for p in window.project.plane_selection] == ["Plane 1 (XY at z = 0.00)", "Plane 2 (YZ at x = 2.00)"]
 

@@ -33,7 +33,7 @@ def test_a_group_starts_expanded_with_its_members_listed(window):
 
 def test_collapsing_a_group_hides_its_members_in_the_list(window):
     group = window.project.groups[0]
-    window._rows[row_index(window, group.name)].fold.click()
+    window.model_list.fold_button(row_index(window, group.name)).click()
 
     names = window.model_rows()
 
@@ -42,8 +42,8 @@ def test_collapsing_a_group_hides_its_members_in_the_list(window):
 
 def test_expanding_a_collapsed_group_lists_its_members_again(window):
     group = window.project.groups[0]
-    window._rows[row_index(window, group.name)].fold.click()
-    window._rows[row_index(window, group.name)].fold.click()
+    window.model_list.fold_button(row_index(window, group.name)).click()
+    window.model_list.fold_button(row_index(window, group.name)).click()
 
     assert len(window.model_rows()) == 4
 
@@ -51,7 +51,7 @@ def test_expanding_a_collapsed_group_lists_its_members_again(window):
 def test_collapsing_leaves_selection_and_visibility_of_members_alone(window):
     group = window.project.groups[0]
     selected = list(window.project.selection)
-    window._rows[row_index(window, group.name)].fold.click()
+    window.model_list.fold_button(row_index(window, group.name)).click()
 
     assert window.project.selection == selected
     assert all(not m.hidden for m in group.members)
@@ -59,7 +59,7 @@ def test_collapsing_leaves_selection_and_visibility_of_members_alone(window):
 
 def test_the_collapsed_state_survives_a_refresh(window):
     group = window.project.groups[0]
-    window._rows[row_index(window, group.name)].fold.click()
+    window.model_list.fold_button(row_index(window, group.name)).click()
 
     window.refresh()
 
@@ -90,17 +90,12 @@ def test_array_copies_of_a_name_without_a_number_count_on_from_two(window):
 
 
 def test_models_in_a_group_sit_to_the_right_of_the_group_name(window):
-    from PySide6.QtCore import QPoint
-
     window.show()
     QApplication.processEvents()
-    group_row = window._rows[row_index(window, window.project.groups[0].name)]
-    member_row = window._rows[row_index(window, window.project.groups[0].members[0].name)]
+    group_name = window.model_list.name_left(row_index(window, window.project.groups[0].name))
+    member_name = window.model_list.name_left(row_index(window, window.project.groups[0].members[0].name))
 
-    group_check = group_row.check.mapTo(group_row, QPoint(0, 0)).x()
-    member_check = member_row.check.mapTo(member_row, QPoint(0, 0)).x()
-
-    assert member_check > group_check
+    assert member_name > group_name
 
 
 def test_the_user_can_widen_the_model_list_by_dragging_the_splitter(window):

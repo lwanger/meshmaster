@@ -35,34 +35,40 @@ def test_models_are_shaded_by_default(window):
     assert representation(window, window.project.models[0]) == VTK_SURFACE
 
 
-def test_a_model_row_button_shows_that_model_as_wireframe(window):
-    window._rows[0].wire.click()
+def test_the_w_action_shows_the_selected_model_as_wireframe_and_the_row_says_wire(window):
+    window.click_row(0)
+
+    window.wire_selection_action.trigger()
 
     assert window.project.models[0].wireframe is True
     assert window.project.models[1].wireframe is False
     assert representation(window, window.project.models[0]) == VTK_WIREFRAME
     assert representation(window, window.project.models[1]) == VTK_SURFACE
-    assert window._rows[0].wire.isChecked()
+    assert "wire" in window.model_list.row_labels(0)
+    assert "wire" not in window.model_list.row_labels(1)
 
 
-def test_clicking_again_shows_the_model_shaded(window):
-    window._rows[0].wire.click()
-    window._rows[0].wire.click()
+def test_the_w_action_again_shows_the_model_shaded(window):
+    window.click_row(0)
+    window.wire_selection_action.trigger()
+    window.wire_selection_action.trigger()
 
     assert window.project.models[0].wireframe is False
     assert representation(window, window.project.models[0]) == VTK_SURFACE
+    assert "wire" not in window.model_list.row_labels(0)
 
 
-def test_a_group_row_button_switches_all_its_members(window):
+def test_wireframe_on_a_selected_group_switches_all_its_members_and_the_group_row_says_wire(window):
     project = window.project
     project.group(project.models, name="Pair")
     window.refresh()
 
-    group_row = next(row for row, entry in zip(window._rows, window._entries) if entry[0] == "group")
-    group_row.wire.click()
+    window.click_row(0)
+    window.wire_selection_action.trigger()
 
     assert all(m.wireframe for m in project.models)
     assert all(representation(window, m) == VTK_WIREFRAME for m in project.models)
+    assert "wire" in window.model_list.row_labels(0)
 
 
 def test_wireframe_is_saved_with_the_project(window, tmp_path):
@@ -75,37 +81,13 @@ def test_wireframe_is_saved_with_the_project(window, tmp_path):
     assert [m.wireframe for m in window.project.models] == [False, True]
 
 
-def test_the_project_wire_button_shows_every_model_as_wireframe(window):
-    window.all_wire.click()
+def test_select_all_then_w_shows_every_model_as_wireframe(window):
+    window.select_all_action.trigger()
+
+    window.wire_selection_action.trigger()
 
     assert all(m.wireframe for m in window.project.models)
     assert all(representation(window, m) == VTK_WIREFRAME for m in window.project.models)
-    assert window.all_wire.isChecked()
-
-
-def test_the_project_wire_button_shades_everything_when_all_are_wireframe(window):
-    window.all_wire.click()
-    window.all_wire.click()
-
-    assert not any(m.wireframe for m in window.project.models)
-    assert not window.all_wire.isChecked()
-
-
-def test_the_project_wire_button_turns_every_model_to_wireframe_when_some_are(window):
-    window.project.set_wireframe(window.project.models[0], True)
-    window.refresh()
-
-    window.all_wire.click()
-
-    assert all(m.wireframe for m in window.project.models)
-
-
-def test_the_project_wire_button_follows_the_models(window):
-    window.all_wire.click()
-
-    window._rows[0].wire.click()
-
-    assert not window.all_wire.isChecked()
 
 
 def test_a_boolean_of_wireframe_models_gives_a_wireframe_result():

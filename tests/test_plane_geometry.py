@@ -6,7 +6,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 import pytest
-from PySide6.QtWidgets import QApplication, QInputDialog
+from PySide6.QtWidgets import QApplication
 
 from meshmaster.app import MainWindow
 from meshmaster.project import Project
@@ -56,16 +56,14 @@ def test_a_file_that_stores_axis_and_offset_still_opens(tmp_path):
     assert reopened.planes[0].describe() == "YZ at x = 2.00"
 
 
-def test_renaming_a_plane_in_the_list_changes_its_name_and_can_be_undone(monkeypatch):
+def test_renaming_a_plane_in_the_list_changes_its_name_and_can_be_undone():
     QApplication.instance() or QApplication([])
     project = Project.new()
     project.add_shape("box")
     project.add_plane("z", 0.0)
     win = MainWindow(project)
     try:
-        monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("Wall", True))
-
-        win._rename_plane_dialog(project.planes[0])
+        win.rename_row(win.row_kinds().index("plane"), "Wall")
 
         assert project.planes[0].name == "Wall"
         assert win.plane_list_texts() == ["Wall"]

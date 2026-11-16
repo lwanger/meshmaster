@@ -27,35 +27,31 @@ def window(qapp):
     win.close()
 
 
+def tags(window, index):
+    """The subtract labels on a row (the other small labels are left out)."""
+    return [t for t in window.model_list.row_labels(index) if t in ("keep", "cut away")]
+
+
 def test_the_model_list_shows_every_model_by_name(window):
     assert window.model_rows() == ["Box 1", "Sphere 1", "Cylinder 1"]
 
 
-def test_checking_a_row_adds_that_model_to_the_selection(window):
-    window.set_row_checked(1, True)
+def test_clicking_a_row_selects_only_that_model(window):
+    window.click_row(1)
 
     assert [m.name for m in window.project.selection] == ["Sphere 1"]
+    assert window.row_selected_states() == [False, True, False]
 
 
-def test_unchecking_a_row_removes_that_model_from_the_selection(window):
-    window.set_row_checked(0, True)
-    window.set_row_checked(1, True)
+def test_ctrl_clicking_rows_adds_and_removes_models(window):
+    window.click_row(0)
+    window.click_row(1, Qt.ControlModifier)
 
-    window.set_row_checked(0, False)
+    assert [m.name for m in window.project.selection] == ["Box 1", "Sphere 1"]
+
+    window.click_row(0, Qt.ControlModifier)
 
     assert [m.name for m in window.project.selection] == ["Sphere 1"]
-
-
-def test_select_all_checks_every_row_and_clicking_again_clears_them(window):
-    window.select_all_box.click()
-
-    assert window.project.selection == window.project.models
-    assert window.row_checked_states() == [True, True, True]
-
-    window.select_all_box.click()
-
-    assert window.project.selection == []
-    assert window.row_checked_states() == [False, False, False]
 
 
 def test_the_list_follows_the_project_when_a_shape_is_added(window):
@@ -95,12 +91,12 @@ def test_clicking_a_row_eye_hides_and_shows_that_model(window):
 
 
 def test_the_header_eye_hides_every_model_then_shows_every_model(window):
-    window.all_eye.click()
+    window.model_list.header_eye.click()
 
     assert all(m.hidden for m in window.project.models)
     assert window.row_eye_open_states() == [False, False, False]
 
-    window.all_eye.click()
+    window.model_list.header_eye.click()
 
     assert not any(m.hidden for m in window.project.models)
     assert window.row_eye_open_states() == [True, True, True]
@@ -121,12 +117,12 @@ def test_groups_show_as_a_parent_row_with_members_below(window):
     assert window.row_kinds() == ["group", "model", "model", "model"]
 
 
-def test_checking_a_group_row_selects_its_members(window):
+def test_clicking_a_group_row_selects_its_members(window):
     project = window.project
     project.group([project.models[0], project.models[1]], name="Pair")
     window.refresh()
 
-    window.set_row_checked(0, True)
+    window.click_row(0)
 
     assert [m.name for m in project.selection] == ["Box 1", "Sphere 1"]
 
@@ -145,7 +141,7 @@ def test_renaming_a_group_or_a_model_from_its_row(window):
 
 
 def test_delete_removes_only_the_selected_models(window):
-    window.set_row_checked(0, True)
+    window.click_row(0)
 
     window.delete_action.trigger()
 
@@ -156,7 +152,7 @@ def test_delete_on_a_selected_group_row_removes_the_group_and_its_members(window
     project = window.project
     project.group([project.models[0], project.models[1]], name="Pair")
     window.refresh()
-    window.set_row_checked(0, True)
+    window.click_row(0)
 
     window.delete_action.trigger()
 
@@ -164,8 +160,8 @@ def test_delete_on_a_selected_group_row_removes_the_group_and_its_members(window
 
 
 def test_group_action_groups_the_selection(window):
-    window.set_row_checked(0, True)
-    window.set_row_checked(1, True)
+    window.click_row(0)
+    window.click_row(1, Qt.ControlModifier)
 
     window.group_action.trigger()
 
@@ -176,7 +172,7 @@ def test_ungroup_action_removes_the_group_row_and_keeps_its_models(window):
     project = window.project
     project.group([project.models[0], project.models[1]], name="Pair")
     window.refresh()
-    window.set_row_checked(0, True)
+    window.click_row(0)
 
     window.ungroup_action.trigger()
 
@@ -187,7 +183,7 @@ def test_duplicate_on_a_selected_group_row_copies_the_whole_group(window):
     project = window.project
     project.group([project.models[0], project.models[1]], name="Pair")
     window.refresh()
-    window.set_row_checked(0, True)
+    window.click_row(0)
 
     window.duplicate_action.trigger()
 
@@ -224,7 +220,7 @@ def test_the_help_menu_has_the_shortcuts_entry():
 
 
 def test_ctrl_i_inverts_the_selection(window):
-    window.set_row_checked(0, True)
+    window.click_row(0)
 
     window.invert_action.trigger()
 
@@ -258,14 +254,14 @@ def test_subtract_tags_the_kept_and_cut_rows(window):
     window.refresh()
     window.boolean_panel.set_operation("difference")
 
-    assert [row.tag.text() for row in window._rows] == ["[kept]", "[subtracted]", "[subtracted]"]
+    assert [tags(window, i) for i in range(3)] == [["keep"], ["cut away"], ["cut away"]]
 
 
 def test_rows_have_no_subtract_tags_for_union(window):
     window.project.select_all()
     window.refresh()
 
-    assert [row.tag.text() for row in window._rows] == ["", "", ""]
+    assert [tags(window, i) for i in range(3)] == [[], [], []]
 
 
 def test_changing_the_base_moves_the_tags(window):
@@ -274,7 +270,7 @@ def test_changing_the_base_moves_the_tags(window):
     window.boolean_panel.set_operation("difference")
     window.boolean_panel.set_base(window.project.models[1])
 
-    assert [row.tag.text() for row in window._rows] == ["[subtracted]", "[kept]", "[subtracted]"]
+    assert [tags(window, i) for i in range(3)] == [["cut away"], ["keep"], ["cut away"]]
 
 
 def test_kept_and_cut_models_are_colored_in_the_viewport(window):
@@ -320,7 +316,7 @@ def test_undoing_a_subtract_restores_the_kept_and_subtracted_tags(qapp):
 
     win._undo()
 
-    assert [row.tag.text() for row in win._rows] == ["[kept]", "[subtracted]"]
+    assert [tags(win, i) for i in range(2)] == [["keep"], ["cut away"]]
     assert win.viewport.color_of(win.project.models[0]) == KEPT_COLOR
     assert win.viewport.color_of(win.project.models[1]) == CUT_COLOR
     win.close()
