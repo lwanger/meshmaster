@@ -38,6 +38,7 @@ class Theme:
     highlight: str
     view_background: str
     view_background_top: str
+    section_cap: str  # the filled cut of a section view: darker than a model, so the cut reads as a cut
 
 
 LIGHT = Theme(
@@ -70,6 +71,7 @@ LIGHT = Theme(
     highlight="#3d7bd9",
     view_background="#ffffff",
     view_background_top="#ffffff",
+    section_cap="#6f7c91",
 )
 
 DARK = Theme(
@@ -102,6 +104,7 @@ DARK = Theme(
     highlight="#3d7bd9",
     view_background="#1b1d22",
     view_background_top="#2d313a",
+    section_cap="#5a6577",
 )
 
 THEMES = {"light": LIGHT, "dark": DARK}

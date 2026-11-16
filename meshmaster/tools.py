@@ -22,9 +22,9 @@ class Tool:
 
 TOOLS = (
     Tool("select", "Select", "V", "Click a model or plane to select it. Ctrl-click adds; Shift-click picks a face."),
-    Tool("move", "Move", "G", "Drag a handle. Hold Ctrl to move in steps; start a drag and type a number for an exact distance.", "move"),
-    Tool("rotate", "Rotate", "R", "Drag a ring. Hold Ctrl to turn in steps; start a drag and type a number for an exact angle.", "rotate"),
-    Tool("scale", "Scale", "S", "Drag a handle. Hold Ctrl to scale in steps; start a drag and type a number for an exact factor.", "scale"),
+    Tool("move", "Move", "G", "Drag a handle; hold Ctrl to move in steps. For an exact distance, use the fields on the right.", "move"),
+    Tool("rotate", "Rotate", "R", "Drag a ring; hold Ctrl to turn in steps. For an exact angle, use the fields on the right.", "rotate"),
+    Tool("scale", "Scale", "S", "Drag a handle; hold Ctrl to scale in steps. For an exact size, use the fields on the right.", "scale"),
     Tool("add_shape", "Add shape", None, "Choose a shape and its size."),
     Tool("add_plane", "Add plane", None, "A plane across X, Y or Z, or parallel to a selected face or plane."),
     Tool("boolean", "Boolean", None, "Select two or more models to combine."),

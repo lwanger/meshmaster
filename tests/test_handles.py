@@ -236,3 +236,29 @@ def test_each_measurement_line_is_labeled_with_its_length(make_window):
     measurement = project.measurement()
     unit = UNIT_SHORT[project.unit]
     assert window.viewport.measure_label_texts() == [f"{d.value:.2f} {unit}" for d in measurement.distances]
+
+
+def test_the_whole_arrow_head_can_be_grabbed(setup):
+    """The head is drawn on the end of the line that grabbing measures, so a press anywhere on it holds."""
+    from meshmaster.viewport import _handle_shapes
+
+    _, _, gizmo = setup
+    for handle in gizmo.handles()[:3]:
+        base, tip = handle.polyline[0], handle.polyline[-1]
+        _line, (head, _filled) = _handle_shapes(handle)
+        along = (np.asarray(head.points) - base) @ (tip - base) / np.dot(tip - base, tip - base)
+        assert along.min() > 0.7 and along.max() <= 1.0 + 1e-6, handle.name  # VTK keeps float32 points
+        if handle.name == "Z":
+            continue  # this view looks straight down Z: that arrow points at the camera
+        middle_of_head = base + (along.min() + along.max()) / 2 * (tip - base)
+        assert gizmo.hit(*screen(middle_of_head)).name == handle.name
+
+
+def test_each_arrow_head_can_be_grabbed_in_the_window(shown):
+    window, _, _ = shown
+    window.reset_view_action.trigger()  # fit everything, as after opening
+    viewport = window.viewport
+    for handle in window.gizmo.handles()[:3]:
+        base, tip = handle.polyline[0], handle.polyline[-1]
+        on_head = base + 0.91 * (tip - base)
+        assert window.gizmo.hit(*viewport.to_display(on_head)).name == handle.name

@@ -9,6 +9,7 @@ from pyvistaqt import QtInteractor
 from vtkmodules.vtkCommonCore import vtkIdList, vtkPoints
 from vtkmodules.vtkCommonDataModel import vtkPlane, vtkStaticCellLocator
 from vtkmodules.vtkCommonMath import vtkMatrix4x4
+from vtkmodules.vtkFiltersGeneral import vtkContourTriangulator
 from vtkmodules.vtkRenderingCore import vtkActor, vtkBillboardTextActor3D, vtkPolyDataMapper, vtkRenderer
 
 from meshmaster import geometry, settings, theme
@@ -67,6 +68,20 @@ def move_display(display, matrix):
     return True
 
 
+def _cap(data, origin, normal):
+    """The cut of a drawn model by a plane, filled: polydata of triangles in the plane, or None if the plane
+    misses the model or the cut does not close."""
+    outline = pv.wrap(data).slice(normal=tuple(normal), origin=tuple(origin))
+    if outline.n_points == 0:
+        return None
+    fill = vtkContourTriangulator()
+    fill.SetInputData(outline)
+    fill.TriangulationErrorDisplayOff()
+    fill.Update()
+    cap = pv.wrap(fill.GetOutput())
+    return cap if cap.n_cells else None
+
+
 def _handle_shapes(handle):
     """What is drawn for a handle: a list of (polydata, filled)."""
     points = np.asarray(handle.polyline, dtype=float)
@@ -81,7 +96,9 @@ def _handle_shapes(handle):
         length = float(np.linalg.norm(tip - base))
         direction = (tip - base) / length if length > 0 else np.array([0.0, 0.0, 1.0])
         if handle.kind == "arrow":
-            head = pv.Cone(center=tip + direction * length * 0.09, direction=direction, height=length * 0.18,
+            # The head sits on the last part of the line, so grabbing it is grabbing the handle.
+            shapes = [(pv.lines_from_points(np.array([base, tip - direction * length * 0.18])), False)]
+            head = pv.Cone(center=tip - direction * length * 0.09, direction=direction, height=length * 0.18,
                            radius=length * 0.06, resolution=16)
         else:
             head = pv.Cube(center=tip, x_length=length * 0.1, y_length=length * 0.1, z_length=length * 0.1)
@@ -137,7 +154,6 @@ class Viewport(QtInteractor):
         self._plane_actors, self._planes, self._plane_colors = {}, {}, {}
         self._gizmo_actors = []
         self._gizmo_drag = False
-        self._drag_at = None  # where the pointer was at the last drag step, for the readout
         self.click_picks_faces = False
         self.waiting_for_pivot = False  # set while Picked point waits: the next click gives the pivot  # set by the Measure tool: a plain click picks a face, as Shift-click does
         # The handles' key hint, in the corner of the view. Shown only while a tool with handles is active;
@@ -339,7 +355,6 @@ class Viewport(QtInteractor):
 
     def mouseMoveEvent(self, event):
         if self._gizmo_drag:
-            self._drag_at = event.position()
             snap = bool(event.modifiers() & Qt.ControlModifier)  # Ctrl: move, turn or scale in steps
             self.gizmo.move(event.position().x(), event.position().y(), snap=snap)
             self._show_readout(event.position())
@@ -589,7 +604,7 @@ class Viewport(QtInteractor):
     # Keyboard: arrow keys turn the view, Shift with an arrow key pans it, and + and - zoom.
 
     def _finish_drag(self):
-        """Release, or Enter during a drag: the geometry moves now, once."""
+        """Release: the geometry moves now, once."""
         self._gizmo_drag = False
         self._end_drag()
         self.gizmo.end()
@@ -604,40 +619,19 @@ class Viewport(QtInteractor):
         self._show_readout(None)
         self.render()
 
-    # Keys that belong to a drag while one is going on, ahead of the window's shortcuts (1, 2, 3 for views,
-    # Enter to apply the tool, Esc for the Select tool).
-    _DRAG_KEYS = {Qt.Key_Period, Qt.Key_Minus, Qt.Key_Backspace, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape,
-                  *range(Qt.Key_0, Qt.Key_9 + 1)}
-
     def is_dragging(self):
         return self._gizmo_drag
 
     def event(self, event):
-        if event.type() == QEvent.ShortcutOverride and self._gizmo_drag and event.key() in self._DRAG_KEYS:
-            event.accept()  # deliver it to keyPressEvent instead of a shortcut
+        # Esc during a drag cancels the drag, ahead of the window's Esc (back to the Select tool).
+        if event.type() == QEvent.ShortcutOverride and self._gizmo_drag and event.key() == Qt.Key_Escape:
+            event.accept()
             return True
         return super().event(event)
 
-    def _drag_key(self, event):
-        """A key during a drag: a number to type, Backspace, Enter to finish, Esc to cancel. Says if it was."""
-        key = event.key()
-        if key in (Qt.Key_Return, Qt.Key_Enter):
-            self._finish_drag()
-        elif key == Qt.Key_Escape:
-            self._cancel_drag()
-        elif key == Qt.Key_Backspace:
-            self.gizmo.erase()
-        elif event.text() and event.text() in "0123456789.-":
-            self.gizmo.type_text(event.text())
-        else:
-            return False
-        if self._gizmo_drag:
-            self._show_readout(self._drag_at)
-            self._show_drag()
-        return True
-
     def keyPressEvent(self, event):
-        if getattr(self, "_gizmo_drag", False) and self._drag_key(event):
+        if getattr(self, "_gizmo_drag", False) and event.key() == Qt.Key_Escape:
+            self._cancel_drag()
             event.accept()
             return
         key = event.key()
@@ -927,6 +921,45 @@ class Viewport(QtInteractor):
                 clip.SetOrigin(*self._section[0])
                 clip.SetNormal(*self._section[1])
                 mapper.AddClippingPlane(clip)
+        self._show_caps()
+
+    def _show_caps(self):
+        """Fill the cut where the section plane passes through each shaded model, so a solid does not look
+        hollow. A model whose surface has holes gives open outlines, which cannot be filled, and stays open."""
+        for actor in self.__dict__.setdefault("_cap_actors", {}).values():
+            self.renderer.RemoveActor(actor)
+        self._cap_actors = {}
+        if self._section is None or not settings.get().section_caps:
+            return
+        origin, normal = self._section
+        cache = self.__dict__.setdefault("_cap_cache", {})
+        for key, actor in self._actors.items():
+            if not actor.GetVisibility() or actor.GetProperty().GetRepresentation() != 2:  # 2: shaded surface
+                continue
+            data = actor.GetMapper().GetInput()
+            stamp = (id(data), data.GetMTime(), tuple(origin), tuple(normal))
+            if cache.get(key, (None,))[0] != stamp:
+                cache[key] = (stamp, _cap(data, origin, normal))
+            cap = cache[key][1]
+            if cap is None:
+                continue
+            drawn = vtkActor()
+            mapper = vtkPolyDataMapper()
+            mapper.SetInputData(cap)
+            mapper.ScalarVisibilityOff()
+            drawn.SetMapper(mapper)
+            drawn.GetProperty().SetColor(*_hex_to_rgb(theme.current.section_cap))
+            drawn.GetProperty().SetLighting(False)  # one even color, so the cut reads as a cut from any side
+            drawn.PickableOff()
+            self.renderer.AddActor(drawn)
+            self._cap_actors[key] = drawn
+        for gone in [k for k in cache if k not in self._actors]:
+            del cache[gone]
+
+    def section_caps(self, model):
+        """The filled cut drawn for a model under the section view, as a list of polydata (empty: none)."""
+        actor = self.__dict__.get("_cap_actors", {}).get(id(model))
+        return [] if actor is None else [pv.wrap(actor.GetMapper().GetInput())]
 
     def section_clipping_planes(self, model):
         """The (origin, normal) of each clipping plane on a model's drawing; the normal points to the side that

@@ -26,13 +26,15 @@ def test_a_plane_starts_with_no_section_and_the_models_are_not_clipped(scene):
     assert window.viewport.section_clipping_planes(box) == []
 
 
-def test_switching_a_plane_on_hides_the_side_its_normal_points_to(scene):
+def test_switching_a_plane_on_hides_the_side_away_from_its_normal(scene):
+    """An XY plane's normal points up: switched on, it keeps what is above and hides what is below."""
     window, project, box, low, _ = scene
     project.toggle_section(low)
     window.refresh()
     (origin, normal), = window.viewport.section_clipping_planes(box)
     assert np.allclose(origin, low.origin)
-    assert np.allclose(normal, -low.normal)  # the clipping plane keeps the side its normal points to
+    assert np.allclose(normal, low.normal)  # the clipping plane keeps the side its normal points to
+    assert low.section == "back"
     assert project.section_plane is low
 
 
@@ -42,9 +44,9 @@ def test_flipping_hides_the_other_side(scene):
     project.flip_section(low)
     window.refresh()
     (origin, normal), = window.viewport.section_clipping_planes(box)
-    assert np.allclose(normal, low.normal) and low.section == "back"
+    assert np.allclose(normal, -low.normal) and low.section == "front"
     project.flip_section(low)
-    assert low.section == "front"
+    assert low.section == "back"
 
 
 def test_toggling_again_turns_it_off_and_the_models_are_whole_again(scene):
@@ -67,7 +69,7 @@ def test_only_one_plane_is_the_section_at_a_time(scene):
     project.toggle_section(low)
     project.toggle_section(high)
     window.refresh()
-    assert low.section == "off" and high.section == "front"
+    assert low.section == "off" and high.section == "back"
     assert project.section_plane is high
     assert len(window.viewport.section_clipping_planes(box)) == 1
 
@@ -126,14 +128,14 @@ def test_it_is_display_state_not_an_undo_step_and_it_changes_the_project(scene):
     project.toggle_section(low)
     assert len(project._undo) == steps and project.dirty
     project.undo()
-    assert low.section == "front"  # undo does not touch it
+    assert low.section == "back"  # undo does not touch it
 
 
 def test_a_copy_of_the_section_plane_is_not_a_section(scene):
     _, project, _, low, _ = scene
     project.toggle_section(low)
     project.duplicate_planes([low])
-    assert [p.section for p in project.planes].count("front") == 1
+    assert [p.section for p in project.planes].count("back") == 1
 
 
 # ---- the file
@@ -145,7 +147,7 @@ def test_the_section_is_saved_and_opened(scene, tmp_path):
     path = tmp_path / "a.meshmaster"
     project.save(path)
     opened = Project.open(path)
-    assert [p.section for p in opened.planes] == ["off", "back"]
+    assert [p.section for p in opened.planes] == ["off", "front"]
     assert opened.section_plane is opened.planes[1]
 
 
@@ -241,10 +243,10 @@ def test_the_view_menu_entry_acts_on_the_one_selected_plane(scene):
     assert window.section_action.isEnabled() and not window.section_action.isChecked()
     assert not window.flip_section_action.isEnabled()
     window.section_action.trigger()
-    assert low.section == "front" and window.section_action.isChecked()
+    assert low.section == "back" and window.section_action.isChecked()
     assert window.flip_section_action.isEnabled()
     window.flip_section_action.trigger()
-    assert low.section == "back"
+    assert low.section == "front"
     window.section_action.trigger()
     assert low.section == "off"
     project.select_planes([low, high])
@@ -271,12 +273,12 @@ def test_the_plane_rows_right_click_menu_has_section_view_and_flip(scene):
     assert items["Section view"].isCheckable() and not items["Section view"].isChecked()
     assert items["Section view"].isEnabled() and not items["Flip section side"].isEnabled()
     items["Section view"].trigger()
-    assert low.section == "front"
+    assert low.section == "back"
     menu = rows.context_menu(index)
     items = {rows.menu_label(a): a for a in menu.actions()}
     assert items["Section view"].isChecked() and items["Flip section side"].isEnabled()
     items["Flip section side"].trigger()
-    assert low.section == "back"
+    assert low.section == "front"
 
 
 def test_a_model_rows_menu_has_no_section_items(scene):
@@ -284,3 +286,66 @@ def test_a_model_rows_menu_has_no_section_items(scene):
     rows = window.model_list
     menu = rows.context_menu(rows.row_kinds().index("model"))
     assert "Section view" not in [rows.menu_label(a) for a in menu.actions()]
+
+
+# ---- caps: the cut is filled, so a solid does not look hollow
+
+def cap_area(window, model):
+    return sum(cap.area for cap in window.viewport.section_caps(model))
+
+
+def test_the_cut_through_a_solid_is_capped(scene):
+    window, project, box, low, _ = scene
+    project.toggle_section(low)
+    window.refresh()
+    caps = window.viewport.section_caps(box)
+    assert cap_area(window, box) == pytest.approx(1.0, rel=1e-3)  # the box is 1 x 1 across
+    assert np.allclose(caps[0].points[:, 2], 0.25, atol=1e-4)  # it lies in the plane
+
+
+def test_flipping_keeps_the_cap_and_moving_the_plane_moves_it(scene):
+    window, project, box, low, _ = scene
+    project.toggle_section(low)
+    project.flip_section(low)
+    project.select_planes([low])
+    project.translate(z=0.5)
+    window.refresh()
+    caps = window.viewport.section_caps(box)
+    assert cap_area(window, box) == pytest.approx(1.0, rel=1e-3)
+    assert np.allclose(caps[0].points[:, 2], 0.75, atol=1e-4)
+
+
+def test_caps_can_be_turned_off_and_are_gone_with_the_section(scene):
+    from meshmaster import settings
+
+    window, project, box, low, _ = scene
+    project.toggle_section(low)
+    window.refresh()
+    assert window.section_caps_action.isChecked()
+    window.section_caps_action.trigger()
+    assert settings.get().section_caps is False
+    assert window.viewport.section_caps(box) == []
+    window.section_caps_action.trigger()
+    assert window.viewport.section_caps(box)
+    project.toggle_section(low)
+    window.refresh()
+    assert window.viewport.section_caps(box) == []
+
+
+def test_a_plane_that_misses_a_model_gives_it_no_cap(scene):
+    window, project, box, low, _ = scene
+    other = project.add_shape("box")
+    project.select([other])
+    project.translate(z=5)
+    project.toggle_section(low)
+    window.refresh()
+    assert window.viewport.section_caps(other) == []
+    assert window.viewport.section_caps(box)
+
+
+def test_a_wireframe_or_hidden_model_is_not_capped(scene):
+    window, project, box, low, _ = scene
+    project.toggle_section(low)
+    project.set_wireframe(box, True)
+    window.refresh()
+    assert window.viewport.section_caps(box) == []

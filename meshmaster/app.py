@@ -443,7 +443,11 @@ class MainWindow(QMainWindow):
                                       triggered=lambda c=False: self._toggle_section())
         self.flip_section_action = QAction("Flip section side", self,
                                            triggered=lambda c=False: self._flip_section())
-        for action in (self.section_action, self.flip_section_action):
+        self.section_caps_action = QAction("Fill the cut", self, checkable=True,
+                                           toolTip="Fill where the section view cuts through a model",
+                                           triggered=lambda on: self._set_section_caps(on))
+        self.section_caps_action.setChecked(settings.get().section_caps)
+        for action in (self.section_action, self.flip_section_action, self.section_caps_action):
             view.addAction(action)
             self.addAction(action)
         view.addSeparator()
@@ -465,6 +469,11 @@ class MainWindow(QMainWindow):
         if plane is not None:
             self.project.toggle_section(plane)
             self.refresh()
+
+    def _set_section_caps(self, on):
+        settings.update(section_caps=bool(on))
+        self.section_caps_action.setChecked(bool(on))
+        self.refresh()
 
     def _flip_section(self):
         plane = self._section_target()

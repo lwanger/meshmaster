@@ -1,4 +1,4 @@
-"""Snapping (hold Ctrl while dragging a handle) and typed drags (start a drag, then type the number).
+"""Snapping: hold Ctrl while dragging a handle to move, turn or scale in steps.
 Seen through the test_gizmo FakeView, which looks straight down: (x, y, z) shows at (100 + 10x, 100 - 10y)."""
 import numpy as np
 import pytest
@@ -70,63 +70,6 @@ def test_ctrl_snaps_a_scale_factor(setup):
     assert gizmo.readout()[0] == f"X 1.40 {unit} (×1.40)"
 
 
-def test_typing_during_a_drag_sets_the_distance_exactly(setup):
-    project, box, gizmo = setup
-    unit = UNIT_SHORT[project.unit]
-    x, y = grab(gizmo, "X")
-    gizmo.move(x + 7, y)
-    for character in "2.5":
-        gizmo.type_text(character)
-    assert np.allclose(gizmo.matrix[:3, 3], [2.5, 0, 0])
-    gizmo.move(x + 40, y)  # the pointer no longer decides
-    assert np.allclose(gizmo.matrix[:3, 3], [2.5, 0, 0])
-    assert gizmo.readout()[0] == f"ΔX 2.50 {unit}, typed"
-    before = box.mesh.vertices[:, 0].min()
-    gizmo.end()
-    assert box.mesh.vertices[:, 0].min() == pytest.approx(before + 2.5)
-
-
-def test_backspace_takes_back_a_typed_character_and_an_empty_number_follows_the_pointer_again(setup):
-    _, _, gizmo = setup
-    x, y = grab(gizmo, "X")
-    gizmo.move(x + 10, y)
-    gizmo.type_text("-")
-    gizmo.type_text("3")
-    assert np.allclose(gizmo.matrix[:3, 3], [-3, 0, 0])
-    gizmo.erase()
-    gizmo.erase()
-    assert gizmo.typed() == ""
-    assert np.allclose(gizmo.matrix[:3, 3], [1, 0, 0])
-
-
-def test_typing_a_turn_and_a_stretch(setup):
-    project, _, gizmo = setup
-    unit = UNIT_SHORT[project.unit]
-    gizmo.set_mode("rotate")
-    gizmo.tap("z")
-    ring = next(h for h in gizmo.handles() if h.name == "Z").polyline
-    gizmo.begin(*screen(ring[0]))
-    gizmo.move(*screen(ring[2]))
-    for character in "90":
-        gizmo.type_text(character)
-    assert gizmo.readout()[0] == "90.0° about Z, typed"
-    gizmo.end()
-    gizmo.set_mode("scale")
-    x, y = grab(gizmo, "X")
-    gizmo.move(x + 1, y)
-    gizmo.type_text("2")
-    assert gizmo.readout()[0] == f"X 2.00 {unit} (×2.00), typed"
-
-
-def test_a_free_move_cannot_be_typed_and_says_how(setup):
-    _, _, gizmo = setup
-    x, y = grab(gizmo, "free")
-    gizmo.move(x + 10, y)
-    gizmo.type_text("5")
-    assert np.allclose(gizmo.matrix[:3, 3], [1, 0, 0])
-    assert "Tap X, Y or Z" in gizmo.readout()[0]
-
-
 def test_a_cancelled_drag_changes_nothing(setup):
     project, box, gizmo = setup
     before = box.mesh.vertices.copy()
@@ -170,42 +113,32 @@ def press_on_x_tip(window):
     return x, y
 
 
-def test_digits_typed_in_a_drag_go_to_the_drag_not_the_view_keys(shown):
-    from PySide6.QtCore import QPoint, Qt
-    from PySide6.QtTest import QTest
-
-    window, _, box = shown
-    viewport = window.viewport
-    camera = viewport.renderer.GetActiveCamera().GetPosition()
-    before = box.mesh.vertices[:, 0].min()
-    x, y = press_on_x_tip(window)
-    QTest.keyClicks(viewport, "1.5")
-    assert viewport.renderer.GetActiveCamera().GetPosition() == camera  # 1 did not turn to the front view
-    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, QPoint(x + 15, y))
-    assert box.mesh.vertices[:, 0].min() == pytest.approx(before + 1.5)
-
-
-def test_enter_finishes_a_typed_drag_and_escape_cancels_one(shown):
+def test_escape_cancels_a_drag_and_keeps_the_tool(shown):
     from PySide6.QtCore import QPoint, Qt
     from PySide6.QtTest import QTest
 
     window, project, box = shown
     viewport = window.viewport
-    before = box.mesh.vertices[:, 0].min()
-    x, y = press_on_x_tip(window)
-    QTest.keyClicks(viewport, "2")
-    QTest.keyClick(viewport, Qt.Key_Return)
-    assert not window.gizmo.dragging
-    assert box.mesh.vertices[:, 0].min() == pytest.approx(before + 2)
-    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, QPoint(x + 15, y))
-    assert box.mesh.vertices[:, 0].min() == pytest.approx(before + 2)  # the release adds nothing
-
+    before = box.mesh.vertices.copy()
     x, y = press_on_x_tip(window)
     QTest.keyClick(viewport, Qt.Key_Escape)
     assert not window.gizmo.dragging
     assert window.active_tool() == "move"  # Esc in a drag cancels the drag, not the tool
     QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, QPoint(x + 15, y))
-    assert box.mesh.vertices[:, 0].min() == pytest.approx(before + 2)
+    assert np.allclose(box.mesh.vertices, before)
+
+
+def test_numbers_typed_during_a_drag_are_not_taken_by_it(shown):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    window, project, box = shown
+    viewport = window.viewport
+    x, y = press_on_x_tip(window)
+    QTest.keyClicks(viewport, "5")
+    assert not hasattr(window.gizmo, "type_text")
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, QPoint(x + 15, y))
+    assert box.mesh.vertices[:, 0].min() != pytest.approx(-0.5 + 5)
 
 
 def test_preferences_edit_the_snap_steps(qapp):

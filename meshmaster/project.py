@@ -156,8 +156,9 @@ class Project:
         self._display_change()
 
     def toggle_section(self, plane):
-        """Switch the section view on this plane on (hiding the side its normal points to) or off."""
-        self.set_section(plane, "off" if plane.section != "off" else "front")
+        """Switch the section view on this plane on or off. On, it keeps the side its normal points to (above an
+        XY plane) and hides the other; Flip section side swaps them."""
+        self.set_section(plane, "off" if plane.section != "off" else "back")
 
     def flip_section(self, plane):
         """Hide the other side of a plane that is the section view."""

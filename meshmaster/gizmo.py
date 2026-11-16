@@ -160,8 +160,6 @@ class Gizmo:
         self._hot = None  # the name of the handle under the pointer
         self._turn = None  # during a turn: (axis, degrees, start vector) for the readout and the swept slice
         self._factors = None  # during a scale: the factors per axis, for the readout
-        self._typed = ""  # a number typed during the drag
-        self._last = None  # the last drag step, to redo it when the typed number changes
 
     def set_mode(self, mode):
         """"move", "rotate" or "scale"; None shows no handles (every tool but Move, Rotate and Scale)."""
@@ -305,82 +303,37 @@ class Gizmo:
         self.matrix = np.eye(4)
         self.dragging = True
         self._moved = False
-        self._typed = ""
-        self._last = None
         return True
 
     def move(self, x, y, letter=None, shift=False, snap=False):
-        """A drag step. With `snap` (Ctrl held) the change goes in steps from the settings. A number typed
-        during the drag decides instead of the pointer."""
+        """A drag step. With `snap` (Ctrl held) the change goes in steps from the settings."""
         if not self.dragging:
             return
-        self._last = (x, y, letter, shift, snap)
         constraint = self._constraint(letter, shift)
         now = self.view.ray(x, y)
         center = self._center
         view = self.view.view_direction()
         self._constraint_now = constraint
-        typed = self._typed_value()
         steps = settings.get()
         if self.mode == "move":
             vector = move_vector(constraint, center, view, self._start, now)
-            if typed is not None and constraint[0] == "axis":
-                vector = typed * AXES[constraint[1]]
-            elif snap:
+            if snap:
                 vector = _round_to(vector, steps.snap_move)
             self.matrix = geometry.move_matrix(vector)
         elif self.mode == "rotate":
             axis, degrees = rotate_angle(constraint, center, view, self._start, now)
-            if typed is not None:
-                degrees = typed
-            elif snap:
+            if snap:
                 degrees = float(_round_to(degrees, steps.snap_degrees))
             self.matrix = geometry.rotate_matrix(axis, degrees, center)
             self._turn = (axis, degrees, self._start_on_plane(axis))
         else:
             factors = scale_factors(constraint, center, view, self._start, now, self._half)
-            if typed is not None and typed > 0:
-                factors = np.where(_scaled_axes(constraint), typed, 1.0)
-            elif snap:
+            if snap:
                 factors = np.where(_scaled_axes(constraint), np.maximum(_round_to(factors, steps.snap_scale),
                                                                          steps.snap_scale), 1.0)
             self.matrix = geometry.scale_matrix(factors, center)
             self._factors = factors
         self._moved = True
-
-    # ---- typing a number during a drag ---------------------------------------
-
-    def type_text(self, text):
-        """A character typed during a drag: digits, a point, or a leading minus. The drag takes the number."""
-        if not self.dragging:
-            return
-        for character in text:
-            if character.isdigit() or (character == "." and "." not in self._typed) or \
-                    (character == "-" and not self._typed):
-                self._typed += character
-        self._again()
-
-    def erase(self):
-        self._typed = self._typed[:-1]
-        self._again()
-
-    def typed(self):
-        return self._typed
-
-    def can_type(self):
-        """A number fits the drag: a move along one axis, any turn, or any scale."""
-        constraint = self._constraint(None, False) if self.dragging else None
-        return self.mode != "move" or (constraint is not None and constraint[0] == "axis")
-
-    def _typed_value(self):
-        try:
-            return float(self._typed)
-        except ValueError:
-            return None
-
-    def _again(self):
-        if self.dragging and self._last is not None:
-            self.move(*self._last[:2], letter=self._last[2], shift=self._last[3], snap=self._last[4])
 
     def cancel(self):
         """Stop the drag without changing anything."""
@@ -388,7 +341,6 @@ class Gizmo:
         self._grip = None
         self._turn = None
         self._factors = None
-        self._typed = ""
         self.matrix = np.eye(4)
 
     def _start_on_plane(self, normal):
@@ -403,15 +355,7 @@ class Gizmo:
     # ---- what the drag is doing, in words and on screen ------------------------
 
     def readout(self):
-        """(text, color) for the drag so far, or None when nothing is being dragged. A typed number is marked."""
-        reading = self._reading()
-        if reading is None or not self._typed:
-            return reading
-        if not self.can_type():
-            return "Tap X, Y or Z to type a distance", reading[1]
-        return f"{reading[0]}, typed", reading[1]
-
-    def _reading(self):
+        """(text, color) for the drag so far, or None when nothing is being dragged."""
         if not self.dragging or not self._moved:
             return None
         from meshmaster.status import UNIT_SHORT
@@ -462,7 +406,6 @@ class Gizmo:
         self._grip = None
         self._turn = None
         self._factors = None
-        self._typed = ""
         self.matrix = np.eye(4)
         if moved and not np.allclose(matrix, np.eye(4)):
             self.project.transform_by(matrix)
