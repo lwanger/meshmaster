@@ -4,7 +4,7 @@
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** done (every item built; closed 2026-11-16)
 
 - [x] Export writes only the selected models.
 - [x] The user can choose one file per model or one combined file.

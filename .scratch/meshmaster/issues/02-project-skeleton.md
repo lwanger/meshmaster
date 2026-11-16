@@ -4,7 +4,7 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** done (every item built; closed 2026-11-16)
 
 - [x] Creating a new project gives an empty project with version 1.
 - [x] Each save increases the version by one.

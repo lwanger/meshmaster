@@ -4,7 +4,7 @@
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** done (every item built; closed 2026-11-16)
 
 - [x] The GUI lists the relevant axis and takes a typed value for each. (Axis entry is GUI; the Project takes the values per axis.)
 - [x] Rotation is around an axis through the center of the selection.

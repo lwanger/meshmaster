@@ -4,7 +4,7 @@
 
 **Blocked by:** 10
 
-**Status:** ready-for-agent
+**Status:** done (every item built; closed 2026-11-16)
 
 - [x] Count and gap can be set along X, Y, and Z.
 - [x] The gap is measured between the edges of neighboring copies; a gap of 0 means the copies touch.

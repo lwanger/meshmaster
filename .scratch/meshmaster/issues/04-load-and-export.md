@@ -4,7 +4,7 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** done (every item built; closed 2026-11-16)
 
 - [x] Loading asks which unit the STL is in and converts the model to the project's unit. (The unit is a parameter in the Project interface; the dialog comes with the GUI.)
 - [x] Export writes binary STL by default, with a text option.

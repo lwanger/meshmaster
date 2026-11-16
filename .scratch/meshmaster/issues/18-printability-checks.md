@@ -4,7 +4,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done (every item built; closed 2026-11-16)
 
 - [x] Each model reports whether it is watertight.
 - [x] Two models report whether they touch or overlap.

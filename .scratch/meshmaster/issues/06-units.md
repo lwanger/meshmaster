@@ -4,7 +4,7 @@
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** done (every item built; closed 2026-11-16)
 
 - [x] The project's unit can be set to centimeter, millimeter, or inch.
 - [x] A model's load unit can be changed after import, and the model is rescaled to match.

@@ -4,7 +4,7 @@
 
 **Blocked by:** 10
 
-**Status:** ready-for-agent
+**Status:** done (every item built; closed 2026-11-16)
 
 - [x] A script is stored inside the project file.
 - [x] Running the same script on the same project gives the same output.

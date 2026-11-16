@@ -4,7 +4,7 @@
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** done (every item built; closed 2026-11-16)
 
 - [x] Union, intersection, and difference each work on the selection.
 - [x] A 'keep originals' checkbox is unchecked by default.
