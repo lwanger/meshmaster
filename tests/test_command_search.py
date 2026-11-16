@@ -24,7 +24,7 @@ def test_the_popup_lists_enabled_actions_with_text_once_each_with_shortcuts(make
     assert "Undo" in listed and "Group" in listed and "Plane..." in listed and "Move" in listed
     assert "Center on the origin" not in listed  # disabled
     assert "" not in listed
-    assert dict(popup.rows())["Reset view"] == "Home"
+    assert dict(popup.rows())["Fit everything"] == "Home"
 
 
 def test_typing_filters_in_any_word_order_ignoring_case(make_window):

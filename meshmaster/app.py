@@ -1,6 +1,8 @@
 """The MeshMaster window. All operations go through the Project; this file only shows state and forwards clicks."""
 from pathlib import Path
 
+import numpy as np
+
 from PySide6.QtCore import QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
@@ -220,9 +222,11 @@ class MainWindow(QMainWindow):
         self.viewport.vertex_picked.connect(self._on_viewport_vertex_pick)
         self.viewport.vertex_missed.connect(self._on_viewport_vertex_missed)
         view = self.menuBar().addMenu("View")
-        self.reset_view_action = QAction("Reset view", self, shortcut="Home",
-                                         triggered=lambda checked=False: self.viewport.reset_view())
+        self.reset_view_action = QAction("Fit everything", self, shortcut="Home",
+                                         triggered=lambda checked=False: self._fit_everything())
         view.addAction(self.reset_view_action)
+        self.home_view_action = QAction("Reset view", self, triggered=lambda checked=False: self.viewport.reset_view())
+        view.addAction(self.home_view_action)
         self.addAction(self.reset_view_action)
         self.fit_selection_action = QAction("Fit the view to the selection", self, shortcut="F",
                                             triggered=lambda checked=False: self._fit_selection())
@@ -359,9 +363,19 @@ class MainWindow(QMainWindow):
         try:
             center, size = self.project.selection_extent()
         except ValueError:
-            self.viewport.reset_view()
+            self._fit_everything()
             return
         self.viewport.fit_bounds(center - size / 2, center + size / 2)
+
+    def _fit_everything(self):
+        """Home: bring every shown model and plane into view, keeping the direction the camera looks from."""
+        points = [m.mesh.vertices for m in self.project.models if not m.hidden and len(m.mesh.vertices)]
+        points += [[p.origin] for p in self.project.planes if not p.hidden]
+        if not points:
+            self.viewport.reset_view()
+            return
+        everything = np.vstack([np.asarray(p, dtype=float) for p in points])
+        self.viewport.fit_bounds(everything.min(axis=0), everything.max(axis=0))
 
     # ---- tools -------------------------------------------------------------
 

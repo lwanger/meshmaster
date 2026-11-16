@@ -258,7 +258,7 @@ def test_reset_view_returns_to_the_first_fitted_view(window):
     window.viewport.pan_by(120, -60)
     window.viewport.zoom_by(0.3)
     window.view_top_action.trigger()
-    window.reset_view_action.trigger()
+    window.home_view_action.trigger()
 
     after = window.viewport.camera_position
     assert np.allclose(home[0], after[0])
@@ -266,8 +266,8 @@ def test_reset_view_returns_to_the_first_fitted_view(window):
     assert np.allclose(home[2], after[2])
 
 
-def test_reset_view_has_the_home_key(window):
-    assert dict(window.keyboard_shortcuts())["Reset view"] == "Home"
+def test_fit_everything_has_the_home_key(window):
+    assert dict(window.keyboard_shortcuts())["Fit everything"] == "Home"
 
 
 def click(window, x, y, modifiers=None, drag_to=None):

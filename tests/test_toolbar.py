@@ -53,8 +53,6 @@ def test_f_fits_the_selection_and_home_fits_everything(make_window, monkeypatch)
     box = window.project.models[0]
     calls = []
     monkeypatch.setattr(window.viewport, "fit_bounds", lambda low, high: calls.append((low, high)))
-    resets = []
-    monkeypatch.setattr(window.viewport, "reset_view", lambda: resets.append(1))
     assert window.fit_selection_action.shortcut().toString() == "F"
     window.project.select([box])
     window.fit_selection_action.trigger()
@@ -62,9 +60,11 @@ def test_f_fits_the_selection_and_home_fits_everything(make_window, monkeypatch)
     assert np.allclose(low, box.mesh.vertices.min(axis=0)) and np.allclose(high, box.mesh.vertices.max(axis=0))
     window.project.select([])
     window.fit_selection_action.trigger()  # nothing selected: fit everything
-    assert resets == [1]
+    everything = np.vstack([m.mesh.vertices for m in window.project.models])
+    assert np.allclose(calls[1][0], everything.min(axis=0)) and np.allclose(calls[1][1], everything.max(axis=0))
     window.reset_view_action.trigger()
-    assert window.reset_view_action.shortcut().toString() == "Home" and len(resets) == 2
+    assert window.reset_view_action.shortcut().toString() == "Home" and len(calls) == 3
+    assert np.allclose(calls[2][0], calls[1][0])
 
 
 def test_fit_bounds_puts_the_box_center_at_the_camera_focus(make_window):
