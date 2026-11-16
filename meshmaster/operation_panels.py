@@ -67,6 +67,17 @@ class _Panel(QWidget):
         self.status.setText(str(error))
 
 
+AXIS_PLANES = ("XY", "XZ", "YZ")
+PARALLEL = "Parallel to the selected face or plane"
+
+
+def _same_pick(a, b):
+    """Whether two picked faces or planes are the same one (faces compare by value, planes by identity)."""
+    if a is None or b is None:
+        return False
+    return a == b if type(a) is type(b) and not hasattr(a, "normal") else a is b
+
+
 class ShapePanel(_Panel):
     def __init__(self, project, on_change, parent=None, on_plane_added=None, kinds=None):
         super().__init__("Add shape", parent)
@@ -77,7 +88,12 @@ class ShapePanel(_Panel):
         self.kind = QComboBox()
         self.kind.addItems(list(SHAPE_KINDS) if kinds is None else list(kinds))
         self.plane_kind = QComboBox()
-        self.plane_kind.addItems(["XY", "XZ", "YZ"])
+        self.plane_kind.addItems([*AXIS_PLANES, PARALLEL])
+        self.plane_label = QLabel("Plane")
+        self.offset_unit = QLabel("")
+        self._last_axis = "XY"  # the axis plane chosen last, to go back to when Parallel no longer applies
+        self._suggested_for = None  # the face or plane Parallel was last suggested for
+        self.plane_kind.currentTextChanged.connect(self._plane_kind_changed)
         self._hint = QLabel("")  # what the Plane kind will do with the current selection
         self._hint.setWordWrap(True)
         self._hint.setStyleSheet(theme.hint_style())
@@ -99,8 +115,11 @@ class ShapePanel(_Panel):
         self.kind_label = QLabel("Kind")
         kind_row.addWidget(self.kind_label)
         kind_row.addWidget(self.kind, 1)
-        kind_row.addWidget(self.plane_kind)
         self.layout_.addLayout(kind_row)
+        plane_row = QHBoxLayout()
+        plane_row.addWidget(self.plane_label)
+        plane_row.addWidget(self.plane_kind, 1)
+        self.layout_.addLayout(plane_row)
         only_one = self.kind.count() == 1
         self.kind_label.setVisible(not only_one)
         self.kind.setVisible(not only_one)
@@ -110,6 +129,8 @@ class ShapePanel(_Panel):
         for key in FIELD_LABELS:
             size_row.addWidget(self.labels[key])
             size_row.addWidget(self.fields[key])
+            if key == "offset":
+                size_row.addWidget(self.offset_unit)
         size_row.addWidget(self.size_reset)
         size_row.addStretch(1)
         self.layout_.addLayout(size_row)
@@ -138,21 +159,44 @@ class ShapePanel(_Panel):
         self.update_enabled()
 
     def update_enabled(self):
-        """The Plane kind works on the selection: no face or plane gives an XY, XZ or YZ plane; one face or
-        plane gives a plane parallel to it, offset along its normal."""
+        """For a plane: XY, XZ or YZ at the offset, or parallel to the one selected face or plane, offset along
+        its normal. Selecting one face or plane suggests Parallel; the choice can always be changed."""
         is_plane = self.kind.currentText() == "Plane"
-        total = len(self.project.face_selection) + len(self.project.plane_selection)
-        self.plane_kind.setVisible(is_plane and total == 0)
-        self.button.setEnabled(not is_plane or total <= 1)
+        self.plane_label.setVisible(is_plane)
+        self.plane_kind.setVisible(is_plane)
+        self.offset_unit.setText(UNIT_SHORT.get(self.project.unit, ""))
+        self.offset_unit.setVisible(is_plane)
         if not is_plane:
             self._hint.setText("")
-        elif total == 0:
-            self._hint.setText("Nothing selected: an XY, XZ or YZ plane at the offset. "
-                               "Select a face or plane to make one parallel to it instead.")
-        elif total == 1:
-            self._hint.setText("One face or plane selected: a plane parallel to it, offset along its normal.")
+            self.button.setEnabled(True)
+            return
+        picked = [*self.project.face_selection, *self.project.plane_selection]
+        self.plane_kind.model().item(len(AXIS_PLANES)).setEnabled(len(picked) == 1)
+        one = picked[0] if len(picked) == 1 else None
+        newly_picked = one is not None and not _same_pick(one, self._suggested_for)
+        self._suggested_for = one  # first, as changing the choice below runs this again
+        if newly_picked:
+            self.plane_kind.setCurrentText(PARALLEL)  # a newly picked face or plane: suggest a plane on it
+        elif not picked and self.plane_kind.currentText() == PARALLEL:
+            self.plane_kind.setCurrentText(self._last_axis)
+        parallel = self.plane_kind.currentText() == PARALLEL
+        self.button.setEnabled(not parallel or len(picked) == 1)
+        if not parallel:
+            across = {"XY": "z", "XZ": "y", "YZ": "x"}[self.plane_kind.currentText()]
+            self._hint.setText(f"An {self.plane_kind.currentText()} plane at {across} = the offset.")
+        elif len(picked) == 1:
+            self._hint.setText("A plane parallel to the selected face or plane, the offset away along its normal.")
         else:
-            self._hint.setText("Select just one face or one plane.")
+            self._hint.setText("Select just one face or one plane, or choose XY, XZ or YZ.")
+
+    def _plane_kind_changed(self, text):
+        if text in AXIS_PLANES:
+            self._last_axis = text
+        if self.kind.currentText() == "Plane":
+            self.update_enabled()
+
+    def hint_text(self):
+        return self._hint.text()
 
     def show_message(self, text):
         self._hint.setText(text)
@@ -160,10 +204,10 @@ class ShapePanel(_Panel):
     def _add_plane(self, offset):
         faces = len(self.project.face_selection)
         planes = len(self.project.plane_selection)
-        if faces + planes == 0:
+        if self.plane_kind.currentText() != PARALLEL:
             axis = {"XY": "z", "XZ": "y", "YZ": "x"}[self.plane_kind.currentText()]
             self.project.add_plane(axis, offset)
-        elif faces + planes > 1:
+        elif faces + planes != 1:
             raise ValueError("Select just one face or one plane.")
         elif faces:
             self.project.add_plane_on_face(offset=offset)

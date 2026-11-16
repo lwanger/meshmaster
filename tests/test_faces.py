@@ -125,7 +125,7 @@ def test_a_plane_on_a_face_needs_exactly_one_face():
         project.add_plane_on_face()
 
 
-def test_the_plane_kind_is_refused_with_two_selected_faces():
+def test_a_parallel_plane_is_refused_with_two_selected_faces():
     QApplication.instance() or QApplication([])
     project = Project.new()
     box = project.add_shape("box")
@@ -133,6 +133,7 @@ def test_the_plane_kind_is_refused_with_two_selected_faces():
     try:
         window.choose_tool("add_plane")
         project.select_face(box, top_face(box))
+        window.refresh()  # one face: Parallel is suggested
         project.select_face(box, triangle_facing(box, [1, 0, 0]), add=True)
         window.refresh()
         assert not window.plane_panel.button.isEnabled()
