@@ -4,7 +4,7 @@
 
 **Blocked by:** None.
 
-**Status:** in progress: measured on victus 2026-11-16; start-up window added; checking the folder and antivirus
+**Status:** deferred (2026-11-16): start-up window added; the uv, OneDrive and antivirus comparisons on victus wait until later
 
 - [x] Measure first, on victus: where the time goes between Enter and the window (uv, Python start, imports, building the window, the first draw). Loading the code takes 8.7 s on victus (2.4 s on Linux); building the window about 0.3 s.
 - [ ] Fix the largest parts, then measure again.
