@@ -12,6 +12,8 @@ from vtkmodules.vtkCommonMath import vtkMatrix4x4
 from vtkmodules.vtkRenderingCore import vtkActor, vtkBillboardTextActor3D, vtkPolyDataMapper, vtkRenderer
 
 from meshmaster import geometry, settings, theme
+from meshmaster.faces import flat_face
+from meshmaster.measure import face_item
 from meshmaster.model import SavedView
 
 # New code should read theme.current; these names stay for existing imports.
@@ -113,6 +115,7 @@ class Viewport(QtInteractor):
     vertex_picked = Signal(object, int, bool)  # (model, vertex index, Ctrl held), from a click in the Vertices filter
     vertex_missed = Signal(bool)  # a click in the Vertices filter with no corner near it (Ctrl held)
     pick_filter_changed = Signal(str)
+    pivot_picked = Signal(object, str)  # (point, what it is), from a click while waiting_for_pivot
     # What a plain click picks. "any": the model or plane in front, and Shift-click picks a face, as always.
     PICK_FILTERS = (("any", "Any"), ("models", "Models"), ("faces", "Faces"), ("vertices", "Vertices"),
                     ("planes", "Planes"))
@@ -135,7 +138,8 @@ class Viewport(QtInteractor):
         self._gizmo_actors = []
         self._gizmo_drag = False
         self._drag_at = None  # where the pointer was at the last drag step, for the readout
-        self.click_picks_faces = False  # set by the Measure tool: a plain click picks a face, as Shift-click does
+        self.click_picks_faces = False
+        self.waiting_for_pivot = False  # set while Picked point waits: the next click gives the pivot  # set by the Measure tool: a plain click picks a face, as Shift-click does
         # The handles' key hint, in the corner of the view. Shown only while a tool with handles is active;
         # while a key is held during a drag, it says what the drag is kept to.
         self._mode_bar = QWidget(self)
@@ -375,6 +379,11 @@ class Viewport(QtInteractor):
     def _click(self, x, y, ctrl):
         """A click that did not drag, picked by the filter. In Any, Shift-click (and the Measure tool's plain
         click) picks a face, or a plane; Ctrl adds to the selection in every filter."""
+        if self.waiting_for_pivot:
+            found = self.pivot_at(x, y, ctrl=self._press_ctrl)
+            if found is not None:
+                self.pivot_picked.emit(*found)
+            return
         shift = self._press_shift
         kind = self.pick_filter
         if self.click_picks_faces or (shift and kind == "any"):
@@ -405,6 +414,27 @@ class Viewport(QtInteractor):
                 self.plane_picked.emit(target, ctrl)
             else:
                 self.model_picked.emit(target, ctrl)
+
+    def pivot_at(self, x, y, ctrl=False):
+        """The point a click gives for the pivot, whatever the pick filter, and what it is: a plane's origin;
+        on a model a corner near the pointer, else the middle of the face; with Ctrl the model's middle.
+        (point, words) or None."""
+        found, target = self.pick_at(x, y)
+        if found == "plane":
+            return np.asarray(target.origin, dtype=float), f"Origin of {target.base}"
+        if found != "model":
+            return None
+        if ctrl:
+            vertices = np.asarray(target.mesh.vertices, dtype=float)
+            return (vertices.min(axis=0) + vertices.max(axis=0)) / 2, f"Middle of {target.name}"
+        model, index = self.pick_vertex_at(x, y)
+        if model is not None:
+            return np.asarray(model.mesh.vertices[index], dtype=float), f"Corner of {model.name}"
+        model, triangle = self.pick_face_at(x, y)
+        if model is None or triangle < 0:
+            return None
+        center = face_item(model, flat_face(model.mesh, triangle)).center
+        return np.asarray(center, dtype=float), f"Middle of a face of {model.name}"
 
     def pick_at(self, x, y, only=None):
         """What is drawn under the point (Qt widget coordinates): ("plane", plane), ("model", model) or

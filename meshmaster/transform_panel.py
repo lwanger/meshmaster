@@ -8,11 +8,13 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QRadioButton,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
 
 from meshmaster import settings, theme
+from meshmaster.pivot import Pivot
 from meshmaster.widgets import FieldEdit, reset_button
 
 
@@ -23,10 +25,12 @@ def _field(text, width=52):
 
 
 class TransformPanel(QWidget):
-    def __init__(self, project, on_change, parent=None):
+    def __init__(self, project, on_change, parent=None, pivot=None, on_pivot=None):
         super().__init__(parent)
         self.project = project
         self._on_change = on_change
+        self.pivot = pivot if pivot is not None else Pivot()
+        self._on_pivot = on_pivot  # called with "middle", "origin" or "picked" when the choice changes
         self.setMinimumWidth(300)
 
         self.title = QLabel("Transform selection")
@@ -99,6 +103,29 @@ class TransformPanel(QWidget):
         layout.addWidget(self._row_widget("scale", self.keep_proportions))
         layout.addWidget(self._hint("scale", self.scale_hint))
 
+        # Around: the pivot for Rotate and Scale. One row shown in both modes.
+        self.pivot_buttons = {}
+        self._pivot_group = QButtonGroup(self)
+        pivot_row = QHBoxLayout()
+        pivot_caption = QLabel("Around")
+        pivot_row.addWidget(pivot_caption)
+        for kind, label in (("middle", "Middle"), ("origin", "Origin"), ("picked", "Picked point")):
+            button = QRadioButton(label)
+            self._pivot_group.addButton(button)
+            button.clicked.connect(lambda checked=False, k=kind: self._choose_pivot(k))
+            pivot_row.addWidget(button)
+            self.pivot_buttons[kind] = button
+        pivot_row.addStretch(1)
+        self.pivot_buttons["middle"].setChecked(True)
+        self.pivot_label = QLabel("")
+        self.pivot_label.setWordWrap(True)
+        self.pivot_label.setStyleSheet(theme.hint_style())
+        # A wrapped label in a layout gets the height of one line unless it may grow to fit its text.
+        self.pivot_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.MinimumExpanding)
+        layout.addLayout(pivot_row)
+        layout.addWidget(self.pivot_label)
+        self._pivot_widgets = [pivot_caption, *self.pivot_buttons.values(), self.pivot_label]
+
         self.transform_group = QCheckBox("Transform group")
         self.transform_group.setChecked(project.transform_groups)
         self.transform_group.toggled.connect(self._set_transform_groups)
@@ -114,6 +141,7 @@ class TransformPanel(QWidget):
 
         self.set_mode("move")
         self.update_enabled()
+        self.show_pivot()
 
     def _move_row(self, edits):
         widgets = []
@@ -220,6 +248,31 @@ class TransformPanel(QWidget):
         self._paint_edited()
         self._update_hints()
 
+    # ---- the pivot -------------------------------------------------------------
+
+    def _about(self):
+        """The point to turn or scale about; None for the middle of the selection."""
+        return None if self.pivot.is_middle() else self.pivot.point(self.project)
+
+    def _choose_pivot(self, kind):
+        if kind == "middle":
+            self.pivot.reset()
+        elif kind == "origin":
+            self.pivot.set_origin()
+        else:
+            self.pivot.wait_for_pick()
+        self.show_pivot()
+        if self._on_pivot is not None:
+            self._on_pivot(kind)
+
+    def show_pivot(self):
+        """Show the pivot's state: its choice checked, and what and where it is."""
+        self.pivot_buttons[self.pivot.kind].setChecked(True)
+        self.pivot_label.setText(self.pivot.text())
+        # Reserve the wrapped text's height; the page's layout otherwise keeps the height of one line.
+        width = max(self.pivot_label.width(), self.width() - 20, 200)
+        self.pivot_label.setMinimumHeight(self.pivot_label.heightForWidth(width))
+
     def _update_hints(self):
         move = self._edited["position"]
         if move:
@@ -272,6 +325,8 @@ class TransformPanel(QWidget):
         for each, widgets in self._mode_widgets.items():
             for widget in widgets:
                 widget.setVisible(each == mode)
+        for widget in getattr(self, "_pivot_widgets", []):
+            widget.setVisible(mode in ("rotate", "scale"))
         self._sync_scale_fields(self.scale_uniform.isChecked())
         self.update_enabled()
 
@@ -325,14 +380,14 @@ class TransformPanel(QWidget):
                 else:
                     self.project.translate(x=x, y=y, z=z)
             elif mode == "rotate":
-                self.project.rotate(self.rotate_axis.currentText().lower(), degrees)
+                self.project.rotate(self.rotate_axis.currentText().lower(), degrees, about=self._about())
             elif mode == "scale":
                 if self._edited["size"]:
                     self.project.resize_to(**sizes, keep_proportions=self.keep_proportions.isChecked())
                 elif self.scale_uniform.isChecked():
-                    self.project.scale(factor=factor)
+                    self.project.scale(factor=factor, about=self._about())
                 else:
-                    self.project.scale(x=x, y=y, z=z)
+                    self.project.scale(x=x, y=y, z=z, about=self._about())
         except ValueError as error:
             self.status.setText(str(error))
             return

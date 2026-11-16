@@ -495,11 +495,14 @@ class Project:
     def translate(self, x=0.0, y=0.0, z=0.0):
         self._transform(geometry.move_matrix([x, y, z]))
 
-    def rotate(self, axis="z", degrees=0.0):
+    def rotate(self, axis="z", degrees=0.0, about=None):
+        """Turn the selection about an axis through `about` (the middle of the selection if not given)."""
         unit = {"x": [1, 0, 0], "y": [0, 1, 0], "z": [0, 0, 1]}[axis]
-        self._transform(geometry.rotate_matrix(unit, degrees, self._selection_center()))
+        center = self._selection_center() if about is None else np.asarray(about, dtype=float)
+        self._transform(geometry.rotate_matrix(unit, degrees, center))
 
-    def scale(self, factor=None, x=None, y=None, z=None):
+    def scale(self, factor=None, x=None, y=None, z=None, about=None):
+        """Scale the selected models, leaving `about` where it is (the middle of the selection if not given)."""
         if self.plane_selection:
             raise ValueError("Planes can only be moved or rotated.")
         if factor is not None:
@@ -508,7 +511,8 @@ class Project:
             f = np.array([x if x is not None else 1.0,
                           y if y is not None else 1.0,
                           z if z is not None else 1.0], dtype=float)
-        self._transform(geometry.scale_matrix(f, self._selection_center()))
+        center = self._selection_center() if about is None else np.asarray(about, dtype=float)
+        self._transform(geometry.scale_matrix(f, center))
 
     def move_to(self, x=None, y=None, z=None):
         """Move the selection (models, and planes by their origin) so the middle of its bounding box is at the

@@ -143,9 +143,10 @@ class Gizmo:
     """The controls for the selection. `view` supplies to_display(point) -> (x, y) in widget pixels,
     ray(x, y) -> (origin, direction) and view_direction() -> the unit direction the camera looks."""
 
-    def __init__(self, project, view):
+    def __init__(self, project, view, pivot=None):
         self.project = project
         self.view = view
+        self.pivot = pivot  # Rotate and Scale turn and scale about it (meshmaster.pivot); None: the middle
         self.mode = "move"
         self.matrix = np.eye(4)  # the drag so far; the project is not touched until the drag is released
         self.dragging = False
@@ -212,6 +213,8 @@ class Gizmo:
             center, size = geometry.apply(self.matrix, self._center[None, :])[0], self._size
         else:
             center, size = self.project.selection_extent()
+            if self._uses_pivot():
+                center = self.pivot.point(self.project)
         radius = self._radius(float(np.linalg.norm(size)))
         colors = self._axis_colors()
         hot = self._grip.name if self.dragging and self._grip is not None else self._hot
@@ -226,7 +229,7 @@ class Gizmo:
         if self.mode == "rotate":
             ring = _ring(center, FREE_RING * radius, np.asarray(self.view.view_direction(), dtype=float))
             handles.append(Handle("free", ("free",), theme.current.free_handle, ring, "ring", hot == "free"))
-            return handles
+            return handles + self._pivot_marker(center, radius)
         handles.append(Handle("free", ("free",), theme.current.free_handle, np.array([center]), "center",
                               hot == "free"))
         for i, name in enumerate(PLANE_NAMES):
@@ -235,7 +238,17 @@ class Gizmo:
             corners = [center + a * u + a * w, center + b * u + a * w, center + b * u + b * w, center + a * u + b * w]
             handles.append(Handle(name, ("plane", i), colors[i], np.array(corners + corners[:1]), "square",
                                   hot == name))
-        return handles
+        return handles + self._pivot_marker(center, radius)
+
+    def _uses_pivot(self):
+        return self.pivot is not None and self.mode in ("rotate", "scale") and not self.pivot.is_middle()
+
+    def _pivot_marker(self, center, radius):
+        """A small ring where the handles meet, when they meet at a chosen pivot rather than the middle."""
+        if not self._uses_pivot():
+            return []
+        ring = _ring(center, 0.12 * radius, np.asarray(self.view.view_direction(), dtype=float))
+        return [Handle("pivot", ("none",), theme.current.selected, ring, "pivot")]
 
     def _radius(self, diagonal):
         """How far the handles reach. A selection with no size of its own (a lone plane) borrows the scene's."""
@@ -253,6 +266,8 @@ class Gizmo:
         best, best_distance = None, GRAB_PIXELS
         pointer = np.array([x, y], dtype=float)
         for handle in self.handles():
+            if handle.kind == "pivot":
+                continue  # a marker, not something to drag
             points = [np.asarray(self.view.to_display(p), dtype=float) for p in handle.polyline]
             if len(points) == 1:
                 distance = float(np.linalg.norm(pointer - points[0]))
@@ -280,6 +295,13 @@ class Gizmo:
         self._start = self.view.ray(x, y)
         self._center, self._size = self.project.selection_extent()
         self._half = self._size / 2
+        if self._uses_pivot():
+            # Turn and scale about the pivot. A scale's edge still follows the pointer: the reach is how far the
+            # selection extends from the pivot along each axis.
+            point = self.pivot.point(self.project)
+            low, high = self._center - self._half, self._center + self._half
+            self._half = np.maximum(np.abs(high - point), np.abs(point - low))
+            self._center = point
         self.matrix = np.eye(4)
         self.dragging = True
         self._moved = False

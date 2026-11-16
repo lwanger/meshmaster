@@ -41,6 +41,7 @@ from meshmaster.empty_view import EmptyView
 from meshmaster.facts import FactsCard, facts_for
 from meshmaster.file_actions import ExportDialog, ImportDialog
 from meshmaster.model_list import ModelList
+from meshmaster.pivot import Pivot
 from meshmaster.project import Project
 from meshmaster.saved_views import ManageViewsDialog
 from meshmaster.gizmo import Gizmo
@@ -88,7 +89,9 @@ class MainWindow(QMainWindow):
         self.splitter = QSplitter()
         self.splitter.addWidget(side)
         self.splitter.addWidget(center)
-        self.transform_panel = TransformPanel(self.project, on_change=self.refresh)
+        self.pivot = Pivot()  # what Rotate and Scale turn and scale about; shared by the page and the handles
+        self.transform_panel = TransformPanel(self.project, on_change=self.refresh, pivot=self.pivot,
+                                              on_pivot=self._pivot_choice_changed)
         self.shape_panel = ShapePanel(self.project, on_change=self.refresh,
                                       kinds=[k for k in SHAPE_KINDS if k != "Plane"])
         self.plane_panel = ShapePanel(self.project, on_change=self.refresh, kinds=["Plane"],
@@ -111,7 +114,8 @@ class MainWindow(QMainWindow):
         self.viewport.model_picked.connect(self._on_viewport_pick)
         self.viewport.plane_picked.connect(self._on_viewport_plane_pick)
         self.viewport.plane_shift_picked.connect(self._on_viewport_plane_shift_pick)
-        self.gizmo = Gizmo(self.project, self.viewport)
+        self.gizmo = Gizmo(self.project, self.viewport, pivot=self.pivot)
+        self.viewport.pivot_picked.connect(self._on_pivot_picked)
         self.gizmo.set_mode(None)  # the Select tool shows no handles
         self._refreshing = False
         self._refresh_due = False
@@ -564,6 +568,25 @@ class MainWindow(QMainWindow):
         everything = np.vstack([np.asarray(p, dtype=float) for p in points])
         self.viewport.fit_bounds(everything.min(axis=0), everything.max(axis=0))
 
+    # ---- the pivot for Rotate and Scale ---------------------------------------
+
+    def _pivot_choice_changed(self, kind):
+        self.viewport.waiting_for_pivot = kind == "picked" and self.pivot.waiting
+        self.viewport.show_gizmo()
+
+    def _on_pivot_picked(self, point, what):
+        self.pivot.set_picked(point, what)
+        self.viewport.waiting_for_pivot = False
+        self.transform_panel.show_pivot()
+        self.viewport.show_gizmo()
+
+    def _reset_pivot(self):
+        if self.pivot.kind == "middle" and not self.pivot.waiting:
+            return
+        self.pivot.reset()
+        self.viewport.waiting_for_pivot = False
+        self.transform_panel.show_pivot()
+
     # ---- tools -------------------------------------------------------------
 
     def active_tool(self):
@@ -583,6 +606,8 @@ class MainWindow(QMainWindow):
             self.transform_panel.set_mode(tool.handles)
         self.viewport.set_handles(tool.handles)
         self.viewport.click_picks_faces = name == "measure"
+        if name not in ("rotate", "scale"):
+            self.viewport.waiting_for_pivot = False  # a pick for the pivot only happens on those pages
         self._update_status()
 
     def tool_page(self, name):
@@ -693,6 +718,8 @@ class MainWindow(QMainWindow):
         """A change the window did not make itself (a script, a panel, undo) still shows: the window waits
         until the change is over, then refreshes once however many notices came."""
         self._update_section_actions()  # at once: a menu built before the refresh must be right
+        if "selection" in what:
+            self._reset_pivot()  # a pivot does not stick to a new selection
         if self._refreshing or self._refresh_due:
             return
         self._refresh_due = True
