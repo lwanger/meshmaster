@@ -3,11 +3,13 @@ from contextlib import contextmanager
 
 import numpy as np
 import pyvista as pv
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from pyvistaqt import QtInteractor
+from vtkmodules.vtkCommonCore import vtkIdList, vtkPoints
+from vtkmodules.vtkCommonDataModel import vtkStaticCellLocator
 from vtkmodules.vtkCommonMath import vtkMatrix4x4
-from vtkmodules.vtkRenderingCore import vtkActor, vtkCellPicker, vtkPolyDataMapper, vtkRenderer
+from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper, vtkRenderer
 
 from meshmaster import geometry, settings, theme
 
@@ -79,6 +81,13 @@ class Viewport(QtInteractor):
     gizmo_changed = Signal()  # a drag on the on-screen controls moved the selection (on each step and at the end)
     face_picked = Signal(object, int, bool)  # (model, triangle index, Ctrl held), from Shift-click on a model
     face_missed = Signal()  # a Shift-click that found no face
+    vertex_picked = Signal(object, int, bool)  # (model, vertex index, Ctrl held), from a click in the Vertices filter
+    vertex_missed = Signal(bool)  # a click in the Vertices filter with no corner near it (Ctrl held)
+    pick_filter_changed = Signal(str)
+    # What a plain click picks. "any": the model or plane in front, and Shift-click picks a face, as always.
+    PICK_FILTERS = (("any", "Any"), ("models", "Models"), ("faces", "Faces"), ("vertices", "Vertices"),
+                    ("planes", "Planes"))
+    VERTEX_PIXELS = 12  # how near the pointer a corner must be, on screen, to be picked
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -109,6 +118,37 @@ class Viewport(QtInteractor):
         column.addWidget(self.mode_hint)
         self._mode_bar.move(8, 8)
         self._mode_bar.hide()
+        # The pick filter, along the top of the view.
+        self.pick_filter = "any"
+        self._filter_bar = QWidget(self)
+        chips = QHBoxLayout(self._filter_bar)
+        chips.setContentsMargins(0, 0, 0, 0)
+        chips.setSpacing(0)
+        self._filter_buttons = {}
+        group = QButtonGroup(self._filter_bar)
+        group.setExclusive(True)
+        for name, label in self.PICK_FILTERS:
+            button = QPushButton(label)
+            button.setCheckable(True)
+            button.setFocusPolicy(Qt.NoFocus)  # keys stay with the view
+            button.setToolTip("What a click picks. Tab steps through these.")
+            button.clicked.connect(lambda checked=False, n=name: self.set_pick_filter(n))
+            group.addButton(button)
+            chips.addWidget(button)
+            self._filter_buttons[name] = button
+        self._filter_buttons["any"].setChecked(True)
+        self._filter_bar.adjustSize()
+        self._filter_bar.show()
+        self._hover = (None, None)
+        self._hover_actor = None
+        self._hover_at = None
+        self._hover_timer = QTimer(self)
+        self._hover_timer.setSingleShot(True)
+        self._hover_timer.setInterval(40)  # pick once the pointer pauses, not on every move
+        self._hover_timer.timeout.connect(self._update_hover)
+        self._vertex_actor = None
+        self._vertex_count = 0
+        self.setMouseTracking(True)
         self._actors = {}
         self._models = {}
         self._press_at = None
@@ -129,6 +169,101 @@ class Viewport(QtInteractor):
         self.add_axes(xlabel="X", ylabel="Y", zlabel="Z",
                       x_color="red", y_color="green", z_color="blue",
                       line_width=3, interactive=False)
+
+    # ---- the pick filter ---------------------------------------------------
+
+    def pick_filter_names(self):
+        return [name for name, _ in self.PICK_FILTERS]
+
+    def filter_button(self, name):
+        return self._filter_buttons[name]
+
+    def set_pick_filter(self, name):
+        if name not in self._filter_buttons:
+            raise ValueError(f"unknown pick filter {name!r}")
+        changed = name != self.pick_filter
+        self.pick_filter = name
+        self._filter_buttons[name].setChecked(True)
+        if name != "vertices":
+            self._set_hover(None, None)
+        if changed:
+            self.pick_filter_changed.emit(name)
+
+    def step_pick_filter(self, step):
+        names = self.pick_filter_names()
+        self.set_pick_filter(names[(names.index(self.pick_filter) + step) % len(names)])
+
+    def focusNextPrevChild(self, forward):
+        return False  # Tab steps the pick filter instead of moving the focus out of the view
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._filter_bar.adjustSize()
+        self._filter_bar.move(max(8, (self.width() - self._filter_bar.width()) // 2), 8)
+
+    def pick_vertex_at(self, x, y):
+        """The model and vertex index of the corner nearest the point, if one is within VERTEX_PIXELS on
+        screen; otherwise (None, None). Only corners of the triangle under the point are considered."""
+        model, triangle = self.pick_face_at(x, y)
+        if model is None or triangle < 0:
+            return None, None
+        corners = np.asarray(model.mesh.triangles)[triangle]
+        points = np.asarray(model.mesh.vertices, dtype=float)[corners]
+        gaps = [np.hypot(*np.subtract(self.to_display(point), (x, y))) for point in points]
+        nearest = int(np.argmin(gaps))
+        if gaps[nearest] > self.VERTEX_PIXELS:
+            return None, None
+        return model, int(corners[nearest])
+
+    def hover_vertex(self):
+        """The corner the dot is on, before a click in the Vertices filter: (model, index) or (None, None)."""
+        return self._hover
+
+    def _update_hover(self):
+        if self.pick_filter != "vertices" or self._hover_at is None:
+            self._set_hover(None, None)
+            return
+        self._set_hover(*self.pick_vertex_at(*self._hover_at))
+
+    def _set_hover(self, model, index):
+        if (model, index) == self._hover:
+            return
+        self._hover = (model, index)
+        if self._hover_actor is not None:
+            self._overlay.RemoveActor(self._hover_actor)
+            self._hover_actor = None
+        if model is not None:
+            self._hover_actor = self._dots([model.mesh.vertices[index]], theme.current.face_highlight, 14)
+        self.render()
+
+    def show_vertex_selection(self, vertices):
+        """Draw a dot on each selected corner (a list of Vertex)."""
+        if self._vertex_actor is not None:
+            self._overlay.RemoveActor(self._vertex_actor)
+            self._vertex_actor = None
+        self._vertex_count = len(vertices)
+        if vertices:
+            points = [np.asarray(v.model.mesh.vertices[v.index], dtype=float) for v in vertices]
+            self._vertex_actor = self._dots(points, theme.current.selected, 12)
+        self.render()
+
+    def vertex_marker_count(self):
+        return self._vertex_count
+
+    def _dots(self, points, color, size):
+        actor = vtkActor()
+        mapper = vtkPolyDataMapper()
+        mapper.SetInputData(pv.PolyData(np.asarray(points, dtype=float)))
+        mapper.ScalarVisibilityOff()
+        actor.SetMapper(mapper)
+        actor.GetProperty().SetColor(*_hex_to_rgb(color))
+        actor.GetProperty().SetPointSize(size)
+        actor.GetProperty().SetRenderPointsAsSpheres(True)
+        actor.GetProperty().SetLighting(False)
+        actor.PickableOff()
+        self._overlay.SetActiveCamera(self.renderer.GetActiveCamera())
+        self._overlay.AddActor(actor)
+        return actor
 
     def axis_labels(self):
         actor = self.renderer.axes_actor
@@ -166,6 +301,9 @@ class Viewport(QtInteractor):
             self._show_drag()  # only the matrix on what is drawn changes; the window is not refreshed
             event.accept()
             return
+        if self.pick_filter == "vertices" and not event.buttons():
+            self._hover_at = (event.position().x(), event.position().y())
+            self._hover_timer.start()
         if self._pan_from is not None and event.buttons() & Qt.RightButton:
             here = event.position()
             self.pan_by(here.x() - self._pan_from.x(), here.y() - self._pan_from.y())
@@ -191,61 +329,107 @@ class Viewport(QtInteractor):
             press, self._press_at = self._press_at, None
             if (event.position() - press).manhattanLength() < 4:
                 ctrl = bool(event.modifiers() & Qt.ControlModifier)
-                if self._press_shift or self.click_picks_faces:
-                    kind, target = self.pick_at(event.position().x(), event.position().y())
-                    if kind == "plane":
-                        self.plane_shift_picked.emit(target, self._press_ctrl)
-                        super().mouseReleaseEvent(event)
-                        return
-                    model, index = self.pick_face_at(event.position().x(), event.position().y())
-                    if model is not None and index >= 0:
-                        self.face_picked.emit(model, index, self._press_ctrl)
-                    else:
-                        self.face_missed.emit()
-                    super().mouseReleaseEvent(event)
-                    return
-                kind, target = self.pick_at(event.position().x(), event.position().y())
-                if kind == "plane":
-                    self.plane_picked.emit(target, ctrl)
-                else:
-                    self.model_picked.emit(target, ctrl)
+                self._click(event.position().x(), event.position().y(), ctrl)
         super().mouseReleaseEvent(event)
 
-    def pick_at(self, x, y):
-        """What is drawn under the point (Qt widget coordinates): ("plane", plane), ("model", model) or (None, None)."""
-        ratio = self.devicePixelRatioF()
-        picker = vtkCellPicker()
-        picker.SetTolerance(0.005)
-        picker.Pick(x * ratio, (self.height() - y) * ratio, 0, self.renderer)
-        actor = picker.GetActor()
-        if actor is None:
+    def _click(self, x, y, ctrl):
+        """A click that did not drag, picked by the filter. In Any, Shift-click (and the Measure tool's plain
+        click) picks a face, or a plane; Ctrl adds to the selection in every filter."""
+        shift = self._press_shift
+        kind = self.pick_filter
+        if self.click_picks_faces or (shift and kind == "any"):
+            found, target = self.pick_at(x, y)
+            if found == "plane":
+                self.plane_shift_picked.emit(target, self._press_ctrl)
+                return
+            model, index = self.pick_face_at(x, y)
+            if model is not None and index >= 0:
+                self.face_picked.emit(model, index, self._press_ctrl)
+            else:
+                self.face_missed.emit()
+        elif kind == "faces":
+            model, index = self.pick_face_at(x, y)
+            if model is not None and index >= 0:
+                self.face_picked.emit(model, index, ctrl)
+            else:
+                self.face_missed.emit()
+        elif kind == "vertices":
+            model, index = self.pick_vertex_at(x, y)
+            if model is not None:
+                self.vertex_picked.emit(model, index, ctrl)
+            else:
+                self.vertex_missed.emit(ctrl)
+        else:
+            found, target = self.pick_at(x, y, only={"models": "model", "planes": "plane"}.get(kind))
+            if found == "plane":
+                self.plane_picked.emit(target, ctrl)
+            else:
+                self.model_picked.emit(target, ctrl)
+
+    def pick_at(self, x, y, only=None):
+        """What is drawn under the point (Qt widget coordinates): ("plane", plane), ("model", model) or
+        (None, None). With `only` ("model" or "plane") the other kind is looked through."""
+        actors = []
+        if only in (None, "plane"):
+            actors += [("plane", key, actor) for key, actor in self._plane_actors.items()]
+        if only in (None, "model"):
+            actors += [("model", key, actor) for key, actor in self._actors.items()]
+        hit = self._cast(x, y, actors)
+        if hit is None:
             return None, None
-        for key, plane_actor in self._plane_actors.items():
-            if plane_actor is actor:
-                return "plane", self._planes[key]
-        for key, drawn in self._actors.items():
-            if drawn is actor:
-                return "model", self._models[key]
-        return None, None
+        kind, key, _ = hit
+        return kind, (self._planes if kind == "plane" else self._models)[key]
 
     def pick_face_at(self, x, y):
         """The model and triangle index under the point, or (None, None). Only model surfaces are
         picked, so the face highlight itself can never be what was clicked."""
-        ratio = self.devicePixelRatioF()
-        picker = vtkCellPicker()
-        picker.SetTolerance(0.005)
-        picker.InitializePickList()
-        for drawn in self._actors.values():
-            picker.AddPickList(drawn)
-        picker.PickFromListOn()
-        picker.Pick(x * ratio, (self.height() - y) * ratio, 0, self.renderer)
-        actor = picker.GetActor()
-        if actor is None:
+        hit = self._cast(x, y, [("model", key, actor) for key, actor in self._actors.items()])
+        if hit is None:
             return None, None
-        for key, drawn in self._actors.items():
-            if drawn is actor:
-                return self._models[key], int(picker.GetCellId())
-        return None, None
+        _, key, cell = hit
+        return self._models[key], cell
+
+    def _cast(self, x, y, candidates):
+        """The nearest of the candidates ((kind, key, actor) for drawn things) hit by the ray through widget
+        pixel (x, y): (kind, key, cell index), or None. The ray comes from the camera and the widget's size, so
+        it does not depend on the render window or on the screen's pixel scaling."""
+        near, far = self._ray_ends(x, y)
+        best = None
+        for kind, key, actor in candidates:
+            if not actor.GetVisibility():
+                continue
+            data = actor.GetMapper().GetInput()
+            if data is None or data.GetNumberOfCells() == 0:
+                continue
+            points, cells = vtkPoints(), vtkIdList()
+            if not self._locator(data).IntersectWithLine(near, far, 0.0, points, cells):
+                continue
+            distance = float(np.linalg.norm(np.subtract(points.GetPoint(0), near)))
+            if best is None or distance < best[0]:
+                best = (distance, kind, key, int(cells.GetId(0)))
+        return None if best is None else best[1:]
+
+    def _locator(self, data):
+        """A cell locator for drawn polydata, kept until the data changes (a moved model's points do)."""
+        cache = self.__dict__.setdefault("_locators", {})
+        drawn = {id(a.GetMapper().GetInput()) for a in (*self._actors.values(), *self._plane_actors.values())}
+        for gone in [k for k in cache if k not in drawn]:
+            del cache[gone]  # drawings that are no longer shown: do not keep their meshes alive
+        stamp = data.GetMTime()
+        entry = cache.get(id(data))
+        if entry is None or entry[0] is not data or entry[1] != stamp:
+            locator = vtkStaticCellLocator()
+            locator.SetDataSet(data)
+            locator.BuildLocator()
+            entry = cache[id(data)] = (data, stamp, locator)
+        return entry[2]
+
+    def _ray_ends(self, x, y):
+        inverse = np.linalg.inv(self._projection())
+        nx, ny = 2 * x / self.width() - 1, 1 - 2 * y / self.height()
+        near = inverse @ np.array([nx, ny, -1.0, 1.0])
+        far = inverse @ np.array([nx, ny, 1.0, 1.0])
+        return tuple(near[:3] / near[3]), tuple(far[:3] / far[3])
 
     def show_measurement(self, measurement):
         """Draw the measurement lines between two faces, each in its color. None clears them."""
@@ -303,6 +487,10 @@ class Viewport(QtInteractor):
 
     def keyPressEvent(self, event):
         key = event.key()
+        if key in (Qt.Key_Tab, Qt.Key_Backtab):
+            self.step_pick_filter(-1 if key == Qt.Key_Backtab else 1)
+            event.accept()
+            return
         if key in (Qt.Key_X, Qt.Key_Y, Qt.Key_Z):
             self._held_letter = {Qt.Key_X: "x", Qt.Key_Y: "y", Qt.Key_Z: "z"}[key]
         shift = bool(event.modifiers() & Qt.ShiftModifier)

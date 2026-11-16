@@ -314,8 +314,10 @@ class MainWindow(QMainWindow):
         self.add_plane_action = QAction("Plane...", self, triggered=lambda c=False: self._add_plane_dialog())
         shapes.addAction(self.add_plane_action)
         self.viewport.face_picked.connect(self._on_viewport_face_pick)
-        self.viewport.face_missed.connect(lambda: self.shape_panel.show_message(
-            "No face under the cursor. Shift-click on the surface of a model."))
+        self.viewport.face_missed.connect(
+            lambda: self.statusBar().showMessage("No face under the pointer. Click on the surface of a model.", 4000))
+        self.viewport.vertex_picked.connect(self._on_viewport_vertex_pick)
+        self.viewport.vertex_missed.connect(self._on_viewport_vertex_missed)
         view = self.menuBar().addMenu("View")
         self.reset_view_action = QAction("Reset view", self, shortcut="Home",
                                          triggered=lambda checked=False: self.viewport.reset_view())
@@ -868,6 +870,16 @@ class MainWindow(QMainWindow):
         self.project.select_face(model, index, add=add)
         self.refresh()
 
+    def _on_viewport_vertex_pick(self, model, index, add):
+        self.project.select_vertex(model, index, add=add)
+        self.refresh()
+
+    def _on_viewport_vertex_missed(self, add):
+        if not add:
+            self.project.selected.clear(kinds={"vertex"})
+            self.refresh()
+        self.statusBar().showMessage("No corner near the pointer.", 4000)
+
     def _start_measuring_again(self):
         """In the Measure tool a click adds to the faces and planes until there are two; the next starts again.
         Says whether the click adds."""
@@ -892,6 +904,7 @@ class MainWindow(QMainWindow):
 
     def _refresh(self):
         self.viewport.show_face_selection(self.project.face_selection)
+        self.viewport.show_vertex_selection(self.project.vertex_selection)
         measurement = self.project.measurement()
         self.viewport.show_measurement(measurement)
         self.viewport.show_gizmo()
