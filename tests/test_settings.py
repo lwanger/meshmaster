@@ -35,6 +35,7 @@ def saved():
 def test_the_defaults():
     assert asdict(Settings()) == {
         "default_unit": "millimeter", "import_unit": "ask", "export_format": "binary", "export_unit": "project",
+        "last_export_folder": "",
         "size_warning_mb": 25, "boolean_warning_triangles": 100_000, "shape_segments": 32,
         "single_triangle_picking": False, "single_triangle_above": 2_000_000, "key_turn_degrees": 5.0,
         "key_pan_pixels": 40, "key_zoom_factor": 0.9, "length_decimals": 2, "angle_decimals": 1, "theme": "light",
@@ -130,76 +131,14 @@ def test_a_new_project_uses_the_default_unit_setting():
     assert Project.new().unit == "millimeter"
 
 
-def test_importing_an_stl_does_not_ask_when_the_import_unit_is_set(window, tmp_path, monkeypatch):
-    path = tmp_path / "box.stl"
-    window.project.export_stl(path, unit="millimeter")
-    settings.set_current(Settings(import_unit="millimeter"))
-    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(path), "")))
-
-    def fail(*a, **k):
-        raise AssertionError("the unit was asked")
-
-    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(fail))
-    before = len(window.project.models)
-
-    window._import_stl_dialog()
-
-    assert len(window.project.models) == before + 1
-    assert window.project.models[-1].load_unit == "millimeter"
 
 
-def test_importing_an_stl_still_asks_when_the_import_unit_is_ask(window, tmp_path, monkeypatch):
-    path = tmp_path / "box.stl"
-    window.project.export_stl(path, unit="millimeter")
-    asked = []
-    monkeypatch.setattr(QFileDialog, "getOpenFileName", staticmethod(lambda *a, **k: (str(path), "")))
-    monkeypatch.setattr(QInputDialog, "getItem",
-                        staticmethod(lambda *a, **k: asked.append(a[2]) or ("inch", True)))
-
-    window._import_stl_dialog()
-
-    assert len(asked) == 1
-    assert window.project.models[-1].load_unit == "inch"
 
 
-def test_an_export_remembers_its_unit_and_format_in_the_settings_file(window, tmp_path, monkeypatch):
-    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda *a, **k: ("inch", True)))
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(
-        lambda parent, caption, directory, filters: (str(tmp_path / "out.stl"), "Text STL (*.stl)")))
-
-    window._export_selection_dialog()
-
-    assert saved()["export_unit"] == "inch"
-    assert saved()["export_format"] == "text"
-    assert settings.get().export_unit == "inch"
 
 
-def test_a_failed_export_remembers_nothing(window, tmp_path, monkeypatch):
-    window.project.select([])  # nothing selected, so the export refuses
-    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: None))
-    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda *a, **k: ("inch", True)))
-    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(
-        lambda parent, caption, directory, filters: (str(tmp_path / "out.stl"), "Text STL (*.stl)")))
-
-    window._export_selection_dialog()
-
-    assert not settings.default_path().exists()
 
 
-def test_the_export_unit_prompt_starts_on_the_remembered_unit(window, monkeypatch):
-    seen = []
-
-    def fake_item(parent, title, label, items, current, editable):
-        seen.append(items[current])
-        return None, False
-
-    monkeypatch.setattr(QInputDialog, "getItem", staticmethod(fake_item))
-
-    window._ask_stl_unit()  # "project": the project's unit
-    settings.set_current(Settings(export_unit="inch"))
-    window._ask_stl_unit()
-
-    assert seen == [window.project.unit, "inch"]
 
 
 def test_toggling_single_triangle_picking_saves_the_setting(window):

@@ -913,17 +913,25 @@ class Project:
         self._commit(before)
 
     def load_stl(self, path, unit):
-        mesh = import_stl(path)
+        return self.add_stl_mesh(import_stl(path), Path(path).stem, unit)
+
+    @staticmethod
+    def read_stl(path):
+        """The mesh in an STL file, as written (no unit applied). Pass it to add_stl_mesh to import it."""
+        return import_stl(path)
+
+    def add_stl_mesh(self, mesh, name, unit):
+        """Add an already-read STL mesh whose numbers are in `unit`, converted to the project's unit."""
         factor = UNIT_TO_CM[unit] / UNIT_TO_CM[self.unit]
         before = self._snapshot()
-        model = Model(mesh.scale(factor), load_unit=unit, name=_unique_name(Path(path).stem, self.models))
+        model = Model(mesh.scale(factor), load_unit=unit, name=_unique_name(name, self.models))
         self.models.append(model)
         self._commit(before)
         return model
 
     def _write_stl(self, models, path, binary, unit=None):
-        """Write the models in `unit`. STL files carry no unit, and slicers read the numbers as millimeters,
-        so a file written in centimeters shows up a tenth of its size."""
+        """Write the models in `unit`. STL files carry no unit, and programs usually read the numbers as
+        millimeters, so a file written in centimeters shows up a tenth of its size."""
         vertices, triangles, offset = [], [], 0
         for model in models:
             vertices.append(model.mesh.vertices)
@@ -1094,6 +1102,16 @@ class Project:
         selected is written as one STL named after the group."""
         if not self.selection:
             raise ValueError("nothing selected to export")
+        paths = []
+        for stem, models in self.export_files(keep_groups):
+            path = Path(folder) / f"{stem}.stl"
+            self._write_stl(models, path, binary, unit)
+            paths.append(path)
+        return paths
+
+    def export_files(self, keep_groups=True):
+        """What export_selection_separately would write: (file name without .stl, models) per file, read-only.
+        With keep_groups, a group whose members are all selected counts as one file named after the group."""
         units = []
         handled = set()
         if keep_groups:
@@ -1103,14 +1121,12 @@ class Project:
                     units.append((group.name, list(members)))
                     handled.update(id(m) for m in members)
         units += [(m.name, [m]) for m in self.selection if id(m) not in handled]
-        paths, used = [], set()
+        files, used = [], set()
         for name, models in units:
             stem, k = _safe_filename(name), 2
             while stem in used:
                 stem = f"{_safe_filename(name)} {k}"
                 k += 1
             used.add(stem)
-            path = Path(folder) / f"{stem}.stl"
-            self._write_stl(models, path, binary, unit)
-            paths.append(path)
-        return paths
+            files.append((stem, models))
+        return files

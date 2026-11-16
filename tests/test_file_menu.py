@@ -30,8 +30,9 @@ def test_the_file_menu_has_the_project_and_import_export_commands(window):
     assert shortcuts["Open..."] == "Ctrl+O"
     assert shortcuts["Save"] == "Ctrl+S"
     assert shortcuts["Save as..."] == "Ctrl+Shift+S"
-    assert window.import_action.text() == "Import STL..."
-    assert window.export_action.text() == "Export selection as STL..."
+    assert shortcuts["Import STL..."] == "Ctrl+Shift+I"
+    assert shortcuts["Export..."] == "Ctrl+E"
+    assert not hasattr(window, "export_each_action")
 
 
 def test_save_then_open_restores_the_models_and_their_names(window, tmp_path):

@@ -57,6 +57,7 @@ from meshmaster.booleans import BooleanWorker
 from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ShapePanel,
                                          SplitPanel)
 from meshmaster import __version__, settings, theme
+from meshmaster.file_actions import ExportDialog, ImportDialog
 from meshmaster.project import Project
 from meshmaster.gizmo import Gizmo
 from meshmaster.icon import TASKBAR_RETRY_MS, app_icon, claim_taskbar_entry, give_window_our_icon, icon_pixmap
@@ -272,16 +273,15 @@ class MainWindow(QMainWindow):
         self.save_action = QAction("Save", self, shortcut=QKeySequence.Save, triggered=lambda c=False: self.save_project())
         self.save_as_action = QAction("Save as...", self, shortcut="Ctrl+Shift+S",
                                       triggered=lambda c=False: self._save_project_dialog())
-        self.import_action = QAction("Import STL...", self, triggered=lambda c=False: self._import_stl_dialog())
-        self.export_action = QAction("Export selection as STL...", self,
-                                     triggered=lambda c=False: self._export_selection_dialog())
-        self.export_each_action = QAction("Export each selected separately...", self,
-                                          triggered=lambda c=False: self._export_each_dialog())
+        self.import_action = QAction("Import STL...", self, shortcut="Ctrl+Shift+I",
+                                     triggered=lambda c=False: self._import_stl_dialog())
+        self.export_action = QAction("Export...", self, shortcut="Ctrl+E",
+                                     triggered=lambda c=False: self._export_dialog())
         for action in (self.new_action, self.open_action, self.save_action, self.save_as_action):
             file_menu.addAction(action)
             self.addAction(action)
         file_menu.addSeparator()
-        for action in (self.import_action, self.export_action, self.export_each_action):
+        for action in (self.import_action, self.export_action):
             file_menu.addAction(action)
             self.addAction(action)
         file_menu.addSeparator()
@@ -444,8 +444,6 @@ class MainWindow(QMainWindow):
     # ---- files ---------------------------------------------------------
 
     PROJECT_SUFFIX = ".meshmaster"
-    BINARY_STL_FILTER = "Binary STL (*.stl)"  # the default, first in the list
-    TEXT_STL_FILTER = "Text STL (*.stl)"
 
     def _set_title(self):
         self.setWindowTitle(f"MeshMaster - {Path(self._path).name}" if self._path else "MeshMaster")
@@ -642,24 +640,10 @@ class MainWindow(QMainWindow):
     def export_selection_to(self, path, binary=True, unit=None):
         self.project.export_stl(path, binary=binary, unit=unit)
 
-    STL_UNITS = ["millimeter", "centimeter", "inch"]  # millimeter first: slicers read STL numbers as millimeters
+    STL_UNITS = ["millimeter", "centimeter", "inch"]  # millimeter first: STL carries no unit and programs usually read the numbers as millimeters
 
     def export_each_to(self, folder, keep_groups=True, binary=True, unit=None):
         self.project.export_selection_separately(folder, binary=binary, keep_groups=keep_groups, unit=unit)
-
-    def _ask_stl_unit(self):
-        """The unit to write the numbers in, or None if canceled."""
-        remembered = settings.get().export_unit
-        if remembered == "project":
-            remembered = self.project.unit
-        current = self.STL_UNITS.index(remembered) if remembered in self.STL_UNITS else 0
-        unit, ok = QInputDialog.getItem(self, "Export units", "Write the numbers in:", self.STL_UNITS, current, False)
-        return unit if ok else None
-
-    def _export_and_remember(self, export, binary, unit):
-        """Run the export; once it has worked, remember its format and unit in the settings."""
-        export()
-        settings.update(export_format="binary" if binary else "text", export_unit=unit)
 
     def _project_unit_dialog(self):
         units = list(self.STL_UNITS)
@@ -690,50 +674,46 @@ class MainWindow(QMainWindow):
         if path:
             self._run_file_action(lambda: self.save_project_to(path))
 
+    def build_export_dialog(self):
+        return ExportDialog(self)
+
+    def build_import_dialog(self, path, mesh, other_files=0):
+        return ImportDialog(path, mesh, self.project.unit, other_files, self)
+
+    def _export_dialog(self):
+        if not self.project.selection:
+            QMessageBox.warning(self, "MeshMaster", "nothing selected to export")
+            return
+        self.build_export_dialog().exec()
+
     def _import_stl_dialog(self):
-        path, _ = QFileDialog.getOpenFileName(self, "Import STL", "", "STL files (*.stl)")
-        if not path:
-            return
-        unit, ok = settings.get().import_unit, True
-        if unit == "ask":
-            unit, ok = QInputDialog.getItem(self, "Import STL", "Unit the STL file was made in:",
-                                            ["centimeter", "millimeter", "inch"], 0, False)
-        if ok:
-            self._run_file_action(lambda: self.import_stl_from(path, unit))
+        paths, _ = QFileDialog.getOpenFileNames(self, "Import STL", "", "STL files (*.stl)")
+        if paths:
+            self.import_stl_files(paths)
 
-    def _export_selection_dialog(self):
-        unit = self._ask_stl_unit()
-        if unit is None:
-            return
-        filters = [self.BINARY_STL_FILTER, self.TEXT_STL_FILTER]
-        if settings.get().export_format == "text":
-            filters.reverse()  # the first filter is the one the dialog starts on
-        path, chosen = QFileDialog.getSaveFileName(self, "Export selection as STL", "", ";;".join(filters))
-        if path:
-            binary = chosen != self.TEXT_STL_FILTER
-            self._run_file_action(lambda: self._export_and_remember(
-                lambda: self.export_selection_to(path, binary=binary, unit=unit), binary, unit))
-
-    def _export_each_dialog(self):
-        folder = QFileDialog.getExistingDirectory(self, "Export each selected model to a folder")
-        if not folder:
-            return
-        format_, ok = QInputDialog.getItem(self, "Export format", "Format:", ["Binary", "Text"],
-                                           1 if settings.get().export_format == "text" else 0, False)
-        if not ok:
-            return
-        binary = format_ == "Binary"
-        unit = self._ask_stl_unit()
-        if unit is None:
-            return
-        answer = QMessageBox.question(self, "Export each selected separately",
-                                      "Keep each group as one STL file?\n\n"
-                                      "Yes: a group with all its members selected is one file.\n"
-                                      "No: every model is its own file.",
-                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
-        self._run_file_action(lambda: self._export_and_remember(
-            lambda: self.export_each_to(folder, keep_groups=answer == QMessageBox.Yes, binary=binary, unit=unit),
-            binary, unit))
+    def import_stl_files(self, paths):
+        """Import each file, asking the unit when the settings say to. The first answer can serve the rest."""
+        imported, shared_unit = [], None
+        for index, path in enumerate(paths):
+            try:
+                mesh = self.project.read_stl(path)
+            except (ValueError, OSError) as error:
+                QMessageBox.warning(self, "MeshMaster", str(error))
+                continue
+            unit = settings.get().import_unit
+            if unit == "ask":
+                unit = shared_unit
+            if unit is None or unit == "ask":
+                dialog = self.build_import_dialog(path, mesh, len(paths) - index - 1 if index == 0 else 0)
+                if not dialog.exec():
+                    break
+                unit = dialog.selected_unit()
+                if dialog.use_for_other_files:
+                    shared_unit = unit
+            self._run_file_action(lambda: imported.append(self.project.add_stl_mesh(mesh, Path(path).stem, unit)))
+        if imported:
+            self.project.select(imported)
+            self.refresh()
 
     def _undo(self):
         self.project.undo()
