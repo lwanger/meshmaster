@@ -4,6 +4,13 @@ from meshmaster import settings, theme
 
 BINARY_STL_HEADER_BYTES = 84
 BINARY_STL_BYTES_PER_TRIANGLE = 50
+TEXT_STL_BYTES_PER_TRIANGLE = 250  # about; a text STL writes a normal and three vertices as decimal numbers
+
+
+def estimate_stl_bytes(triangles, binary=True):
+    """About how many bytes an STL file of this many triangles takes."""
+    per_triangle = BINARY_STL_BYTES_PER_TRIANGLE if binary else TEXT_STL_BYTES_PER_TRIANGLE
+    return BINARY_STL_HEADER_BYTES + per_triangle * triangles
 
 
 def summarize(project, warn_mb=25.0):
@@ -11,7 +18,7 @@ def summarize(project, warn_mb=25.0):
     triangles = sum(len(m.mesh.triangles) for m in selected)
     est_mb = None
     if selected:
-        est_mb = round((BINARY_STL_HEADER_BYTES + BINARY_STL_BYTES_PER_TRIANGLE * triangles) / 1e6, 2)
+        est_mb = round(estimate_stl_bytes(triangles) / 1e6, 2)
     return {
         "unit": project.unit,
         "selected": len(selected),

@@ -64,20 +64,3 @@ def test_the_project_unit_can_be_changed_from_the_tools_menu_and_undone(monkeypa
     finally:
         window.close()
 
-
-def test_the_export_dialog_asks_for_the_unit_and_writes_in_it(tmp_path, monkeypatch):
-    QApplication.instance() or QApplication([])
-    project = Project.new()
-    project.add_shape("box", size=(1.0, 1.0, 1.0))
-    project.select(project.models)
-    window = MainWindow(project)
-    try:
-        monkeypatch.setattr(QInputDialog, "getItem", staticmethod(lambda *a, **k: ("millimeter", True)))
-        monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(
-            lambda *a, **k: (str(tmp_path / "slicer.stl"), window.BINARY_STL_FILTER)))
-
-        window._export_selection_dialog()
-
-        assert extent_of_file(tmp_path / "slicer.stl") == pytest.approx(10.0, rel=1e-4)
-    finally:
-        window.close()

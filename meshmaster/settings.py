@@ -18,6 +18,7 @@ class Settings:
     import_unit: str = "ask"                # "ask", or the unit STL files are read in
     export_format: str = "binary"           # "binary" or "text"
     export_unit: str = "project"            # "project" (the project's unit), or a unit
+    last_export_folder: str = ""            # where the last export went; empty until there is one
     size_warning_mb: int = 25
     boolean_warning_triangles: int = 100_000
     shape_segments: int = 32
@@ -51,6 +52,8 @@ def _good(name, default, value):
     """The value if it is acceptable for this key, else None."""
     if isinstance(default, bool):
         return value if isinstance(value, bool) else None
+    if isinstance(default, str) and name not in CHOICES:  # free text, such as a folder
+        return value if isinstance(value, str) else None
     if isinstance(default, str):
         return value if isinstance(value, str) and value in CHOICES[name] else None
     if isinstance(value, bool) or not isinstance(value, (int, float)):
