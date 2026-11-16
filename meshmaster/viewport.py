@@ -7,11 +7,12 @@ from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from pyvistaqt import QtInteractor
 from vtkmodules.vtkCommonCore import vtkIdList, vtkPoints
-from vtkmodules.vtkCommonDataModel import vtkStaticCellLocator
+from vtkmodules.vtkCommonDataModel import vtkPlane, vtkStaticCellLocator
 from vtkmodules.vtkCommonMath import vtkMatrix4x4
 from vtkmodules.vtkRenderingCore import vtkActor, vtkBillboardTextActor3D, vtkPolyDataMapper, vtkRenderer
 
 from meshmaster import geometry, settings, theme
+from meshmaster.model import SavedView
 
 # New code should read theme.current; these names stay for existing imports.
 DEFAULT_COLOR = theme.LIGHT.model
@@ -115,6 +116,7 @@ class Viewport(QtInteractor):
     # What a plain click picks. "any": the model or plane in front, and Shift-click picks a face, as always.
     PICK_FILTERS = (("any", "Any"), ("models", "Models"), ("faces", "Faces"), ("vertices", "Vertices"),
                     ("planes", "Planes"))
+    _section = None  # (a point on the section plane, the normal pointing to the side that is shown), or None
     VERTEX_PIXELS = 12  # how near the pointer a corner must be, on screen, to be picked
 
     def __init__(self, parent=None):
@@ -443,10 +445,21 @@ class Viewport(QtInteractor):
             points, cells = vtkPoints(), vtkIdList()
             if not self._locator(data).IntersectWithLine(near, far, 0.0, points, cells):
                 continue
-            distance = float(np.linalg.norm(np.subtract(points.GetPoint(0), near)))
-            if best is None or distance < best[0]:
-                best = (distance, kind, key, int(cells.GetId(0)))
+            for hit in range(points.GetNumberOfPoints()):
+                point = points.GetPoint(hit)
+                if kind == "model" and self._clipped_away(point):
+                    continue  # on the hidden side of the section plane: not there as far as the person sees
+                distance = float(np.linalg.norm(np.subtract(point, near)))
+                if best is None or distance < best[0]:
+                    best = (distance, kind, key, int(cells.GetId(hit)))
         return None if best is None else best[1:]
+
+    def _clipped_away(self, point):
+        """Whether the point is on the side of the section plane that is hidden."""
+        if self._section is None:
+            return False
+        origin, keep = self._section
+        return float(np.dot(np.subtract(point, origin), keep)) < 0.0
 
     def _locator(self, data):
         """A cell locator for drawn polydata, kept until the data changes (a moved model's points do)."""
@@ -807,6 +820,7 @@ class Viewport(QtInteractor):
                 self._plane_actors[id(plane)] = self._add_plane(plane, project.models, color)
                 self._planes[id(plane)] = plane
                 self._plane_colors[id(plane)] = color
+            self._apply_section(project)
             self.show_face_selection(self._faces)
             self.show_measurement(self._measurement, self._measure_unit)
             self.show_gizmo()
@@ -815,6 +829,55 @@ class Viewport(QtInteractor):
                 self._fitted = True
                 self._home = self._camera_state()
             self.render()
+
+    def _apply_section(self, project):
+        """Clip every drawn model at the section plane, if one is on: the hidden side is not drawn. Done on
+        every redraw, so a moved plane or a rebuilt drawing is clipped too. The plane itself is not clipped."""
+        plane = project.section_plane
+        if plane is None:
+            self._section = None
+        else:
+            sign = -1.0 if plane.section == "front" else 1.0  # a clipping plane keeps the side its normal points to
+            self._section = (np.array(plane.origin, dtype=float), sign * np.array(plane.normal, dtype=float))
+        for actor in self._actors.values():
+            mapper = actor.GetMapper()
+            mapper.RemoveAllClippingPlanes()
+            if self._section is not None:
+                clip = vtkPlane()
+                clip.SetOrigin(*self._section[0])
+                clip.SetNormal(*self._section[1])
+                mapper.AddClippingPlane(clip)
+
+    def section_clipping_planes(self, model):
+        """The (origin, normal) of each clipping plane on a model's drawing; the normal points to the side that
+        is kept. Empty when there is no section or the model is not drawn."""
+        actor = self._actors.get(id(model))
+        if actor is None:
+            return []
+        planes = actor.GetMapper().GetClippingPlanes()
+        if planes is None:
+            return []
+        return [(planes.GetItem(i).GetOrigin(), planes.GetItem(i).GetNormal())
+                for i in range(planes.GetNumberOfItems())]
+
+    def camera_view(self, name=""):
+        """The camera as a SavedView: all that is needed to bring this exact view back."""
+        camera = self.renderer.GetActiveCamera()
+        return SavedView(name, tuple(camera.GetPosition()), tuple(camera.GetFocalPoint()),
+                         tuple(camera.GetViewUp()), bool(camera.GetParallelProjection()),
+                         float(camera.GetParallelScale()), float(camera.GetViewAngle()))
+
+    def apply_camera_view(self, view):
+        """Put the camera back as the SavedView had it. Nothing but the camera changes."""
+        camera = self.renderer.GetActiveCamera()
+        camera.SetPosition(*view.position)
+        camera.SetFocalPoint(*view.focal_point)
+        camera.SetViewUp(*view.view_up)
+        camera.SetParallelProjection(view.parallel)
+        camera.SetParallelScale(view.parallel_scale)
+        camera.SetViewAngle(view.view_angle)
+        self._fit_clipping()
+        self.render()
 
     def _undraw(self, key):
         self.remove_actor(self._actors.pop(key), reset_camera=False, render=False)

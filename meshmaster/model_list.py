@@ -32,6 +32,7 @@ ROW_HEIGHT = 26
 KEEP = "keep"
 CUT = "cut away"
 WIRE = "wire"
+SECTION = "section"
 OPEN_EDGES = "open edges"
 
 
@@ -435,7 +436,8 @@ class ModelList(QWidget):
                     t.selected if selected else t.model, labels)
         if kind == "plane":
             selected = id(target) in selected_planes
-            return (selected, not target.hidden, t.plane_selected if selected else t.plane, [])
+            labels = [SECTION] if target.section != "off" else []
+            return (selected, not target.hidden, t.plane_selected if selected else t.plane, labels)
         planes = self.project.planes
         selected = bool(planes) and all(id(p) in selected_planes for p in planes)
         return (selected, any(not p.hidden for p in planes), t.plane_selected if selected else t.plane, [])
@@ -663,7 +665,7 @@ class ModelList(QWidget):
 
     def set_menu_actions(self, actions):
         """The window's actions the menu triggers, by key: rename, duplicate, show_only, hide, wireframe,
-        group, ungroup, export, delete."""
+        group, ungroup, export, delete; for a plane row also section and flip_section."""
         self._menu_actions = dict(actions)
 
     MENU_ITEMS = (("rename", "Rename"), ("duplicate", "Duplicate"), ("show_only", "Show only this"),
@@ -677,7 +679,11 @@ class ModelList(QWidget):
         if not self._rows[index].selected:
             self.click_row(index)
         menu = QMenu(self)
-        for key, label in self.MENU_ITEMS:
+        items = list(self.MENU_ITEMS)
+        if self._entries[index][0] == "plane":
+            at = [key for key, _ in items].index("group")
+            items[at:at] = [("section", "Section view"), ("flip_section", "Flip section side")]
+        for key, label in items:
             source = self._menu_actions.get(key)
             shortcut = source.shortcut().toString() if source is not None else ""
             action = QAction(f"{label}\t{shortcut}" if shortcut else label, menu)
@@ -687,6 +693,9 @@ class ModelList(QWidget):
             else:
                 action.setEnabled(source.isEnabled() and (key != "rename" or self._can_rename()))
                 action.triggered.connect(lambda checked=False, s=source: s.trigger())
+            if key == "section" and source is not None:
+                action.setCheckable(True)
+                action.setChecked(source.isChecked())
             if key == "wireframe":
                 models = self.project.selection
                 action.setCheckable(True)

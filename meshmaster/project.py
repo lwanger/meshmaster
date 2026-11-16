@@ -52,6 +52,7 @@ class Project:
         self._redo = []
         self.scripts = {}
         self.planes = []
+        self.views = []  # saved camera views (model.SavedView), in the order shown; display state, not undo steps
         self._listeners = []  # told what changed; see subscribe()
         self.selected = Selection(self, on_change=lambda: self._notify("selection"))
         self.pick_single_triangles = False  # a pick takes one triangle, not the whole flat face
@@ -132,6 +133,69 @@ class Project:
         for plane in planes:
             plane.hidden = bool(hidden)
         self._display_change()
+
+    @property
+    def section_plane(self):
+        """The plane that is the section view, or None. At most one plane is."""
+        return next((p for p in self.planes if p.section != "off"), None)
+
+    def set_section(self, plane, side):
+        """Hide one side of `plane` in the 3D view ("front": where its normal points, "back": the other side)
+        or turn the section off ("off"). Any other plane that was the section is turned off. Display state, like
+        hiding: nothing is cut and it is not an undo step."""
+        if side not in ("off", "front", "back"):
+            raise ValueError("A section side is off, front or back.")
+        if not any(plane is p for p in self.planes):
+            raise ValueError("That plane is not in the project.")
+        others = [p for p in self.planes if p is not plane and p.section != "off"]
+        if plane.section == side and not others:
+            return
+        for other in others:
+            other.section = "off"
+        plane.section = side
+        self._display_change()
+
+    def toggle_section(self, plane):
+        """Switch the section view on this plane on (hiding the side its normal points to) or off."""
+        self.set_section(plane, "off" if plane.section != "off" else "front")
+
+    def flip_section(self, plane):
+        """Hide the other side of a plane that is the section view."""
+        if plane.section == "off":
+            raise ValueError("The plane is not the section view.")
+        self.set_section(plane, "back" if plane.section == "front" else "front")
+
+    def next_view_name(self):
+        taken = {v.name for v in self.views}
+        number = len(self.views) + 1
+        while f"View {number}" in taken:
+            number += 1
+        return f"View {number}"
+
+    def add_view(self, view):
+        """Keep a camera view in the list. Display state: the project becomes changed, with no undo step."""
+        self.views.append(view)
+        self._display_change()
+        return view
+
+    def rename_view(self, index, name):
+        name = name.strip()
+        if not name:
+            raise ValueError("A view needs a name.")
+        if name != self.views[index].name:
+            self.views[index] = self.views[index].renamed(name)
+            self._display_change()
+
+    def delete_view(self, index):
+        del self.views[index]
+        self._display_change()
+
+    def move_view(self, index, new_index):
+        """Move a saved view to another place in the list."""
+        new_index = max(0, min(len(self.views) - 1, new_index))
+        if new_index != index:
+            self.views.insert(new_index, self.views.pop(index))
+            self._display_change()
 
     def duplicate_planes(self, planes=None):
         targets = list(self.plane_selection if planes is None else planes)
