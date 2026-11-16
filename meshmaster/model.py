@@ -1,4 +1,6 @@
 """The things a project holds: models, planes and groups, and the units a model can be in."""
+from dataclasses import dataclass
+
 import numpy as np
 
 UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
@@ -43,6 +45,9 @@ class Plane:
         self.base = name      # "Plane 2", until the plane is renamed
         self.renamed = renamed
         self.hidden = hidden
+        # Section view: "off", or the side of the plane that is hidden in the 3D view, "front" (the side the
+        # normal points to) or "back". Display state only; nothing is cut.
+        self.section = "off"
 
     @property
     def name(self):
@@ -88,3 +93,19 @@ class Group:
     def __init__(self, name, members=None):
         self.name = name
         self.members = list(members or [])
+
+
+@dataclass(frozen=True)
+class SavedView:
+    """A named camera: everything needed to bring the 3D view back exactly as it was."""
+    name: str
+    position: tuple
+    focal_point: tuple
+    view_up: tuple
+    parallel: bool = False
+    parallel_scale: float = 1.0
+    view_angle: float = 30.0
+
+    def renamed(self, name):
+        return SavedView(name, self.position, self.focal_point, self.view_up, self.parallel,
+                         self.parallel_scale, self.view_angle)

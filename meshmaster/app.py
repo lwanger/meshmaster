@@ -42,6 +42,7 @@ from meshmaster.facts import FactsCard, facts_for
 from meshmaster.file_actions import ExportDialog, ImportDialog
 from meshmaster.model_list import ModelList
 from meshmaster.project import Project
+from meshmaster.saved_views import ManageViewsDialog
 from meshmaster.gizmo import Gizmo
 from meshmaster.icons import action_icon
 from meshmaster.icon import TASKBAR_RETRY_MS, app_icon, claim_taskbar_entry, give_window_our_icon, icon_pixmap
@@ -285,6 +286,7 @@ class MainWindow(QMainWindow):
             view.addAction(action)
             self.addAction(action)
             self.view_actions[name] = action
+        self._build_view_actions(view)
         self.wire_selection_action = QAction("Toggle wireframe for selection", self, shortcut="W",
                                              triggered=lambda checked=False: self._toggle_selection_wireframe())
         view.addAction(self.wire_selection_action)
@@ -299,7 +301,8 @@ class MainWindow(QMainWindow):
             self.addAction(action)
         self.model_list.set_menu_actions({
             "rename": self.rename_action, "duplicate": self.duplicate_action, "show_only": self.show_only_action,
-            "hide": self.hide_action, "wireframe": self.wire_selection_action, "group": self.group_action,
+            "hide": self.hide_action, "wireframe": self.wire_selection_action,
+            "section": self.section_action, "flip_section": self.flip_section_action, "group": self.group_action,
             "ungroup": self.ungroup_action, "export": self.export_action, "delete": self.delete_action})
         self.view_top_action = self.view_actions["top"]
         self.view_front_action = self.view_actions["front"]
@@ -372,6 +375,14 @@ class MainWindow(QMainWindow):
         for action, (name, text) in icons.items():
             action.setIcon(action_icon(name))
             action.setIconText(text)
+        self.views_button = QToolButton()
+        self.views_button.setText("Views")
+        self.views_button.setToolTip("Go to a saved view")
+        self.views_button.setPopupMode(QToolButton.InstantPopup)
+        self.views_button.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self.views_menu = QMenu(self.views_button)
+        self.views_button.setMenu(self.views_menu)
+        self._fill_views_menu()
         self.toolbar = QToolBar("Toolbar", self)
         self.toolbar.setMovable(False)
         self.toolbar.setIconSize(QSize(20, 20))
@@ -393,7 +404,114 @@ class MainWindow(QMainWindow):
                 self.toolbar_actions.append(action)
                 if action in with_text:
                     self.toolbar.widgetForAction(action).setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+                if action is right:
+                    self.toolbar.addWidget(self.views_button)
         self.addToolBar(self.toolbar)
+
+    # ---- section view and saved views
+
+    def _build_view_actions(self, view):
+        """The View menu's saved-view entries and the section view entries. The saved views themselves are
+        rebuilt whenever the project's list changes (see _sync_saved_views)."""
+        view.addSeparator()
+        self.save_view_action = QAction("Save this view…", self, triggered=lambda c=False: self.save_view_dialog())
+        self.manage_views_action = QAction("Manage saved views…", self,
+                                           triggered=lambda c=False: self._manage_views_dialog())
+        for action in (self.save_view_action, self.manage_views_action):
+            view.addAction(action)
+            self.addAction(action)
+        self._view_menu = view
+        self.saved_view_actions = []
+        self._saved_view_key = None
+        view.addSeparator()
+        self.section_action = QAction("Section view", self, checkable=True,
+                                      toolTip="Hide one side of the selected plane to look inside the models",
+                                      triggered=lambda c=False: self._toggle_section())
+        self.flip_section_action = QAction("Flip section side", self,
+                                           triggered=lambda c=False: self._flip_section())
+        for action in (self.section_action, self.flip_section_action):
+            view.addAction(action)
+            self.addAction(action)
+        view.addSeparator()
+        self._update_section_actions()
+
+    def _section_target(self):
+        """The one selected plane the section view acts on, or None."""
+        planes = self.project.plane_selection
+        return planes[0] if len(planes) == 1 else None
+
+    def _update_section_actions(self):
+        plane = self._section_target()
+        self.section_action.setEnabled(plane is not None)
+        self.section_action.setChecked(plane is not None and plane.section != "off")
+        self.flip_section_action.setEnabled(plane is not None and plane.section != "off")
+
+    def _toggle_section(self):
+        plane = self._section_target()
+        if plane is not None:
+            self.project.toggle_section(plane)
+            self.refresh()
+
+    def _flip_section(self):
+        plane = self._section_target()
+        if plane is not None and plane.section != "off":
+            self.project.flip_section(plane)
+            self.refresh()
+
+    def _fill_views_menu(self):
+        self.views_menu.clear()
+        for action in self.saved_view_actions:
+            self.views_menu.addAction(action)
+        if not self.saved_view_actions:
+            self.views_menu.addAction("No saved views").setEnabled(False)
+        self.views_menu.addSeparator()
+        self.views_menu.addAction(self.save_view_action)
+        self.views_menu.addAction(self.manage_views_action)
+
+    def _sync_saved_views(self):
+        """Make the View menu and the toolbar drop-down list the project's saved views, Alt+1 to Alt+9 for the
+        first nine."""
+        key = [v.name for v in self.project.views]
+        if key == self._saved_view_key:
+            return
+        self._saved_view_key = key
+        for action in self.saved_view_actions:
+            self._view_menu.removeAction(action)
+            self.removeAction(action)
+            action.deleteLater()
+        self.saved_view_actions = []
+        for index, view in enumerate(self.project.views):
+            action = QAction(view.name.replace("&", "&&"), self,
+                             triggered=lambda c=False, i=index: self.go_to_view(i))
+            if index < 9:
+                action.setShortcut(f"Alt+{index + 1}")
+            self._view_menu.insertAction(self.save_view_action, action)
+            self.addAction(action)
+            self.saved_view_actions.append(action)
+        self._fill_views_menu()
+
+    def save_view(self, name=None):
+        """Keep the camera as it is now under a name (default "View N")."""
+        view = self.viewport.camera_view(name or self.project.next_view_name())
+        self.project.add_view(view)
+        self.refresh()
+        return view
+
+    def save_view_dialog(self):
+        default = self.project.next_view_name()
+        name, ok = QInputDialog.getText(self, "Save this view", "Name for this view:", text=default)
+        if ok:
+            self.save_view(name.strip() or default)
+
+    def go_to_view(self, index):
+        """Bring the camera back to a saved view. Nothing else changes."""
+        self.viewport.apply_camera_view(self.project.views[index])
+
+    def build_manage_views_dialog(self):
+        return ManageViewsDialog(self.project, self)
+
+    def _manage_views_dialog(self):
+        self.build_manage_views_dialog().exec()
 
     def open_command_search(self):
         """Ctrl+K: the popup that finds a command by name. Returns it (not modal)."""
@@ -548,6 +666,7 @@ class MainWindow(QMainWindow):
     def _on_project_changed(self, what):
         """A change the window did not make itself (a script, a panel, undo) still shows: the window waits
         until the change is over, then refreshes once however many notices came."""
+        self._update_section_actions()  # at once: a menu built before the refresh must be right
         if self._refreshing or self._refresh_due:
             return
         self._refresh_due = True
@@ -1014,6 +1133,8 @@ class MainWindow(QMainWindow):
             self.shape_panel.update_enabled()
             self.plane_panel.update_enabled()
             self.array_panel.update_enabled()
+            self._update_section_actions()
+            self._sync_saved_views()
             self._update_status()
             self.viewport.show_project(self.project, kept=kept, cut=cut)
             self.empty_view.setVisible(not self.project.models and not self.project.planes)

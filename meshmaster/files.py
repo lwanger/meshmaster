@@ -11,7 +11,7 @@ from pathlib import Path
 import numpy as np
 from smlibpy import Mesh
 
-from meshmaster.model import Group, Model, Plane
+from meshmaster.model import Group, Model, Plane, SavedView
 
 # Written into every project file; a file with a higher number is from a newer MeshMaster.
 # 1: one JSON text file (MeshMaster 0.1). 2: a zip of project.json and one geometry file per model.
@@ -54,6 +54,7 @@ def _fill(project, data, archive, name):
         project.selection = [project.models[i] for i in data["selection"]]
         project.scripts = data.get("scripts", {})
         project.planes = [plane_from_file(p, i) for i, p in enumerate(data.get("planes", []))]
+        project.views = [_view_from(v) for v in data.get("views", [])]
     except ProjectFileError:
         raise
     except (KeyError, IndexError, TypeError, ValueError, OSError, zipfile.BadZipFile) as error:
@@ -75,7 +76,10 @@ def write(path, project):
             "selection": selection,
             "scripts": project.scripts, "groups": groups, "transform_groups": project.transform_groups,
             "planes": [{"origin": [float(v) for v in p.origin], "normal": [float(v) for v in p.normal],
-                        "name": p.base, "renamed": p.renamed, "hidden": p.hidden} for p in project.planes]}
+                        "name": p.base, "renamed": p.renamed, "hidden": p.hidden, "section": p.section} for p in project.planes],
+            "views": [{"name": v.name, "position": list(v.position), "focal_point": list(v.focal_point),
+                       "view_up": list(v.view_up), "parallel": v.parallel, "parallel_scale": v.parallel_scale,
+                       "view_angle": v.view_angle} for v in project.views]}
     with zipfile.ZipFile(path, "w") as archive:
         _write_entry(archive, "project.json", json.dumps(data, indent=1))
         for file, model in files.items():
@@ -129,5 +133,15 @@ def plane_from_file(data, index):
         match = re.fullmatch(r"(Plane \d+)(?: \(.*\))?", name)
         name, renamed = (match.group(1), False) if match else (name, True)
     if "origin" in data:
-        return Plane.at(data["origin"], data["normal"], name, hidden, renamed)
-    return Plane(data["axis"], data["offset"], name, hidden, renamed)
+        plane = Plane.at(data["origin"], data["normal"], name, hidden, renamed)
+    else:
+        plane = Plane(data["axis"], data["offset"], name, hidden, renamed)
+    plane.section = data.get("section", "off") if data.get("section") in ("off", "front", "back") else "off"
+    return plane
+
+
+def _view_from(data):
+    return SavedView(str(data["name"]), tuple(float(v) for v in data["position"]),
+                     tuple(float(v) for v in data["focal_point"]), tuple(float(v) for v in data["view_up"]),
+                     bool(data.get("parallel", False)), float(data.get("parallel_scale", 1.0)),
+                     float(data.get("view_angle", 30.0)))
