@@ -29,6 +29,9 @@ class Settings:
     key_zoom_factor: float = 0.9
     length_decimals: int = 2
     angle_decimals: int = 1
+    snap_move: float = 1.0                  # Ctrl while dragging: move in steps of this, in the project's unit
+    snap_degrees: float = 15.0              # ... turn in steps of this many degrees
+    snap_scale: float = 0.1                 # ... scale in steps of this factor
     theme: str = "light"
 
 
@@ -44,6 +47,7 @@ CHOICES = {
 MINIMUMS = {
     "size_warning_mb": 0, "boolean_warning_triangles": 0, "shape_segments": 3, "single_triangle_above": 0,
     "key_turn_degrees": 0, "key_pan_pixels": 0, "key_zoom_factor": 0.01, "length_decimals": 0,
+    "snap_move": 0.0001, "snap_degrees": 0.01, "snap_scale": 0.001,
     "angle_decimals": 0,
 }
 

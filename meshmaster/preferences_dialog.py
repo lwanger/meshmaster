@@ -16,6 +16,14 @@ def _combo(pairs):
     return box
 
 
+def _decimal(low, high, decimals, suffix=""):
+    box = QDoubleSpinBox()
+    box.setRange(low, high)
+    box.setDecimals(decimals)
+    box.setSuffix(suffix)
+    return box
+
+
 def _spin(low, high, suffix="", step=1):
     box = QSpinBox()
     box.setRange(low, high)
@@ -50,6 +58,9 @@ class PreferencesDialog(QDialog):
         self.single_triangle_check = QCheckBox("Pick single triangles, not whole flat faces")
         self.single_triangle_above_spin = _spin(0, 100_000_000, " triangles", 100_000)
         self.segments_spin = _spin(3, 256)
+        self.snap_move_spin = _decimal(0.001, 10_000, 3, " (project unit)")
+        self.snap_degrees_spin = _decimal(0.1, 180, 1, "°")
+        self.snap_scale_spin = _decimal(0.01, 10, 2, "×")
 
         pages = [
             ("General", [("Theme", self.theme_combo), ("Decimals for lengths", self.length_decimals_spin),
@@ -62,7 +73,10 @@ class PreferencesDialog(QDialog):
                                  ("Warn before a boolean over", self.boolean_warning_spin)]),
             ("View and mouse", [("Arrow keys turn by", self.turn_spin), ("Pan step", self.pan_spin),
                                 ("Zoom step", self.zoom_spin), ("", self.single_triangle_check),
-                                ("Picks one triangle above", self.single_triangle_above_spin)]),
+                                ("Picks one triangle above", self.single_triangle_above_spin),
+                                ("Ctrl-drag moves in steps of", self.snap_move_spin),
+                                ("Ctrl-drag turns in steps of", self.snap_degrees_spin),
+                                ("Ctrl-drag scales in steps of", self.snap_scale_spin)]),
             ("Shapes", [("Sides for round shapes", self.segments_spin)]),
         ]
         self.page_list = QListWidget()
@@ -117,6 +131,9 @@ class PreferencesDialog(QDialog):
         self.single_triangle_check.setChecked(current.single_triangle_picking)
         self.single_triangle_above_spin.setValue(current.single_triangle_above)
         self.segments_spin.setValue(current.shape_segments)
+        self.snap_move_spin.setValue(current.snap_move)
+        self.snap_degrees_spin.setValue(current.snap_degrees)
+        self.snap_scale_spin.setValue(current.snap_scale)
 
     def values(self):
         """The settings the fields show, as keyword arguments for settings.update."""
@@ -136,6 +153,9 @@ class PreferencesDialog(QDialog):
             "single_triangle_picking": self.single_triangle_check.isChecked(),
             "single_triangle_above": self.single_triangle_above_spin.value(),
             "shape_segments": self.segments_spin.value(),
+            "snap_move": self.snap_move_spin.value(),
+            "snap_degrees": self.snap_degrees_spin.value(),
+            "snap_scale": self.snap_scale_spin.value(),
         }
 
     def save(self):

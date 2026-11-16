@@ -3,7 +3,7 @@ from contextlib import contextmanager
 
 import numpy as np
 import pyvista as pv
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, Qt, QTimer, Signal
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from pyvistaqt import QtInteractor
 from vtkmodules.vtkCommonCore import vtkIdList, vtkPoints
@@ -132,6 +132,7 @@ class Viewport(QtInteractor):
         self._plane_actors, self._planes, self._plane_colors = {}, {}, {}
         self._gizmo_actors = []
         self._gizmo_drag = False
+        self._drag_at = None  # where the pointer was at the last drag step, for the readout
         self.click_picks_faces = False  # set by the Measure tool: a plain click picks a face, as Shift-click does
         # The handles' key hint, in the corner of the view. Shown only while a tool with handles is active;
         # while a key is held during a drag, it says what the drag is kept to.
@@ -332,7 +333,9 @@ class Viewport(QtInteractor):
 
     def mouseMoveEvent(self, event):
         if self._gizmo_drag:
-            self.gizmo.move(event.position().x(), event.position().y())
+            self._drag_at = event.position()
+            snap = bool(event.modifiers() & Qt.ControlModifier)  # Ctrl: move, turn or scale in steps
+            self.gizmo.move(event.position().x(), event.position().y(), snap=snap)
             self._show_readout(event.position())
             self._show_drag()  # only the matrix on what is drawn changes; the window is not refreshed
             event.accept()
@@ -354,11 +357,7 @@ class Viewport(QtInteractor):
 
     def mouseReleaseEvent(self, event):
         if self._gizmo_drag and event.button() == Qt.LeftButton:
-            self._gizmo_drag = False
-            self._end_drag()
-            self.gizmo.end()  # the geometry moves now, once
-            self._show_readout(None)
-            self.gizmo_changed.emit()
+            self._finish_drag()
             event.accept()
             return
         if event.button() == Qt.RightButton and self._pan_from is not None:
@@ -546,7 +545,58 @@ class Viewport(QtInteractor):
 
     # Keyboard: arrow keys turn the view, Shift with an arrow key pans it, and + and - zoom.
 
+    def _finish_drag(self):
+        """Release, or Enter during a drag: the geometry moves now, once."""
+        self._gizmo_drag = False
+        self._end_drag()
+        self.gizmo.end()
+        self._show_readout(None)
+        self.gizmo_changed.emit()
+
+    def _cancel_drag(self):
+        """Esc during a drag: put everything back as it was."""
+        self._gizmo_drag = False
+        self._end_drag()
+        self.gizmo.cancel()
+        self._show_readout(None)
+        self.render()
+
+    # Keys that belong to a drag while one is going on, ahead of the window's shortcuts (1, 2, 3 for views,
+    # Enter to apply the tool, Esc for the Select tool).
+    _DRAG_KEYS = {Qt.Key_Period, Qt.Key_Minus, Qt.Key_Backspace, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape,
+                  *range(Qt.Key_0, Qt.Key_9 + 1)}
+
+    def is_dragging(self):
+        return self._gizmo_drag
+
+    def event(self, event):
+        if event.type() == QEvent.ShortcutOverride and self._gizmo_drag and event.key() in self._DRAG_KEYS:
+            event.accept()  # deliver it to keyPressEvent instead of a shortcut
+            return True
+        return super().event(event)
+
+    def _drag_key(self, event):
+        """A key during a drag: a number to type, Backspace, Enter to finish, Esc to cancel. Says if it was."""
+        key = event.key()
+        if key in (Qt.Key_Return, Qt.Key_Enter):
+            self._finish_drag()
+        elif key == Qt.Key_Escape:
+            self._cancel_drag()
+        elif key == Qt.Key_Backspace:
+            self.gizmo.erase()
+        elif event.text() and event.text() in "0123456789.-":
+            self.gizmo.type_text(event.text())
+        else:
+            return False
+        if self._gizmo_drag:
+            self._show_readout(self._drag_at)
+            self._show_drag()
+        return True
+
     def keyPressEvent(self, event):
+        if getattr(self, "_gizmo_drag", False) and self._drag_key(event):
+            event.accept()
+            return
         key = event.key()
         if key in (Qt.Key_Tab, Qt.Key_Backtab):
             self.step_pick_filter(-1 if key == Qt.Key_Backtab else 1)
