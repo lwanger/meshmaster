@@ -3,8 +3,8 @@ from pathlib import Path
 
 import numpy as np
 
-from PySide6.QtCore import QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QActionGroup, QKeySequence
+from PySide6.QtCore import QEvent, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QScrollArea,
@@ -37,6 +37,7 @@ from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, 
                                          SplitPanel)
 from meshmaster import __version__, settings, theme
 from meshmaster.command_search import CommandSearch
+from meshmaster.empty_view import EmptyView
 from meshmaster.facts import FactsCard, facts_for
 from meshmaster.file_actions import ExportDialog, ImportDialog
 from meshmaster.model_list import ModelList
@@ -45,7 +46,8 @@ from meshmaster.gizmo import Gizmo
 from meshmaster.icons import action_icon
 from meshmaster.icon import TASKBAR_RETRY_MS, app_icon, claim_taskbar_entry, give_window_our_icon, icon_pixmap
 from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
-from meshmaster.tools import BY_NAME, TOOLS, ToolPage, ToolRail
+from meshmaster.preferences_dialog import PreferencesDialog
+from meshmaster.tools import BY_NAME, TOOLS, ToolPage, ToolRail, tool_icon
 from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import Viewport
 
@@ -163,8 +165,42 @@ class MainWindow(QMainWindow):
 
         self._build_menus()
         self._build_toolbar()
+        self.empty_view = EmptyView(self.viewport, on_import=self.import_action.trigger,
+                                    on_add_shape=lambda: self.choose_tool("add_shape"),
+                                    on_open=self.open_action.trigger)
+        self.viewport.installEventFilter(self)
+        QGuiApplication.styleHints().colorSchemeChanged.connect(
+            lambda *_: self.apply_theme() if settings.get().theme == "system" else None)
         self.choose_tool("select")
+        self.apply_theme()
+
+    def eventFilter(self, watched, event):
+        if watched is self.viewport and event.type() == QEvent.Resize:
+            self.empty_view.fit_parent()
+        return super().eventFilter(watched, event)
+
+    def apply_theme(self):
+        """Apply the theme chosen in the settings to the whole app, then redraw."""
+        theme.apply(QApplication.instance(), settings.get().theme, self)
+
+    def theme_changed(self):
+        """Called after the current theme changed: everything drawn from it is redrawn."""
+        self.viewport.set_background(theme.current.view_background, top=theme.current.view_background_top)
+        for tool in TOOLS:
+            self.tool_rail.button(tool.name).setIcon(tool_icon(tool.name))
         self.refresh()
+
+    def build_preferences_dialog(self):
+        dialog = PreferencesDialog(self)
+        dialog.saved.connect(self._preferences_saved)
+        return dialog
+
+    def _open_preferences(self):
+        self.build_preferences_dialog().exec()
+
+    def _preferences_saved(self):
+        self.single_triangle_action.setChecked(settings.get().single_triangle_picking)
+        self.apply_theme()
 
     def _build_menus(self):
         file_menu = self.menuBar().addMenu("File")
@@ -206,6 +242,11 @@ class MainWindow(QMainWindow):
         for action in actions:
             edit.addAction(action)
             self.addAction(action)
+        edit.addSeparator()
+        self.preferences_action = QAction("Preferences…", self, shortcut="Ctrl+,",
+                                          triggered=lambda c=False: self._open_preferences())
+        edit.addAction(self.preferences_action)
+        self.addAction(self.preferences_action)
         shapes = self.menuBar().addMenu("Add")
         self.shape_actions = {}
         for kind, label in (("box", "Box"), ("sphere", "Sphere"), ("cylinder", "Cylinder"),
@@ -937,6 +978,8 @@ class MainWindow(QMainWindow):
             self.array_panel.update_enabled()
             self._update_status()
             self.viewport.show_project(self.project, kept=kept, cut=cut)
+            self.empty_view.setVisible(not self.project.models and not self.project.planes)
+            self.empty_view.fit_parent()
         finally:
             self._syncing = False
 

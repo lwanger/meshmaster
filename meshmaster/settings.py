@@ -38,7 +38,7 @@ CHOICES = {
     "import_unit": ("ask",) + UNITS,
     "export_format": ("binary", "text"),
     "export_unit": ("project",) + UNITS,
-    "theme": ("light", "dark"),
+    "theme": ("light", "dark", "system"),
 }
 # The smallest value each number may have; anything below it counts as a bad value.
 MINIMUMS = {
