@@ -147,13 +147,13 @@ def test_the_handles_follow_a_move_while_it_is_dragged():
 
 # The controls on screen.
 
-def test_the_move_handles_are_the_three_axes_and_a_center():
+def test_the_move_handles_are_the_three_axes_a_center_and_the_plane_squares():
     project = Project.new()
     box = project.add_shape("box")
     project.select_items([box])
     gizmo = Gizmo(project, FakeView())
     names = [h.name for h in gizmo.handles()]
-    assert names == ["X", "Y", "Z", "free"]
+    assert names == ["X", "Y", "Z", "free", "YZ", "XZ", "XY"]
 
 
 def test_grabbing_an_arrow_tip_moves_the_selection_along_that_axis_and_undoes_in_one_step():
@@ -311,36 +311,21 @@ def test_a_lone_plane_in_an_empty_scene_still_gets_usable_handles():
     assert np.linalg.norm(arrow[-1] - arrow[0]) == pytest.approx(1.0)
 
 
-def test_the_gizmo_says_what_a_held_key_does():
-    project = Project.new()
-    box = project.add_shape("box")
-    project.select_items([box])
-    gizmo = Gizmo(project, FakeView())
-    assert gizmo.constraint_text("x", False) == "Along X"
-    assert gizmo.constraint_text("x", True) == "In the YZ plane"
-    gizmo.set_mode("rotate")
-    assert gizmo.constraint_text("z", False) == "About Z"
-    assert gizmo.constraint_text("z", True) == "About Z"
-    gizmo.set_mode("scale")
-    assert gizmo.constraint_text("y", False) == "Along Y"
-    assert gizmo.constraint_text("y", True) == "In the XZ plane"
-
-
-def test_the_view_shows_a_key_hint_and_the_active_constraint_while_dragging(shown_window):
+def test_tapping_x_mid_drag_keeps_the_drag_to_x_and_the_hint_stays(shown_window):
     from PySide6.QtCore import QPoint
-    from PySide6.QtGui import QKeyEvent
-    from PySide6.QtCore import QEvent
     from PySide6.QtTest import QTest
 
     window, project, box = shown_window
     viewport = window.viewport
-    assert "Hold X, Y or Z" in viewport.mode_hint.text()
+    assert "Tap X, Y or Z" in viewport.mode_hint.text()
+    before = box.mesh.vertices.copy()
 
     x, y = viewport.to_display(window.gizmo.handles()[3].polyline[0])
     QTest.mousePress(viewport, Qt.LeftButton, Qt.NoModifier, QPoint(round(x), round(y)))
-    QTest.keyPress(viewport, Qt.Key_X)
-    QTest.mouseMove(viewport, QPoint(round(x) + 20, round(y) + 5))
-    assert viewport.mode_hint.text() == "Along X"
-    QTest.keyRelease(viewport, Qt.Key_X)
-    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, QPoint(round(x) + 20, round(y) + 5))
-    assert "Hold X, Y or Z" in viewport.mode_hint.text()
+    QTest.keyClick(viewport, Qt.Key_X)
+    QTest.mouseMove(viewport, QPoint(round(x) + 20, round(y) + 25))
+    assert viewport.lock_label.text() == "Locked to X"
+    QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, QPoint(round(x) + 20, round(y) + 25))
+    moved = box.mesh.vertices - before
+    assert np.allclose(moved[:, 1:], 0) and abs(moved[0, 0]) > 0
+    assert "Tap X, Y or Z" in viewport.mode_hint.text()

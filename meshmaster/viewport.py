@@ -9,7 +9,7 @@ from pyvistaqt import QtInteractor
 from vtkmodules.vtkCommonCore import vtkIdList, vtkPoints
 from vtkmodules.vtkCommonDataModel import vtkStaticCellLocator
 from vtkmodules.vtkCommonMath import vtkMatrix4x4
-from vtkmodules.vtkRenderingCore import vtkActor, vtkPolyDataMapper, vtkRenderer
+from vtkmodules.vtkRenderingCore import vtkActor, vtkBillboardTextActor3D, vtkPolyDataMapper, vtkRenderer
 
 from meshmaster import geometry, settings, theme
 
@@ -64,6 +64,28 @@ def move_display(display, matrix):
     return True
 
 
+def _handle_shapes(handle):
+    """What is drawn for a handle: a list of (polydata, filled)."""
+    points = np.asarray(handle.polyline, dtype=float)
+    if len(points) == 1:
+        return [(pv.PolyData(points), True)]
+    if handle.kind == "square":
+        quad = pv.PolyData(points[:4], np.array([4, 0, 1, 2, 3]))
+        return [(quad, True), (pv.lines_from_points(points), False)]
+    shapes = [(pv.lines_from_points(points), False)]
+    if handle.kind in ("arrow", "arm"):
+        base, tip = points[0], points[-1]
+        length = float(np.linalg.norm(tip - base))
+        direction = (tip - base) / length if length > 0 else np.array([0.0, 0.0, 1.0])
+        if handle.kind == "arrow":
+            head = pv.Cone(center=tip + direction * length * 0.09, direction=direction, height=length * 0.18,
+                           radius=length * 0.06, resolution=16)
+        else:
+            head = pv.Cube(center=tip, x_length=length * 0.1, y_length=length * 0.1, z_length=length * 0.1)
+        shapes.append((head.triangulate(), True))
+    return shapes
+
+
 def _hex_to_rgb(color):
     return tuple(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
 
@@ -77,7 +99,13 @@ class Viewport(QtInteractor):
     model_picked = Signal(object, bool)
     plane_picked = Signal(object, bool)
     plane_shift_picked = Signal(object, bool)  # a Shift or Ctrl-Shift click on a plane: only planes change
-    MODE_HINT = "Drag a handle. Hold X, Y or Z to keep to that axis; add Shift for the plane across it."
+    MODE_HINT = "Drag an arrow to move along it, a square to slide in that plane. Tap X, Y or Z to lock an axis."
+    MODE_HINTS = {
+        "move": MODE_HINT,
+        "rotate": "Drag a ring to turn about its axis, the outer ring to turn in the view. Tap X, Y or Z to lock.",
+        "scale": "Drag an arm to stretch along it, a square for that plane, the middle for all three. "
+                 "Tap X, Y or Z to lock.",
+    }
     gizmo_changed = Signal()  # a drag on the on-screen controls moved the selection (on each step and at the end)
     face_picked = Signal(object, int, bool)  # (model, triangle index, Ctrl held), from Shift-click on a model
     face_missed = Signal()  # a Shift-click that found no face
@@ -104,7 +132,6 @@ class Viewport(QtInteractor):
         self._plane_actors, self._planes, self._plane_colors = {}, {}, {}
         self._gizmo_actors = []
         self._gizmo_drag = False
-        self._held_letter = None  # X, Y or Z while held: constrains a drag
         self.click_picks_faces = False  # set by the Measure tool: a plain click picks a face, as Shift-click does
         # The handles' key hint, in the corner of the view. Shown only while a tool with handles is active;
         # while a key is held during a drag, it says what the drag is kept to.
@@ -116,7 +143,17 @@ class Viewport(QtInteractor):
         self.mode_hint.setWordWrap(True)
         self.mode_hint.setFixedWidth(270)
         column.addWidget(self.mode_hint)
+        self.lock_label = QLabel("")  # "Locked to X", in the axis color, while a lock is on
+        self.lock_label.setVisible(False)
+        column.addWidget(self.lock_label, alignment=Qt.AlignLeft)
         self._mode_bar.move(8, 8)
+        # The drag's readout follows the pointer: "ΔX 12.50 mm", "37.5° about Z", "X 40.00 mm (×1.33)".
+        self.readout_label = QLabel("", self)
+        self.readout_label.setVisible(False)
+        self._sweep_actor = None
+        self._measure_labels = []
+        self._measure_label_actors = []
+        self._measure_unit = ""
         self._mode_bar.hide()
         # The pick filter, along the top of the view.
         self.pick_filter = "any"
@@ -295,12 +332,14 @@ class Viewport(QtInteractor):
 
     def mouseMoveEvent(self, event):
         if self._gizmo_drag:
-            shift = bool(event.modifiers() & Qt.ShiftModifier)
-            self.gizmo.move(event.position().x(), event.position().y(), letter=self._held_letter, shift=shift)
-            self._show_hint(self.gizmo.constraint_text(self._held_letter, shift) or self.MODE_HINT)
+            self.gizmo.move(event.position().x(), event.position().y())
+            self._show_readout(event.position())
             self._show_drag()  # only the matrix on what is drawn changes; the window is not refreshed
             event.accept()
             return
+        if not event.buttons() and self.gizmo is not None and self.gizmo.mode is not None:
+            if self.gizmo.hover(event.position().x(), event.position().y()):
+                self.show_gizmo()
         if self.pick_filter == "vertices" and not event.buttons():
             self._hover_at = (event.position().x(), event.position().y())
             self._hover_timer.start()
@@ -318,7 +357,7 @@ class Viewport(QtInteractor):
             self._gizmo_drag = False
             self._end_drag()
             self.gizmo.end()  # the geometry moves now, once
-            self._show_hint(self.MODE_HINT)
+            self._show_readout(None)
             self.gizmo_changed.emit()
             event.accept()
             return
@@ -431,12 +470,16 @@ class Viewport(QtInteractor):
         far = inverse @ np.array([nx, ny, 1.0, 1.0])
         return tuple(near[:3] / near[3]), tuple(far[:3] / far[3])
 
-    def show_measurement(self, measurement):
-        """Draw the measurement lines between two faces, each in its color. None clears them."""
+    def show_measurement(self, measurement, unit=""):
+        """Draw the measurement lines between two faces, each in its color and labeled with its length where it
+        is. None clears them."""
         self._measurement = measurement
-        for actor in self._measure_actors:
+        self._measure_unit = unit
+        for actor in self._measure_actors + self._measure_label_actors:
             self._overlay.RemoveActor(actor)
         self._measure_actors = []
+        self._measure_label_actors = []
+        self._measure_labels = []
         self._overlay.SetActiveCamera(self.renderer.GetActiveCamera())
         if measurement is not None:
             for distance in measurement.distances:
@@ -457,7 +500,25 @@ class Viewport(QtInteractor):
                 actor.GetProperty().SetLighting(False)
                 self._overlay.AddActor(actor)
                 self._measure_actors.append(actor)
+                text = f"{distance.value:.{settings.get().length_decimals}f} {unit}".strip()
+                label = vtkBillboardTextActor3D()
+                label.SetInput(text)
+                label.SetPosition(*((start + end) / 2))
+                label.SetDisplayOffset(8, 8)
+                label.GetTextProperty().SetColor(*_hex_to_rgb(distance.color))
+                label.GetTextProperty().SetFontSize(15)
+                label.GetTextProperty().BoldOn()
+                label.GetTextProperty().SetBackgroundColor(1, 1, 1)
+                label.GetTextProperty().SetBackgroundOpacity(0.75)
+                label.PickableOff()
+                self._overlay.AddActor(label)
+                self._measure_label_actors.append(label)
+                self._measure_labels.append(text)
         self.render()
+
+    def measure_label_texts(self):
+        """The numbers written beside the measurement lines in the view."""
+        return list(self._measure_labels)
 
     def show_face_selection(self, faces):
         """Highlight the selected faces (a list of (model, triangle indices))."""
@@ -491,8 +552,12 @@ class Viewport(QtInteractor):
             self.step_pick_filter(-1 if key == Qt.Key_Backtab else 1)
             event.accept()
             return
-        if key in (Qt.Key_X, Qt.Key_Y, Qt.Key_Z):
-            self._held_letter = {Qt.Key_X: "x", Qt.Key_Y: "y", Qt.Key_Z: "z"}[key]
+        if key in (Qt.Key_X, Qt.Key_Y, Qt.Key_Z) and not event.isAutoRepeat():
+            if self.gizmo is not None and self.gizmo.mode is not None:
+                self.gizmo.tap({Qt.Key_X: "x", Qt.Key_Y: "y", Qt.Key_Z: "z"}[key])
+                self.show_lock()
+                event.accept()
+                return
         shift = bool(event.modifiers() & Qt.ShiftModifier)
         across = {Qt.Key_Left: -1, Qt.Key_Right: 1}.get(key, 0)
         down = {Qt.Key_Up: -1, Qt.Key_Down: 1}.get(key, 0)
@@ -515,14 +580,50 @@ class Viewport(QtInteractor):
             return
         super().keyPressEvent(event)
 
-    def keyReleaseEvent(self, event):
-        if event.key() in (Qt.Key_X, Qt.Key_Y, Qt.Key_Z) and not event.isAutoRepeat():
-            self._held_letter = None
-        super().keyReleaseEvent(event)
-
-    def _show_hint(self, text):
-        self.mode_hint.setText(text)
+    def show_lock(self):
+        """Show what X, Y or Z has locked, in that axis's color; hidden when nothing is locked."""
+        text = self.gizmo.lock_text() if self.gizmo is not None else ""
+        self.lock_label.setText(text)
+        self.lock_label.setStyleSheet(f"{theme.mode_hint_style()} color: {self.gizmo.lock_color()}; font-weight: 600;"
+                                      if text else "")
+        self.lock_label.setVisible(bool(text))
         self._mode_bar.adjustSize()
+
+    def _show_readout(self, position):
+        reading = self.gizmo.readout() if (position is not None and self.gizmo is not None) else None
+        if reading is None:
+            self.readout_label.setVisible(False)
+        else:
+            text, color = reading
+            self.readout_label.setText(text)
+            self.readout_label.setStyleSheet(f"{theme.mode_hint_style()} color: {color}; font-weight: 600;")
+            self.readout_label.adjustSize()
+            x = min(int(position.x()) + 18, max(0, self.width() - self.readout_label.width() - 4))
+            y = max(0, int(position.y()) - self.readout_label.height() - 12)
+            self.readout_label.move(x, y)
+            self.readout_label.setVisible(True)
+        self._show_sweep()
+
+    def _show_sweep(self):
+        """During a turn, a pale slice shows the angle swept so far."""
+        if self._sweep_actor is not None:
+            self._overlay.RemoveActor(self._sweep_actor)
+            self._sweep_actor = None
+        fan = self.gizmo.sweep() if self.gizmo is not None else None
+        if fan is not None:
+            faces = np.hstack([[3, 0, i, i + 1] for i in range(1, len(fan) - 1)])
+            actor = vtkActor()
+            mapper = vtkPolyDataMapper()
+            mapper.SetInputData(pv.PolyData(np.asarray(fan, dtype=float), faces))
+            mapper.ScalarVisibilityOff()
+            actor.SetMapper(mapper)
+            actor.GetProperty().SetColor(*_hex_to_rgb(self.gizmo.readout()[1]))
+            actor.GetProperty().SetOpacity(0.25)
+            actor.GetProperty().SetLighting(False)
+            actor.PickableOff()
+            self._overlay.AddActor(actor)
+            self._sweep_actor = actor
+        self.render()
 
     def set_handles(self, mode):
         """Show the handles for "move", "rotate" or "scale", or none (None). The active tool decides."""
@@ -530,6 +631,9 @@ class Viewport(QtInteractor):
             self.gizmo.set_mode(mode)
             self.show_gizmo()
         self._mode_bar.setVisible(mode is not None)
+        if mode is not None:
+            self.mode_hint.setText(self.MODE_HINTS[mode])
+        self.show_lock()
 
     def set_gizmo(self, gizmo):
         self.gizmo = gizmo
@@ -560,26 +664,30 @@ class Viewport(QtInteractor):
         return near, direction / np.linalg.norm(direction)
 
     def show_gizmo(self):
-        """Draw the handles of the on-screen controls, in the overlay so they show over the solid."""
+        """Draw the handles of the on-screen controls, in the overlay so they show over the solid. Arrows
+        have heads, scale arms end in a block, squares are filled; the handle under the pointer is bolder."""
         for actor in self._gizmo_actors:
             self._overlay.RemoveActor(actor)
         self._gizmo_actors = []
         if self.gizmo is not None:
             for handle in self.gizmo.handles():
-                points = np.asarray(handle.polyline, dtype=float)
-                mesh = pv.lines_from_points(points) if len(points) > 1 else pv.PolyData(points)
-                actor = vtkActor()
-                mapper = vtkPolyDataMapper()
-                mapper.SetInputData(mesh)
-                mapper.ScalarVisibilityOff()
-                actor.SetMapper(mapper)
-                actor.GetProperty().SetColor(*_hex_to_rgb(handle.color))
-                actor.GetProperty().SetLineWidth(3)
-                actor.GetProperty().SetPointSize(14)
-                actor.GetProperty().SetRenderPointsAsSpheres(True)
-                actor.GetProperty().SetLighting(False)
-                self._overlay.AddActor(actor)
-                self._gizmo_actors.append(actor)
+                for mesh, solid in _handle_shapes(handle):
+                    actor = vtkActor()
+                    mapper = vtkPolyDataMapper()
+                    mapper.SetInputData(mesh)
+                    mapper.ScalarVisibilityOff()
+                    actor.SetMapper(mapper)
+                    prop = actor.GetProperty()
+                    prop.SetColor(*_hex_to_rgb(handle.color))
+                    prop.SetLineWidth(5 if handle.hot else 3)
+                    prop.SetPointSize(18 if handle.hot else 14)
+                    prop.SetRenderPointsAsSpheres(True)
+                    prop.SetLighting(False)
+                    if handle.kind == "square" and solid:
+                        prop.SetOpacity(0.6 if handle.hot else 0.3)
+                    actor.PickableOff()
+                    self._overlay.AddActor(actor)
+                    self._gizmo_actors.append(actor)
         self.render()
 
     def turn_by(self, across_degrees, down_degrees):
@@ -700,7 +808,7 @@ class Viewport(QtInteractor):
                 self._planes[id(plane)] = plane
                 self._plane_colors[id(plane)] = color
             self.show_face_selection(self._faces)
-            self.show_measurement(self._measurement)
+            self.show_measurement(self._measurement, self._measure_unit)
             self.show_gizmo()
             if not self._fitted and self._actors:
                 self.reset_camera()

@@ -799,7 +799,7 @@ class MainWindow(QMainWindow):
         self.viewport.show_face_selection(self.project.face_selection)
         self.viewport.show_vertex_selection(self.project.vertex_selection)
         measurement = self.project.measurement()
-        self.viewport.show_measurement(measurement)
+        self.viewport.show_measurement(measurement, UNIT_SHORT.get(self.project.unit, ""))
         self.viewport.show_gizmo()
         self.measure_hint.setText(measure_status(measurement, UNIT_SHORT.get(self.project.unit, "")))
         self.measure_panel.setText(self._measure_page_text(measurement))

@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from meshmaster import geometry, theme
+from meshmaster import geometry, settings, theme
 
 AXES = np.eye(3)
 # New code should read theme.current; these names stay for existing imports.
@@ -23,6 +23,9 @@ GRAB_PIXELS = 9
 MIN_FACTOR = 0.01
 EXTENT_FRACTION = 0.3  # handles reach this fraction of the selection's diagonal from its middle
 SCENE_FRACTION = 0.15  # for a selection with no size (a lone plane): this fraction of the whole scene instead
+SQUARE_FROM, SQUARE_TO = 0.25, 0.45  # where a plane's square sits, as fractions of the handles' reach
+FREE_RING = 1.2  # the ring that turns about the view direction sits outside the axis rings
+PLANE_NAMES = ("YZ", "XZ", "XY")  # the plane across X, Y and Z
 _EPS = 1e-9
 
 
@@ -118,10 +121,12 @@ def scale_factors(constraint, center, view, start, now, half):
 
 @dataclass(frozen=True)
 class Handle:
-    name: str  # "X", "Y", "Z" or "free"
+    name: str  # "X", "Y", "Z", "free", or a plane: "YZ", "XZ", "XY"
     constraint: tuple
     color: str
-    polyline: np.ndarray  # points drawn and grabbed along; one point for the center handle
+    polyline: np.ndarray  # points drawn and grabbed along; one point for the center handle; a closed square
+    kind: str = "arrow"  # "arrow" (move), "arm" (scale), "ring" (rotate), "center", "square"
+    hot: bool = False  # under the pointer, or being dragged: drawn brighter
 
 
 def _ring(center, radius, normal, samples=48):
@@ -150,12 +155,47 @@ class Gizmo:
         self._size = None
         self._half = None
         self._moved = False
+        self.lock = None  # ("axis", i) or ("plane", i) while X, Y or Z is tapped; it overrides the handle
+        self._hot = None  # the name of the handle under the pointer
+        self._turn = None  # during a turn: (axis, degrees, start vector) for the readout and the swept slice
+        self._factors = None  # during a scale: the factors per axis, for the readout
 
     def set_mode(self, mode):
         """"move", "rotate" or "scale"; None shows no handles (every tool but Move, Rotate and Scale)."""
         if mode is not None and mode not in MODES:
             raise ValueError(f"unknown mode {mode!r}")
+        if mode != self.mode:
+            self.lock = None
         self.mode = mode
+
+    # ---- locks ---------------------------------------------------------------
+
+    def tap(self, letter):
+        """X, Y or Z was tapped: lock to that axis; tap again for the plane across it (move and scale), and
+        again to release. In rotate a lock means turning about that axis, so the second tap releases."""
+        index = "xyz".index(letter.lower())
+        if self.lock is None or self.lock[1] != index:
+            self.lock = ("axis", index)
+        elif self.lock[0] == "axis" and self.mode != "rotate":
+            self.lock = ("plane", index)
+        else:
+            self.lock = None
+
+    def lock_text(self):
+        if self.lock is None:
+            return ""
+        kind, index = self.lock
+        if self.mode == "rotate":
+            return f"Turning about {'XYZ'[index]}"
+        return f"Locked to {'XYZ'[index]}" if kind == "axis" else f"Locked to the {PLANE_NAMES[index]} plane"
+
+    def lock_color(self):
+        if self.lock is None:
+            return theme.current.text
+        return self._axis_colors()[self.lock[1]]
+
+    def _axis_colors(self):
+        return (theme.current.axis_x, theme.current.axis_y, theme.current.axis_z)
 
     def available(self):
         has_selection = bool(self.project.selection or self.project.plane_selection)
@@ -171,19 +211,28 @@ class Gizmo:
         else:
             center, size = self.project.selection_extent()
         radius = self._radius(float(np.linalg.norm(size)))
+        colors = self._axis_colors()
+        hot = self._grip.name if self.dragging and self._grip is not None else self._hot
         handles = []
         for i, name in enumerate(("X", "Y", "Z")):
             axis = AXES[i]
             if self.mode == "rotate":
-                line = _ring(center, radius, axis)
+                line, kind = _ring(center, radius, axis), "ring"
             else:
-                line = np.array([center, center + radius * axis])
-            handles.append(Handle(name, ("axis", i), (theme.current.axis_x, theme.current.axis_y, theme.current.axis_z)[i], line))
+                line, kind = np.array([center, center + radius * axis]), ("arm" if self.mode == "scale" else "arrow")
+            handles.append(Handle(name, ("axis", i), colors[i], line, kind, hot == name))
         if self.mode == "rotate":
-            handles.append(Handle("free", ("free",), theme.current.free_handle,
-                                  _ring(center, radius, np.asarray(self.view.view_direction(), dtype=float))))
-        else:
-            handles.append(Handle("free", ("free",), theme.current.free_handle, np.array([center])))
+            ring = _ring(center, FREE_RING * radius, np.asarray(self.view.view_direction(), dtype=float))
+            handles.append(Handle("free", ("free",), theme.current.free_handle, ring, "ring", hot == "free"))
+            return handles
+        handles.append(Handle("free", ("free",), theme.current.free_handle, np.array([center]), "center",
+                              hot == "free"))
+        for i, name in enumerate(PLANE_NAMES):
+            u, w = AXES[(i + 1) % 3], AXES[(i + 2) % 3]
+            a, b = SQUARE_FROM * radius, SQUARE_TO * radius
+            corners = [center + a * u + a * w, center + b * u + a * w, center + b * u + b * w, center + a * u + b * w]
+            handles.append(Handle(name, ("plane", i), colors[i], np.array(corners + corners[:1]), "square",
+                                  hot == name))
         return handles
 
     def _radius(self, diagonal):
@@ -196,31 +245,30 @@ class Gizmo:
         scene = float(np.linalg.norm(pts.max(axis=0) - pts.min(axis=0)))
         return SCENE_FRACTION * scene if scene > _EPS else 1.0
 
-    def constraint_text(self, letter, shift):
-        """What holding a key does in the current mode, in words. Empty with no key held."""
-        if letter not in ("x", "y", "z"):
-            return ""
-        name = letter.upper()
-        if self.mode == "rotate":
-            return f"About {name}"
-        if shift:
-            return f"In the {'XYZ'.replace(name, '')} plane"
-        return f"Along {name}"
-
     def hit(self, x, y):
-        """The handle under the pointer, or None. Nearest first."""
+        """The handle under the pointer, or None. Nearest first; a press inside a square grabs it, unless an
+        arrow or ring passes closer."""
         best, best_distance = None, GRAB_PIXELS
+        pointer = np.array([x, y], dtype=float)
         for handle in self.handles():
             points = [np.asarray(self.view.to_display(p), dtype=float) for p in handle.polyline]
-            pointer = np.array([x, y], dtype=float)
             if len(points) == 1:
-                distances = [np.linalg.norm(pointer - points[0])]
+                distance = float(np.linalg.norm(pointer - points[0]))
             else:
-                distances = [_distance_to_segment(pointer, a, b) for a, b in zip(points, points[1:])]
-            distance = min(distances)
+                distance = min(_distance_to_segment(pointer, a, b) for a, b in zip(points, points[1:]))
+            if handle.kind == "square" and _inside(pointer, points[:4]):
+                distance = min(distance, GRAB_PIXELS / 2)
             if distance <= best_distance:
                 best, best_distance = handle, distance
         return best
+
+    def hover(self, x, y):
+        """Light up the handle under the pointer. Says whether that changed, so the view knows to redraw."""
+        handle = None if self.dragging else self.hit(x, y)
+        name = None if handle is None else handle.name
+        changed = name != self._hot
+        self._hot = name
+        return changed
 
     def begin(self, x, y):
         handle = self.hit(x, y)
@@ -243,15 +291,72 @@ class Gizmo:
         now = self.view.ray(x, y)
         center = self._center
         view = self.view.view_direction()
+        self._constraint_now = constraint
         if self.mode == "move":
             self.matrix = geometry.move_matrix(move_vector(constraint, center, view, self._start, now))
         elif self.mode == "rotate":
             axis, degrees = rotate_angle(constraint, center, view, self._start, now)
             self.matrix = geometry.rotate_matrix(axis, degrees, center)
+            self._turn = (axis, degrees, self._start_on_plane(axis))
         else:
             factors = scale_factors(constraint, center, view, self._start, now, self._half)
             self.matrix = geometry.scale_matrix(factors, center)
+            self._factors = factors
         self._moved = True
+
+    def _start_on_plane(self, normal):
+        """Where the drag began, on the plane of the turn, as a direction from the middle."""
+        point = _ray_plane(self._start[0], self._start[1], self._center, normal)
+        if point is None:
+            return None
+        vector = point - self._center
+        length = float(np.linalg.norm(vector))
+        return None if length < _EPS else vector / length
+
+    # ---- what the drag is doing, in words and on screen ------------------------
+
+    def readout(self):
+        """(text, color) for the drag so far, or None when nothing is being dragged."""
+        if not self.dragging or not self._moved:
+            return None
+        from meshmaster.status import UNIT_SHORT
+
+        unit = UNIT_SHORT.get(self.project.unit, self.project.unit)
+        length, angle = settings.get().length_decimals, settings.get().angle_decimals
+        constraint = self._constraint_now
+        color = self._axis_colors()[constraint[1]] if constraint[0] in ("axis", "plane") else theme.current.free_handle
+        if self.mode == "move":
+            offset = self.matrix[:3, 3]
+            if constraint[0] == "axis":
+                return f"Δ{'XYZ'[constraint[1]]} {offset[constraint[1]]:.{length}f} {unit}", color
+            return f"Δ {', '.join(f'{v:.{length}f}' for v in offset)} {unit}", color
+        if self.mode == "rotate":
+            axis, degrees, _ = self._turn
+            index = next((i for i in range(3) if abs(abs(float(np.dot(axis, AXES[i]))) - 1) < 1e-9), None)
+            about = "XYZ"[index] if index is not None else "the view"
+            if index is not None and float(np.dot(axis, AXES[index])) < 0:
+                degrees = -degrees
+            return f"{degrees:.{angle}f}° about {about}", color
+        factors, size = self._factors, self._size * self._factors
+        if constraint[0] == "axis":
+            i = constraint[1]
+            return f"{'XYZ'[i]} {size[i]:.{length}f} {unit} (×{factors[i]:.2f})", color
+        sizes = " × ".join(f"{v:.{length}f}" for v in size)
+        return f"×{max(factors):.2f} ({sizes} {unit})", color
+
+    def sweep(self, samples=32):
+        """During a turn: the slice swept so far, as a fan of points starting at the middle; else None."""
+        if not self.dragging or self.mode != "rotate" or self._turn is None:
+            return None
+        axis, degrees, start = self._turn
+        if start is None or abs(degrees) < 1e-6:
+            return None
+        center, size = self._center, self._size
+        radius = self._radius(float(np.linalg.norm(size)))
+        other = np.cross(axis, start)
+        angles = np.radians(np.linspace(0.0, degrees, samples))
+        arc = center + radius * (np.cos(angles)[:, None] * start + np.sin(angles)[:, None] * other)
+        return np.vstack([center, arc])
 
     def end(self):
         """Release the drag: the geometry changes now, once, as one undo step. A drag that went nowhere does nothing."""
@@ -260,15 +365,29 @@ class Gizmo:
         matrix, moved = self.matrix, self._moved
         self.dragging = False
         self._grip = None
+        self._turn = None
+        self._factors = None
         self.matrix = np.eye(4)
         if moved and not np.allclose(matrix, np.eye(4)):
             self.project.transform_by(matrix)
 
     def _constraint(self, letter, shift):
-        if letter in ("x", "y", "z"):
+        if letter in ("x", "y", "z"):  # a key held during the drag, as before tapping existed
             index = "xyz".index(letter)
             return ("plane", index) if shift else ("axis", index)
+        if self.lock is not None:
+            return self.lock
         return self._grip.constraint
+
+
+def _inside(point, corners):
+    """Whether a screen point is inside a convex four-sided shape given by its corners in order."""
+    signs = []
+    for a, b in zip(corners, corners[1:] + corners[:1]):
+        cross = (b[0] - a[0]) * (point[1] - a[1]) - (b[1] - a[1]) * (point[0] - a[0])
+        if abs(cross) > 1e-9:
+            signs.append(cross > 0)
+    return len(signs) == 4 and (all(signs) or not any(signs))
 
 
 def _distance_to_segment(p, a, b):
