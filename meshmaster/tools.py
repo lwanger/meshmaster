@@ -1,0 +1,206 @@
+"""The tools. One is active at a time: the rail beside the view chooses it, and the right panel shows only its page.
+
+Move, Rotate and Scale show handles in the view; the other tools show none, so nothing in the view gets in the
+way of a click. Esc always goes back to Select."""
+from dataclasses import dataclass
+
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
+
+from meshmaster import theme
+
+
+@dataclass(frozen=True)
+class Tool:
+    name: str
+    label: str
+    key: str | None  # the letter that chooses it, if it has one
+    hint: str  # what the tool wants next, for the status line
+    handles: str | None = None  # "move", "rotate" or "scale": the handles it shows in the view
+
+
+TOOLS = (
+    Tool("select", "Select", "V", "Click a model or plane to select it. Ctrl-click adds; Shift-click picks a face."),
+    Tool("move", "Move", "G", "Drag a handle, or type a distance.", "move"),
+    Tool("rotate", "Rotate", "R", "Drag a ring, or type an angle.", "rotate"),
+    Tool("scale", "Scale", "S", "Drag a handle, or type a factor.", "scale"),
+    Tool("add_shape", "Add shape", None, "Choose a shape and its size."),
+    Tool("add_plane", "Add plane", None, "A plane across X, Y or Z, or parallel to a selected face or plane."),
+    Tool("boolean", "Boolean", None, "Select two or more models to combine."),
+    Tool("split", "Split", None, "Select one plane and the models to cut with it."),
+    Tool("mirror", "Mirror", None, "Select one plane and the models to mirror across it."),
+    Tool("array", "Array", None, "Select the models to copy."),
+    Tool("measure", "Measure", "M", "Click two faces or planes. Click a third to start again."),
+)
+BY_NAME = {tool.name: tool for tool in TOOLS}
+
+
+def tool_icon(name, color=None, size=24):
+    """A line drawing for a tool, drawn here so there is nothing to license or ship."""
+    pixmap = QPixmap(size, size)
+    pixmap.fill(Qt.transparent)
+    painter = QPainter(pixmap)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.scale(size / 24, size / 24)
+    pen = QPen(QColor(color or theme.current.icon), 1.6)
+    pen.setCapStyle(Qt.RoundCap)
+    pen.setJoinStyle(Qt.RoundJoin)
+    painter.setPen(pen)
+    _DRAW[name](painter)
+    painter.end()
+    return QIcon(pixmap)
+
+
+def _poly(painter, *points, closed=False):
+    polygon = QPolygonF([QPointF(x, y) for x, y in points])
+    if closed:
+        painter.drawPolygon(polygon)
+    else:
+        painter.drawPolyline(polygon)
+
+
+def _select(p):
+    _poly(p, (7, 4), (7, 19), (11, 15), (14, 21), (16, 20), (13, 14), (18, 14), closed=True)
+
+
+def _move(p):
+    p.drawLine(QPointF(12, 3), QPointF(12, 21))
+    p.drawLine(QPointF(3, 12), QPointF(21, 12))
+    for a, b, c in (((9, 6), (12, 3), (15, 6)), ((9, 18), (12, 21), (15, 18)),
+                    ((6, 9), (3, 12), (6, 15)), ((18, 9), (21, 12), (18, 15))):
+        _poly(p, a, b, c)
+
+
+def _rotate(p):
+    p.drawArc(QRectF(4, 4, 16, 16), 90 * 16, 270 * 16)
+    _poly(p, (9, 1.5), (12, 4), (9, 6.5))
+
+
+def _scale(p):
+    p.drawRect(QRectF(4, 10, 10, 10))
+    p.drawLine(QPointF(10, 14), QPointF(20, 4))
+    _poly(p, (14, 4), (20, 4), (20, 10))
+
+
+def _add_shape(p):
+    _poly(p, (4, 8), (12, 4), (20, 8), (20, 17), (12, 21), (4, 17), closed=True)
+    _poly(p, (4, 8), (12, 12), (20, 8))
+    p.drawLine(QPointF(12, 12), QPointF(12, 21))
+
+
+def _add_plane(p):
+    _poly(p, (3, 16), (9, 7), (21, 7), (15, 16), closed=True)
+
+
+def _boolean(p):
+    p.drawEllipse(QRectF(3, 6, 12, 12))
+    p.drawEllipse(QRectF(9, 6, 12, 12))
+
+
+def _split(p):
+    p.drawRect(QRectF(4, 6, 16, 12))
+    pen = p.pen()
+    pen.setStyle(Qt.DashLine)
+    p.setPen(pen)
+    p.drawLine(QPointF(12, 2), QPointF(12, 22))
+
+
+def _mirror(p):
+    _poly(p, (10, 6), (3, 18), (10, 18), closed=True)
+    _poly(p, (14, 6), (21, 18), (14, 18), closed=True)
+    pen = p.pen()
+    pen.setStyle(Qt.DashLine)
+    p.setPen(pen)
+    p.drawLine(QPointF(12, 2), QPointF(12, 22))
+
+
+def _array(p):
+    for x in (4, 13):
+        for y in (4, 13):
+            p.drawRect(QRectF(x, y, 7, 7))
+
+
+def _measure(p):
+    path = QPainterPath()
+    path.moveTo(3, 16)
+    path.lineTo(16, 3)
+    path.lineTo(21, 8)
+    path.lineTo(8, 21)
+    path.closeSubpath()
+    p.drawPath(path)
+    for t in (0.25, 0.45, 0.65):
+        x, y = 3 + 13 * t, 16 - 13 * t
+        p.drawLine(QPointF(x, y), QPointF(x + 2.5, y + 2.5))
+
+
+_DRAW = {"select": _select, "move": _move, "rotate": _rotate, "scale": _scale, "add_shape": _add_shape,
+         "add_plane": _add_plane, "boolean": _boolean, "split": _split, "mirror": _mirror, "array": _array,
+         "measure": _measure}
+
+
+class ToolRail(QWidget):
+    """A column of buttons, one per tool. Exactly one is checked: the active tool."""
+
+    chosen = Signal(str)
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._buttons = {}
+        self._group = QButtonGroup(self)
+        self._group.setExclusive(True)
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(4, 4, 4, 4)
+        layout.setSpacing(2)
+        for tool in TOOLS:
+            button = QToolButton()
+            button.setIcon(tool_icon(tool.name))
+            button.setIconSize(QSize(24, 24))
+            button.setCheckable(True)
+            button.setAutoRaise(True)
+            button.setFocusPolicy(Qt.NoFocus)  # keys stay with the view
+            button.setToolTip(f"{tool.label} ({tool.key})" if tool.key else tool.label)
+            button.setAccessibleName(tool.label)
+            button.clicked.connect(lambda checked=False, n=tool.name: self.chosen.emit(n))
+            self._group.addButton(button)
+            layout.addWidget(button)
+            self._buttons[tool.name] = button
+            if tool.name in ("scale", "array"):
+                layout.addSpacing(8)  # select and transform; making things; checking
+        layout.addStretch(1)
+
+    def button(self, name):
+        return self._buttons[name]
+
+    def checked(self):
+        return next(name for name, button in self._buttons.items() if button.isChecked())
+
+    def set_checked(self, name):
+        self._buttons[name].setChecked(True)
+
+
+class ToolPage(QWidget):
+    """The right panel for one tool: its title, its settings, and at the foot Cancel and the button that does
+    the tool's job, in the same place for every tool."""
+
+    def __init__(self, body, parent=None):
+        super().__init__(parent)
+        self.body = body
+        self.title = QLabel("")
+        self.title.setStyleSheet(theme.title_style())
+        if isinstance(getattr(body, "title", None), QLabel):
+            body.title.setVisible(False)  # the page's title names the tool
+        self.cancel_button = QPushButton("Cancel")
+        self.cancel_button.setToolTip("Back to the Select tool (Esc)")
+        self.primary = getattr(body, "primary", None)
+        footer = QHBoxLayout()
+        footer.addStretch(1)
+        footer.addWidget(self.cancel_button)
+        if self.primary is not None:
+            self.primary.setToolTip("Enter")
+            footer.addWidget(self.primary)
+        layout = QVBoxLayout(self)
+        layout.addWidget(self.title)
+        layout.addWidget(body)
+        layout.addStretch(1)
+        layout.addLayout(footer)

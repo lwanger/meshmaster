@@ -135,7 +135,7 @@ def test_apply_is_disabled_when_nothing_is_selected(window):
 def test_the_panel_has_one_apply_button(window):
     from PySide6.QtWidgets import QPushButton
 
-    buttons = [b for b in window.transform_panel.findChildren(QPushButton) if b.text() == "Apply"]
+    buttons = [b for b in window.tool_page("move").findChildren(QPushButton) if b.text() == "Apply"]
 
     assert len(buttons) == 1
 

@@ -182,15 +182,10 @@ def test_the_status_bar_shows_the_selection_facts(window):
     assert "Est. file size:" in text
 
 
-def test_black_separator_lines_sit_between_the_sections(window):
-    from PySide6.QtWidgets import QFrame
-
-    separators = window.separators
-
-    assert len(separators) == 5
-    for line in separators:
-        assert line.frameShape() == QFrame.HLine
-        assert "black" in line.styleSheet()
+def test_the_right_panel_shows_one_tool_at_a_time(window):
+    window.choose_tool("boolean")
+    assert window.tool_stack.currentWidget().isAncestorOf(window.boolean_panel)
+    assert not window.tool_stack.currentWidget().isAncestorOf(window.array_panel)
 
 
 def test_the_shape_section_is_titled_add_shape(window):

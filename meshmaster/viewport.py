@@ -96,32 +96,19 @@ class Viewport(QtInteractor):
         self._gizmo_actors = []
         self._gizmo_drag = False
         self._held_letter = None  # X, Y or Z while held: constrains a drag
+        self.click_picks_faces = False  # set by the Measure tool: a plain click picks a face, as Shift-click does
+        # The handles' key hint, in the corner of the view. Shown only while a tool with handles is active;
+        # while a key is held during a drag, it says what the drag is kept to.
         self._mode_bar = QWidget(self)
         column = QVBoxLayout(self._mode_bar)
         column.setContentsMargins(0, 0, 0, 0)
-        column.setSpacing(4)
-        bar = QHBoxLayout()
-        column.addLayout(bar)
-        self.mode_buttons = {}
-        group = QButtonGroup(self._mode_bar)
-        group.setExclusive(True)
-        for label, mode in (("Move", "move"), ("Rotate", "rotate"), ("Scale", "scale")):
-            button = QPushButton(label)
-            button.setCheckable(True)
-            button.setFocusPolicy(Qt.NoFocus)  # keep the keys going to the view
-            button.clicked.connect(lambda checked=False, m=mode: self._set_mode(m))
-            group.addButton(button)
-            bar.addWidget(button)
-            self.mode_buttons[label] = button
-        # Says what the keys do; while a key is held during a drag, says what the drag is kept to.
         self.mode_hint = QLabel(self.MODE_HINT)
         self.mode_hint.setStyleSheet(theme.mode_hint_style())
-        self.mode_hint.setWordWrap(True)  # under the buttons and wrapped, so the right panel never cuts it off
+        self.mode_hint.setWordWrap(True)
         self.mode_hint.setFixedWidth(270)
-        bar.addStretch(1)
         column.addWidget(self.mode_hint)
         self._mode_bar.move(8, 8)
-        self._mode_bar.show()
+        self._mode_bar.hide()
         self._actors = {}
         self._models = {}
         self._press_at = None
@@ -204,7 +191,7 @@ class Viewport(QtInteractor):
             press, self._press_at = self._press_at, None
             if (event.position() - press).manhattanLength() < 4:
                 ctrl = bool(event.modifiers() & Qt.ControlModifier)
-                if self._press_shift:
+                if self._press_shift or self.click_picks_faces:
                     kind, target = self.pick_at(event.position().x(), event.position().y())
                     if kind == "plane":
                         self.plane_shift_picked.emit(target, self._press_ctrl)
@@ -349,14 +336,16 @@ class Viewport(QtInteractor):
         self.mode_hint.setText(text)
         self._mode_bar.adjustSize()
 
-    def _set_mode(self, mode):
+    def set_handles(self, mode):
+        """Show the handles for "move", "rotate" or "scale", or none (None). The active tool decides."""
         if self.gizmo is not None:
             self.gizmo.set_mode(mode)
             self.show_gizmo()
+        self._mode_bar.setVisible(mode is not None)
 
     def set_gizmo(self, gizmo):
         self.gizmo = gizmo
-        self.mode_buttons[{"move": "Move", "rotate": "Rotate", "scale": "Scale"}[gizmo.mode]].setChecked(True)
+        self._mode_bar.setVisible(gizmo.mode is not None)
         self.show_gizmo()
 
     def _projection(self):

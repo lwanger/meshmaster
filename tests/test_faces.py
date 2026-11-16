@@ -131,15 +131,15 @@ def test_the_plane_kind_is_refused_with_two_selected_faces():
     box = project.add_shape("box")
     window = MainWindow(project)
     try:
-        window.shape_panel.kind.setCurrentText("Plane")
+        window.choose_tool("add_plane")
         project.select_face(box, top_face(box))
         project.select_face(box, triangle_facing(box, [1, 0, 0]), add=True)
         window.refresh()
-        assert not window.shape_panel.button.isEnabled()
+        assert not window.plane_panel.button.isEnabled()
 
         project.select_face(box, 0)
         window.refresh()
-        assert window.shape_panel.button.isEnabled()
+        assert window.plane_panel.button.isEnabled()
     finally:
         window.close()
 
@@ -165,9 +165,9 @@ def test_the_plane_kind_adds_a_parallel_plane_at_the_typed_offset_on_a_selected_
     project.select_face(box, index)
     window = MainWindow(project)
     try:
-        window.shape_panel.kind.setCurrentText("Plane")
-        window.shape_panel.fields["offset"].setText("0.5")
-        window.shape_panel.add()
+        window.choose_tool("add_plane")
+        window.plane_panel.fields["offset"].setText("0.5")
+        window.plane_panel.add()
 
         assert project.planes[-1].offset == pytest.approx(top_z + 0.5)
     finally:
@@ -179,10 +179,10 @@ def test_the_plane_kind_with_nothing_selected_adds_an_axis_plane_at_the_offset()
     project = Project.new()
     window = MainWindow(project)
     try:
-        window.shape_panel.kind.setCurrentText("Plane")
-        window.shape_panel.plane_kind.setCurrentText("XZ")
-        window.shape_panel.fields["offset"].setText("2")
-        window.shape_panel.add()
+        window.choose_tool("add_plane")
+        window.plane_panel.plane_kind.setCurrentText("XZ")
+        window.plane_panel.fields["offset"].setText("2")
+        window.plane_panel.add()
 
         assert project.planes[-1].axis == "y"
         assert project.planes[-1].offset == pytest.approx(2.0)
@@ -197,9 +197,9 @@ def test_the_plane_kind_with_a_selected_plane_adds_one_parallel_to_it():
     project.select_items([], [base])
     window = MainWindow(project)
     try:
-        window.shape_panel.kind.setCurrentText("Plane")
-        window.shape_panel.fields["offset"].setText("0.5")
-        window.shape_panel.add()
+        window.choose_tool("add_plane")
+        window.plane_panel.fields["offset"].setText("0.5")
+        window.plane_panel.add()
 
         new = project.planes[-1]
         assert np.allclose(new.normal, [0, 0, 1])
@@ -274,8 +274,8 @@ def test_shift_click_on_a_model_picks_the_face_under_the_cursor():
 
         assert len(project.face_selection) == 1
         assert viewport._face_actor is not None
-        window.shape_panel.kind.setCurrentText("Plane")
-        assert window.shape_panel.button.isEnabled()  # one face: the Plane kind is ready
+        window.choose_tool("add_plane")
+        assert window.plane_panel.button.isEnabled()  # one face: the Plane kind is ready
     finally:
         window.close()
 

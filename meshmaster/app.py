@@ -24,7 +24,9 @@ from PySide6.QtWidgets import (
     QListWidget,
     QListWidgetItem,
     QMainWindow,
+    QPushButton,
     QSplitter,
+    QStackedWidget,
     QToolButton,
     QVBoxLayout,
     QWidget,
@@ -52,13 +54,14 @@ def eye_icon(visible, color=None):
 
 
 from meshmaster.booleans import BooleanWorker
-from meshmaster.operation_panels import (ArrayPanel, BooleanPanel, MirrorPanel, ShapePanel,
+from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ShapePanel,
                                          SplitPanel)
 from meshmaster import __version__, settings, theme
 from meshmaster.project import Project
 from meshmaster.gizmo import Gizmo
 from meshmaster.icon import TASKBAR_RETRY_MS, app_icon, claim_taskbar_entry, give_window_our_icon, icon_pixmap
 from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
+from meshmaster.tools import BY_NAME, TOOLS, ToolPage, ToolRail
 from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import Viewport
 
@@ -179,13 +182,23 @@ class MainWindow(QMainWindow):
         layout.addWidget(QLabel("Click a row to select it. Ctrl-click adds to the selection.\nDouble-click a name to rename it."))
 
         self.viewport = Viewport()
+        self.tool_rail = ToolRail()
+        self.tool_rail.chosen.connect(self.choose_tool)
+        center = QWidget()
+        center_layout = QHBoxLayout(center)
+        center_layout.setContentsMargins(0, 0, 0, 0)
+        center_layout.setSpacing(0)
+        center_layout.addWidget(self.tool_rail)
+        center_layout.addWidget(self.viewport, 1)
 
         side.setMinimumWidth(280)  # wide enough for a plane row's name, tag and eye; the splitter handle can widen it
         self.splitter = QSplitter()
         self.splitter.addWidget(side)
-        self.splitter.addWidget(self.viewport)
+        self.splitter.addWidget(center)
         self.transform_panel = TransformPanel(self.project, on_change=self.refresh)
         self.shape_panel = ShapePanel(self.project, on_change=self.refresh,
+                                      kinds=[k for k in SHAPE_KINDS if k != "Plane"])
+        self.plane_panel = ShapePanel(self.project, on_change=self.refresh, kinds=["Plane"],
                                       on_plane_added=self._frame_after_plane_added)
         self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh, run=self._run_boolean)
         self.split_panel = SplitPanel(self.project, on_change=self.refresh)
@@ -196,10 +209,17 @@ class MainWindow(QMainWindow):
         # Room for three-digit readings on all three distances, so the line does not clip when they grow.
         self.measure_hint.setMinimumWidth(self.measure_hint.fontMetrics().horizontalAdvance(MEASURE_WIDTH_SAMPLE))
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
+        self.select_panel = QLabel(BY_NAME["select"].hint)
+        self.select_panel.setWordWrap(True)
+        self.select_panel.setStyleSheet(theme.hint_style())
+        self.measure_panel = QLabel("")
+        self.measure_panel.setWordWrap(True)
+        self.measure_panel.setTextFormat(Qt.RichText)
         self.viewport.model_picked.connect(self._on_viewport_pick)
         self.viewport.plane_picked.connect(self._on_viewport_plane_pick)
         self.viewport.plane_shift_picked.connect(self._on_viewport_plane_shift_pick)
         self.gizmo = Gizmo(self.project, self.viewport)
+        self.gizmo.set_mode(None)  # the Select tool shows no handles
         self._refreshing = False
         self._refresh_due = False
         self._listen()
@@ -209,23 +229,25 @@ class MainWindow(QMainWindow):
         self._boolean = None
         self._collapsed_groups = []  # the groups folded in the list, kept by identity so a rename keeps the fold
         self._planes_collapsed = False  # names of groups collapsed in the list
-        column = QWidget()
-        column_layout = QVBoxLayout(column)
-        sections = (self.transform_panel, self.shape_panel, self.boolean_panel, self.split_panel,
-                    self.mirror_panel, self.array_panel)
-        self.separators = []
-        for i, section in enumerate(sections):
-            column_layout.addWidget(section)
-            if i < len(sections) - 1:
-                line = QFrame()
-                line.setFrameShape(QFrame.HLine)
-                line.setStyleSheet(theme.separator_style())
-                self.separators.append(line)
-                column_layout.addWidget(line)
-        column_layout.addStretch(1)
+        self._tool = "select"
+        self.tool_stack = QStackedWidget()
+        self._tool_pages = {}
+        bodies = {"select": self.select_panel, "move": self.transform_panel, "rotate": self.transform_panel,
+                  "scale": self.transform_panel, "add_shape": self.shape_panel, "add_plane": self.plane_panel,
+                  "boolean": self.boolean_panel, "split": self.split_panel, "mirror": self.mirror_panel,
+                  "array": self.array_panel, "measure": self.measure_panel}
+        made = {}
+        for tool in TOOLS:
+            body = bodies[tool.name]
+            if id(body) not in made:  # Move, Rotate and Scale share one page
+                page = ToolPage(body)
+                page.cancel_button.clicked.connect(lambda checked=False: self.choose_tool("select"))
+                self.tool_stack.addWidget(page)
+                made[id(body)] = page
+            self._tool_pages[tool.name] = made[id(body)]
         self.right_panel = QScrollArea()
         self.right_panel.setWidgetResizable(True)
-        self.right_panel.setWidget(column)
+        self.right_panel.setWidget(self.tool_stack)
         self.right_panel.setMinimumWidth(300)
         self.splitter.addWidget(self.right_panel)
         self.splitter.setStretchFactor(0, 0)
@@ -239,6 +261,7 @@ class MainWindow(QMainWindow):
         self.statusBar().addPermanentWidget(self.measure_hint)
 
         self._build_menus()
+        self.choose_tool("select")
         self.refresh()
 
     def _build_menus(self):
@@ -300,9 +323,9 @@ class MainWindow(QMainWindow):
         self.addAction(self.reset_view_action)
         view.addSeparator()
         self.view_actions = {}
-        for name, label, key in (("top", "Top view", "T"), ("bottom", "Bottom view", "B"),
-                                 ("front", "Front view", "F"), ("back", "Back view", "K"),
-                                 ("left", "Left view", "L"), ("right", "Right view", "R")):
+        for name, label, key in (("front", "Front view", "1"), ("right", "Right view", "2"),
+                                 ("top", "Top view", "3"), ("back", "Back view", "Ctrl+1"),
+                                 ("left", "Left view", "Ctrl+2"), ("bottom", "Bottom view", "Ctrl+3")):
             action = QAction(label, self, shortcut=key,
                              triggered=lambda checked=False, n=name: self.viewport.standard_view(n))
             view.addAction(action)
@@ -315,6 +338,24 @@ class MainWindow(QMainWindow):
         self.view_top_action = self.view_actions["top"]
         self.view_front_action = self.view_actions["front"]
         tools = self.menuBar().addMenu("Tools")
+        # One action per tool, so each is in the menu with its letter; Esc and V both go back to Select.
+        self.tool_actions = {}
+        self.tool_key_actions = {}
+        for tool in TOOLS:
+            action = QAction(tool.label, self, triggered=lambda c=False, n=tool.name: self.choose_tool(n))
+            if tool.key:
+                action.setShortcut(tool.key)
+                self.tool_key_actions[tool.key] = action
+            tools.addAction(action)
+            self.addAction(action)
+            self.tool_actions[tool.name] = action
+        escape = QAction("Back to Select", self, shortcut="Esc", triggered=lambda c=False: self.choose_tool("select"))
+        self.addAction(escape)
+        self.tool_key_actions["Esc"] = escape
+        for key in ("Return", "Enter"):
+            apply = QAction("Apply the tool", self, shortcut=key, triggered=lambda c=False: self.apply_tool())
+            self.addAction(apply)
+        tools.addSeparator()
         self.watertight_action = QAction("Check watertight...", self,
                                          triggered=lambda c=False: self._check_watertight())
         tools.addAction(self.watertight_action)
@@ -332,6 +373,45 @@ class MainWindow(QMainWindow):
         help_menu.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
         self.about_action = QAction("About MeshMaster", self, triggered=lambda c=False: self._show_about())
         help_menu.addAction(self.about_action)
+
+    # ---- tools -------------------------------------------------------------
+
+    def active_tool(self):
+        return self._tool
+
+    def choose_tool(self, name):
+        """Make `name` the active tool: its rail button is checked, the right panel shows only its page, and the
+        view shows its handles (Move, Rotate and Scale) or none."""
+        tool = BY_NAME[name]
+        self._tool = name
+        self.tool_rail.set_checked(name)
+        page = self._tool_pages[name]
+        page.title.setText(tool.label)
+        page.cancel_button.setVisible(name != "select")
+        self.tool_stack.setCurrentWidget(page)
+        if tool.handles:
+            self.transform_panel.set_mode(tool.handles)
+        self.viewport.set_handles(tool.handles)
+        self.viewport.click_picks_faces = name == "measure"
+        self._update_status()
+
+    def tool_page(self, name):
+        return self._tool_pages[name]
+
+    def tool_title(self):
+        return self._tool_pages[self._tool].title.text()
+
+    def tool_primary(self, name):
+        return self._tool_pages[name].primary
+
+    def tool_cancel_button(self):
+        return self._tool_pages[self._tool].cancel_button
+
+    def apply_tool(self):
+        """Enter: press the active tool's button, if it can run."""
+        primary = self.tool_primary(self._tool)
+        if primary is not None and primary.isEnabled():
+            primary.click()
 
     def keyboard_shortcuts(self):
         """(action name, shortcut) for every action that has a shortcut, in menu order."""
@@ -392,7 +472,7 @@ class MainWindow(QMainWindow):
         if self._refreshing or self._refresh_due:
             return
         self._refresh_due = True
-        QTimer.singleShot(0, self._refresh_if_due)
+        QTimer.singleShot(0, self, self._refresh_if_due)  # dropped if the window is gone
 
     def _refresh_if_due(self):
         if self._refresh_due:
@@ -783,8 +863,22 @@ class MainWindow(QMainWindow):
 
     def _on_viewport_face_pick(self, model, index, add):
         self.project.pick_single_triangles = self.single_triangle_action.isChecked()
+        if self._tool == "measure" and not add:
+            add = self._start_measuring_again()
         self.project.select_face(model, index, add=add)
         self.refresh()
+
+    def _start_measuring_again(self):
+        """In the Measure tool a click adds to the faces and planes until there are two; the next starts again.
+        Says whether the click adds."""
+        if len(self.project.face_selection) + len(self.project.plane_selection) >= 2:
+            self.project.selected.clear(kinds={"face", "plane"})
+        return True
+
+    def _measure_page_text(self, measurement):
+        if measurement is None:
+            return BY_NAME["measure"].hint
+        return measure_status(measurement, UNIT_SHORT.get(self.project.unit, "")).replace("&nbsp;&nbsp;&nbsp;", "<br>")
 
     def refresh(self):
         """Bring the whole window up to date with the project. The 3D view is redrawn once, at the end."""
@@ -802,6 +896,7 @@ class MainWindow(QMainWindow):
         self.viewport.show_measurement(measurement)
         self.viewport.show_gizmo()
         self.measure_hint.setText(measure_status(measurement, UNIT_SHORT.get(self.project.unit, "")))
+        self.measure_panel.setText(self._measure_page_text(measurement))
         self._syncing = True
         try:
             self.model_list.clear()
@@ -852,6 +947,7 @@ class MainWindow(QMainWindow):
             self.split_panel.update_enabled()
             self.mirror_panel.update_enabled()
             self.shape_panel.update_enabled()
+            self.plane_panel.update_enabled()
             self.array_panel.update_enabled()
             self._update_status()
             self.viewport.show_project(self.project, kept=kept, cut=cut)
@@ -922,6 +1018,8 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def _on_viewport_plane_shift_pick(self, plane, additive):
+        if self._tool == "measure" and not additive:
+            additive = self._start_measuring_again()
         self.project.shift_pick_plane(plane, add=additive)
         self.refresh()
 

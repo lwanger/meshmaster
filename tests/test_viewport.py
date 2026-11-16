@@ -56,12 +56,12 @@ def test_the_front_view_looks_along_the_y_axis(window):
     assert np.allclose(window.viewport.view_direction(), [0, -1, 0], atol=1e-6)
 
 
-def test_the_view_actions_have_letter_shortcuts(window):
+def test_the_view_actions_have_number_shortcuts(window):
     shortcuts = dict(window.keyboard_shortcuts())
 
-    assert shortcuts["Top view"] == "T"
-    assert shortcuts["Front view"] == "F"
-    assert shortcuts["Right view"] == "R"
+    assert shortcuts["Front view"] == "1"
+    assert shortcuts["Right view"] == "2"
+    assert shortcuts["Top view"] == "3"
 
 
 def test_the_viewport_has_lights_so_shapes_are_shaded(window):

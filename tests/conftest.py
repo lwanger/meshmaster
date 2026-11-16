@@ -1,10 +1,35 @@
 """Shared test setup."""
 import gc
+import os
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
+from PySide6.QtWidgets import QApplication
 
 from meshmaster import settings
 from meshmaster.app import MainWindow
+
+
+@pytest.fixture(scope="session")
+def qapp():
+    return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture
+def make_window(qapp):
+    """Build a main window for a project; every window built this way is closed after the test."""
+    windows = []
+
+    def make(project):
+        window = MainWindow(project)
+        windows.append(window)
+        return window
+
+    yield make
+    for window in windows:
+        window.project.dirty = False
+        window.close()
 
 
 @pytest.fixture(autouse=True)

@@ -1,4 +1,4 @@
-"""The Transform section of the right panel. Each radio row is one operation; one Apply runs the chosen one."""
+"""The page for the Move, Rotate and Scale tools. The tool sets the mode; the page shows only that mode's fields."""
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -29,11 +29,12 @@ class TransformPanel(QWidget):
         self._on_change = on_change
         self.setMinimumWidth(300)
 
-        title = QLabel("Transform selection")
-        title.setStyleSheet(theme.title_style())
+        self.title = QLabel("Transform selection")
+        self.title.setStyleSheet(theme.title_style())
 
         self.mode_buttons = QButtonGroup(self)
         self._radios = {}
+        self._mode_widgets = {"move": [], "rotate": [], "scale": []}
 
         self.move_fields = [_field("0") for _ in range(3)]
         self.move_reset = reset_button(self._reset_move, "Reset x, y and z to 0")
@@ -52,11 +53,13 @@ class TransformPanel(QWidget):
         self.scale_uniform.toggled.connect(self._sync_scale_fields)
 
         layout = QVBoxLayout(self)
-        layout.addWidget(title)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.title)
         layout.addLayout(self._move_row(self.move_fields))
-        layout.addLayout(self._row("rotate", "Rotate", [self.rotate_axis, self.rotate_degrees, QLabel("deg"),
-                                                        self.rotate_reset]))
-        layout.addLayout(self._row("scale", "Scale", [self.scale_factor, self.scale_uniform, self.scale_reset]))
+        layout.addLayout(self._row("rotate", "Rotate", "Turn by", [self.rotate_axis, self.rotate_degrees,
+                                                                   QLabel("deg"), self.rotate_reset]))
+        layout.addLayout(self._row("scale", "Scale", "Scale by", [self.scale_factor, self.scale_uniform,
+                                                                  self.scale_reset]))
         self._scale_axis_row = QHBoxLayout()
         self._scale_axis_row.addSpacing(60)
         self._scale_axis_labels = []
@@ -77,26 +80,18 @@ class TransformPanel(QWidget):
         self.status.setStyleSheet(theme.error_style())
         layout.addWidget(self.status)
 
-        self.apply_button = QPushButton("Apply")
+        self.apply_button = self.primary = QPushButton("Apply")
         self.apply_button.clicked.connect(self.apply)
         layout.addWidget(self.apply_button, alignment=Qt.AlignLeft)
 
         self.set_mode("move")
-        self._sync_scale_fields(self.scale_uniform.isChecked())
         self.update_enabled()
 
     def _move_row(self, edits):
-        radio = QRadioButton("Move")
-        self.mode_buttons.addButton(radio)
-        self._radios["move"] = radio
-        row = QHBoxLayout()
-        row.addWidget(radio)
+        widgets = []
         for axis, edit in zip("XYZ", edits):
-            row.addWidget(QLabel(axis))
-            row.addWidget(edit)
-        row.addWidget(self.move_reset)
-        row.addStretch(1)
-        return row
+            widgets += [QLabel(axis), edit]
+        return self._row("move", "Move", "Move by", widgets + [self.move_reset])
 
     def _reset_move(self):
         for edit in self.move_fields:
@@ -107,15 +102,20 @@ class TransformPanel(QWidget):
         for edit in self.scale_axes:
             edit.setText("1")
 
-    def _row(self, mode, label, widgets):
+    def _row(self, mode, label, caption, widgets):
+        """One mode's row: a caption and its fields. The radio button only records the mode; the tool rail
+        chooses it, so it is never shown."""
         radio = QRadioButton(label)
+        radio.setVisible(False)
         self.mode_buttons.addButton(radio)
         self._radios[mode] = radio
+        caption = QLabel(caption)
         row = QHBoxLayout()
-        row.addWidget(radio)
+        row.addWidget(caption)
         for widget in widgets:
             row.addWidget(widget)
         row.addStretch(1)
+        self._mode_widgets[mode] += [caption, *widgets]
         return row
 
     # ---- state -------------------------------------------------------------
@@ -128,21 +128,30 @@ class TransformPanel(QWidget):
 
     def set_mode(self, mode):
         self._radios[mode].setChecked(True)
+        self._show_mode()
+
+    def _show_mode(self):
+        mode = self.mode()
+        for each, widgets in self._mode_widgets.items():
+            for widget in widgets:
+                widget.setVisible(each == mode)
+        self._sync_scale_fields(self.scale_uniform.isChecked())
+        self.update_enabled()
 
     def _sync_scale_fields(self, uniform):
         for widget in self.scale_axes + self._scale_axis_labels:
-            widget.setVisible(not uniform)
+            widget.setVisible(self.mode() == "scale" and not uniform)
 
     def _set_transform_groups(self, checked):
         self.project.transform_groups = checked
 
     def update_enabled(self):
         planes = bool(self.project.plane_selection)
-        self.apply_button.setEnabled(bool(self.project.selection) or planes)
         # Planes can be moved and rotated, not scaled.
         self._radios["scale"].setEnabled(not planes)
-        if planes and self.mode() == "scale":
-            self.set_mode("move")
+        can_scale = self.mode() != "scale" or not planes
+        self.apply_button.setEnabled((bool(self.project.selection) or planes) and can_scale)
+        self.status.setText("" if can_scale else "Planes cannot be scaled. Select models only.")
 
     # ---- apply -------------------------------------------------------------
 

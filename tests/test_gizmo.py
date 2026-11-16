@@ -203,18 +203,19 @@ def test_scale_is_not_offered_when_planes_are_selected():
     assert gizmo.available()
 
 
-def test_the_mode_buttons_switch_the_gizmo_mode(monkeypatch):
+def test_the_transform_tools_switch_the_gizmo_mode(monkeypatch):
     QApplication.instance() or QApplication([])
     project = Project.new()
     box = project.add_shape("box")
     project.select_items([box])
     window = MainWindow(project)
     try:
-        window.viewport.mode_buttons["Scale"].click()
+        window.choose_tool("scale")
         assert window.viewport.gizmo.mode == "scale"
-        window.viewport.mode_buttons["Rotate"].click()
+        window.choose_tool("rotate")
         assert window.viewport.gizmo.mode == "rotate"
-        assert window.viewport.mode_buttons["Rotate"].isChecked()
+        window.choose_tool("select")
+        assert window.viewport.gizmo.mode is None
     finally:
         window.close()
 
@@ -228,6 +229,7 @@ def shown_window():
     box = project.add_shape("box")
     project.select_items([box])
     window = MainWindow(project)
+    window.choose_tool("move")
     window.resize(1200, 800)
     window.show()
     QApplication.processEvents()

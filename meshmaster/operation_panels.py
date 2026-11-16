@@ -47,13 +47,20 @@ def _number(edit, default=None):
 
 
 class _Panel(QWidget):
+    """A tool's settings. `primary` is the one button that does the tool's job; the window places it at the
+    foot of the tool's page, beside Cancel."""
+
+    primary = None
+
     def __init__(self, title, parent=None):
         super().__init__(parent)
         self.title = QLabel(title)
         self.title.setStyleSheet(theme.title_style())
         self.status = QLabel("")
         self.status.setStyleSheet(theme.error_style())
+        self.status.setWordWrap(True)
         self.layout_ = QVBoxLayout(self)
+        self.layout_.setContentsMargins(0, 0, 0, 0)
         self.layout_.addWidget(self.title)
 
     def _show_error(self, error):
@@ -61,14 +68,14 @@ class _Panel(QWidget):
 
 
 class ShapePanel(_Panel):
-    def __init__(self, project, on_change, parent=None, on_plane_added=None):
+    def __init__(self, project, on_change, parent=None, on_plane_added=None, kinds=None):
         super().__init__("Add shape", parent)
         self.project = project
         self._on_change = on_change
         self._on_plane_added = on_plane_added or on_change
 
         self.kind = QComboBox()
-        self.kind.addItems(list(SHAPE_KINDS))
+        self.kind.addItems(list(SHAPE_KINDS) if kinds is None else list(kinds))
         self.plane_kind = QComboBox()
         self.plane_kind.addItems(["XY", "XZ", "YZ"])
         self._hint = QLabel("")  # what the Plane kind will do with the current selection
@@ -85,14 +92,18 @@ class ShapePanel(_Panel):
             self.fields[key].setFixedWidth(52)
         self.size_reset = reset_button(self._reset_sizes, "Reset the sizes to 1")
 
-        self.button = QPushButton("Add")
+        self.button = self.primary = QPushButton("Add plane" if kinds == ["Plane"] else "Add")
         self.button.clicked.connect(self.add)
 
         kind_row = QHBoxLayout()
-        kind_row.addWidget(QLabel("Kind"))
+        self.kind_label = QLabel("Kind")
+        kind_row.addWidget(self.kind_label)
         kind_row.addWidget(self.kind, 1)
         kind_row.addWidget(self.plane_kind)
         self.layout_.addLayout(kind_row)
+        only_one = self.kind.count() == 1
+        self.kind_label.setVisible(not only_one)
+        self.kind.setVisible(not only_one)
         self.layout_.addWidget(self.uniform)
         # All the sizes for the chosen shape share one row, with one reset button for them.
         size_row = QHBoxLayout()
@@ -226,7 +237,7 @@ class BooleanPanel(_Panel):
         self.keep_originals = QCheckBox("Keep originals")
         self.layout_.addWidget(self.keep_originals)
         self.layout_.addWidget(self.status)
-        self.apply_button = QPushButton("Apply")
+        self.apply_button = self.primary = QPushButton("Union")
         self.apply_button.clicked.connect(self.apply)
         self.layout_.addWidget(self.apply_button, alignment=Qt.AlignLeft)
 
@@ -317,6 +328,8 @@ class BooleanPanel(_Panel):
     def _sync(self, *_):
         selection = list(self.project.selection)
         is_difference = self.operation() == "difference"
+        self.apply_button.setText({"union": "Union", "intersection": "Intersect", "difference": "Subtract"}[
+            self.operation()])
         self.base_label.setVisible(is_difference)
         self.base_combo.setVisible(is_difference)
         if len(selection) < 2:
@@ -370,7 +383,7 @@ class SplitPanel(_Panel):
         self._hint.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(self._hint)
         self.layout_.addWidget(self.status)
-        self.button = QPushButton("Split")
+        self.button = self.primary = QPushButton("Split")
         self.button.clicked.connect(self.apply)
         self.layout_.addWidget(self.button, alignment=Qt.AlignLeft)
 
@@ -407,7 +420,7 @@ class MirrorPanel(_Panel):
         self._hint.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(self._hint)
         self.layout_.addWidget(self.status)
-        self.button = QPushButton("Mirror across plane")
+        self.button = self.primary = QPushButton("Mirror")
         self.button.clicked.connect(self.apply)
         self.layout_.addWidget(self.button, alignment=Qt.AlignLeft)
 
@@ -465,7 +478,7 @@ class ArrayPanel(_Panel):
         self._hint.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(self._hint)
         self.layout_.addWidget(self.status)
-        self.apply_button = QPushButton("Make array")
+        self.apply_button = self.primary = QPushButton("Make array")
         self.apply_button.clicked.connect(self.apply)
         self.layout_.addWidget(self.apply_button, alignment=Qt.AlignLeft)
         self.update_enabled()

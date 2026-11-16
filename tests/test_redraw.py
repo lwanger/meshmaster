@@ -114,6 +114,7 @@ def test_dragging_a_handle_changes_only_the_drawn_models_matrix_until_release(sc
     window, project, sphere, box = scene
     viewport = window.viewport
     project.select([box])
+    window.choose_tool("move")
     window.refresh()
     actor = viewport._actors[id(box)]
     before = box.mesh

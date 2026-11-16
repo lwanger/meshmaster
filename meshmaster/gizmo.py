@@ -152,13 +152,14 @@ class Gizmo:
         self._moved = False
 
     def set_mode(self, mode):
-        if mode not in MODES:
+        """"move", "rotate" or "scale"; None shows no handles (every tool but Move, Rotate and Scale)."""
+        if mode is not None and mode not in MODES:
             raise ValueError(f"unknown mode {mode!r}")
         self.mode = mode
 
     def available(self):
         has_selection = bool(self.project.selection or self.project.plane_selection)
-        return has_selection and not (self.mode == "scale" and self.project.plane_selection)
+        return self.mode is not None and has_selection and not (self.mode == "scale" and self.project.plane_selection)
 
     def handles(self):
         if not self.available():

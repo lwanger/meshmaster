@@ -210,8 +210,9 @@ def test_the_status_line_has_room_for_three_digit_readings(window):
     assert window.measure_hint.minimumWidth() >= fits
 
 
-def test_there_is_no_measure_section_in_the_right_panel(window):
-    assert not hasattr(window, "measure_panel")
+def test_the_measure_tool_lists_the_readings_one_per_line(window):
+    window.choose_tool("measure")
+    assert window.measure_panel.text() == "Click two faces or planes. Click a third to start again."
 
 
 def test_ctrl_shift_click_adds_a_second_plane_to_the_selection(window, monkeypatch):
