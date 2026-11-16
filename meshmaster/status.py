@@ -21,22 +21,24 @@ def summarize(project, warn_mb=25.0):
         est_mb = round(estimate_stl_bytes(triangles) / 1e6, 2)
     return {
         "unit": project.unit,
-        "selected": len(selected),
-        "polygons": project.project_polygon_count(),
+        "models": len(selected),
+        "triangles": triangles,
+        "faces": len(project.face_selection),
+        "corners": len(project.vertex_selection),
+        "planes": len(project.plane_selection),
         "est_mb": est_mb,
         "over_warning": est_mb is not None and est_mb > warn_mb,
     }
 
 
 UNIT_SHORT = {"millimeter": "mm", "centimeter": "cm", "inch": "in"}
-MEASURE_EMPTY = "Select two faces (polygons) or planes to measure."
 MEASURE_WIDTH_SAMPLE = "Angle 180.0°   Minimum 999.99 cm   Maximum 999.99 cm   Center to center 999.99 cm"
 
 
 def measure_status(measurement, unit):
     """The readings for the status line, each in its color, labeled and in the project unit."""
     if measurement is None:
-        return MEASURE_EMPTY
+        return ""
     angle_decimals, length_decimals = settings.get().angle_decimals, settings.get().length_decimals
     readings = [("Angle", f"{measurement.angle:.{angle_decimals}f}°", theme.current.measure_angle)]
     readings += [(d.label, f"{d.value:.{length_decimals}f} {unit}", d.color) for d in measurement.distances]
@@ -45,15 +47,20 @@ def measure_status(measurement, unit):
         for label, text, color in readings)
 
 
+def _count(number, word):
+    return f"{number} {word}" if number == 1 else f"{number} {word}s"
+
+
 def format_status(summary):
-    parts = [
-        f"Unit: {summary['unit']}",
-        f"Selected: {summary['selected']}",
-        f"Polygons: {summary['polygons']:,}",
-    ]
-    if summary["est_mb"] is not None:
-        parts.append(f"Est. file size: {summary['est_mb']:.2f} MB")
-    return "   ".join(parts)
+    """The selection summary for the right of the status line, e.g. "2 models · 1,036 triangles · 0.05 MB as STL"."""
+    parts = []
+    if summary["models"]:
+        parts += [_count(summary["models"], "model"), f"{summary['triangles']:,} triangles",
+                  f"{summary['est_mb']:.2f} MB as STL"]
+    for key, word in (("faces", "face"), ("corners", "corner"), ("planes", "plane")):
+        if summary[key]:
+            parts.append(_count(summary[key], word))
+    return " · ".join(parts) if parts else "Nothing selected"
 
 
 def watertight_report(project, models):

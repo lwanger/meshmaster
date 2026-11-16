@@ -1,11 +1,13 @@
 """The MeshMaster window. All operations go through the Project; this file only shows state and forwards clicks."""
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QAction, QKeySequence
+from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QActionGroup, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
     QScrollArea,
+    QToolButton,
+    QToolBar,
     QDialog,
     QComboBox,
     QDialogButtonBox,
@@ -20,6 +22,7 @@ from PySide6.QtWidgets import (
     QInputDialog,
     QLabel,
     QMainWindow,
+    QMenu,
     QSplitter,
     QStackedWidget,
     QVBoxLayout,
@@ -31,10 +34,13 @@ from meshmaster.booleans import BooleanWorker
 from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ShapePanel,
                                          SplitPanel)
 from meshmaster import __version__, settings, theme
+from meshmaster.command_search import CommandSearch
+from meshmaster.facts import FactsCard, facts_for
 from meshmaster.file_actions import ExportDialog, ImportDialog
 from meshmaster.model_list import ModelList
 from meshmaster.project import Project
 from meshmaster.gizmo import Gizmo
+from meshmaster.icons import action_icon
 from meshmaster.icon import TASKBAR_RETRY_MS, app_icon, claim_taskbar_entry, give_window_our_icon, icon_pixmap
 from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
 from meshmaster.tools import BY_NAME, TOOLS, ToolPage, ToolRail
@@ -54,7 +60,12 @@ class MainWindow(QMainWindow):
         self.setWindowIcon(app_icon())
 
         self.model_list = ModelList(project, on_change=self.refresh)
-        side = self.model_list
+        self.facts_card = FactsCard()
+        side = QWidget()
+        side_layout = QVBoxLayout(side)
+        side_layout.setContentsMargins(0, 0, 0, 0)
+        side_layout.addWidget(self.model_list, 1)
+        side_layout.addWidget(self.facts_card)
 
         self.viewport = Viewport()
         self.tool_rail = ToolRail()
@@ -129,11 +140,27 @@ class MainWindow(QMainWindow):
         self.splitter.setSizes([330, 600, 390])
         self.setCentralWidget(self.splitter)
 
-        self._status_label = QLabel("")
+        self._status_label = QLabel("")  # what the active tool wants next
+        self._selection_label = QLabel("")  # on the right: what is selected
+        self.unit_button = QToolButton()  # on the far right: the project unit, a drop-down
+        self.unit_button.setPopupMode(QToolButton.InstantPopup)
+        self.unit_button.setAutoRaise(True)
+        self.unit_button.setToolTip("Project unit (models are rescaled to keep their size)")
+        self.unit_actions = {}
+        unit_menu = QMenu(self.unit_button)
+        for unit in self.STL_UNITS:
+            action = unit_menu.addAction(unit.capitalize() + "s")
+            action.setCheckable(True)
+            action.triggered.connect(lambda c=False, u=unit: self.set_project_unit(u))
+            self.unit_actions[unit] = action
+        self.unit_button.setMenu(unit_menu)
         self.statusBar().addWidget(self._status_label, 1)
         self.statusBar().addPermanentWidget(self.measure_hint)
+        self.statusBar().addPermanentWidget(self._selection_label)
+        self.statusBar().addPermanentWidget(self.unit_button)
 
         self._build_menus()
+        self._build_toolbar()
         self.choose_tool("select")
         self.refresh()
 
@@ -177,7 +204,7 @@ class MainWindow(QMainWindow):
         for action in actions:
             edit.addAction(action)
             self.addAction(action)
-        shapes = self.menuBar().addMenu("Shapes")
+        shapes = self.menuBar().addMenu("Add")
         self.shape_actions = {}
         for kind, label in (("box", "Box"), ("sphere", "Sphere"), ("cylinder", "Cylinder"),
                             ("cone", "Cone"), ("pyramid", "Pyramid")):
@@ -197,6 +224,10 @@ class MainWindow(QMainWindow):
                                          triggered=lambda checked=False: self.viewport.reset_view())
         view.addAction(self.reset_view_action)
         self.addAction(self.reset_view_action)
+        self.fit_selection_action = QAction("Fit the view to the selection", self, shortcut="F",
+                                            triggered=lambda checked=False: self._fit_selection())
+        view.addAction(self.fit_selection_action)
+        self.addAction(self.fit_selection_action)
         view.addSeparator()
         self.view_actions = {}
         for name, label, key in (("front", "Front view", "1"), ("right", "Right view", "2"),
@@ -258,9 +289,79 @@ class MainWindow(QMainWindow):
             lambda checked: settings.update(single_triangle_picking=checked))
         tools.addAction(self.single_triangle_action)
         help_menu = self.menuBar().addMenu("Help")
+        self.command_search_action = QAction("Find a command…", self, shortcut="Ctrl+K",
+                                             triggered=lambda c=False: self.open_command_search())
+        help_menu.addAction(self.command_search_action)
+        self.addAction(self.command_search_action)
         help_menu.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
         self.about_action = QAction("About MeshMaster", self, triggered=lambda c=False: self._show_about())
         help_menu.addAction(self.about_action)
+
+    def _build_toolbar(self):
+        """The toolbar is made of the window's own actions, so a button does exactly what its menu item does."""
+        self.center_action = QAction("Center on the origin", self)  # comes in a later step
+        self.center_action.setEnabled(False)
+        self.lay_flat_action = QAction("Lay flat", self)  # comes in a later step
+        self.lay_flat_action.setEnabled(False)
+        shading = QActionGroup(self)
+        shading.setExclusionPolicy(QActionGroup.ExclusionPolicy.ExclusiveOptional)
+        self.shaded_action = QAction("Shaded", self, checkable=True, toolTip="Show the selection shaded",
+                                     triggered=lambda checked=False: self._set_selection_wireframe(False))
+        self.wire_action = QAction("Wire", self, checkable=True, toolTip="Show the selection as a wireframe",
+                                   triggered=lambda checked=False: self._set_selection_wireframe(True))
+        for action in (self.shaded_action, self.wire_action):
+            shading.addAction(action)
+        for action in (self.shaded_action, self.wire_action, self.center_action, self.lay_flat_action):
+            self.addAction(action)
+        front, top, right = (self.view_actions[n] for n in ("front", "top", "right"))
+        icons = {self.open_action: ("open", "Open"), self.save_action: ("save", "Save"),
+                 self.undo_action: ("undo", "Undo"), self.redo_action: ("redo", "Redo"),
+                 self.import_action: ("import", "Import"), self.export_action: ("export", "Export"),
+                 self.center_action: ("center", "Center"), self.lay_flat_action: ("lay_flat", "Lay flat"),
+                 self.group_action: ("group", "Group"), self.ungroup_action: ("ungroup", "Ungroup"),
+                 self.shaded_action: ("shaded", "Shaded"), self.wire_action: ("wire", "Wire"),
+                 front: ("front", "Front"), top: ("top", "Top"), right: ("right", "Right"),
+                 self.reset_view_action: ("fit", "Fit")}
+        for action, (name, text) in icons.items():
+            action.setIcon(action_icon(name))
+            action.setIconText(text)
+        self.toolbar = QToolBar("Toolbar", self)
+        self.toolbar.setMovable(False)
+        self.toolbar.setIconSize(QSize(20, 20))
+        groups = ((self.open_action, self.save_action, self.undo_action, self.redo_action),
+                  (self.import_action, self.export_action),
+                  (self.center_action, self.lay_flat_action),
+                  (self.group_action, self.ungroup_action),
+                  (self.shaded_action, self.wire_action),
+                  (front, top, right, self.reset_view_action))
+        with_text = {self.import_action, self.export_action, self.center_action, self.lay_flat_action,
+                     self.group_action, self.ungroup_action, self.shaded_action, self.wire_action,
+                     front, top, right, self.reset_view_action}
+        self.toolbar_actions = []
+        for index, group in enumerate(groups):
+            if index:
+                self.toolbar.addSeparator()
+            for action in group:
+                self.toolbar.addAction(action)
+                self.toolbar_actions.append(action)
+                if action in with_text:
+                    self.toolbar.widgetForAction(action).setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        self.addToolBar(self.toolbar)
+
+    def open_command_search(self):
+        """Ctrl+K: the popup that finds a command by name. Returns it (not modal)."""
+        self._command_search = CommandSearch(self)
+        self._command_search.show_over(self)
+        return self._command_search
+
+    def _fit_selection(self):
+        """F: bring the selection (its models and planes) into view; with nothing selected, fit everything."""
+        try:
+            center, size = self.project.selection_extent()
+        except ValueError:
+            self.viewport.reset_view()
+            return
+        self.viewport.fit_bounds(center - size / 2, center + size / 2)
 
     # ---- tools -------------------------------------------------------------
 
@@ -532,15 +633,20 @@ class MainWindow(QMainWindow):
     def export_each_to(self, folder, keep_groups=True, binary=True, unit=None):
         self.project.export_selection_separately(folder, binary=binary, keep_groups=keep_groups, unit=unit)
 
+    def set_project_unit(self, unit):
+        """Change the project unit; the models are rescaled to keep their size."""
+        if unit != self.project.unit:
+            self._run_file_action(lambda: self.project.set_unit(unit))
+            self.refresh()
+
     def _project_unit_dialog(self):
         units = list(self.STL_UNITS)
         current = units.index(self.project.unit) if self.project.unit in units else 0
         unit, ok = QInputDialog.getItem(self, "Project unit",
                                         "Unit the project is in (models are rescaled to keep their size):",
                                         units, current, False)
-        if ok and unit != self.project.unit:
-            self._run_file_action(lambda: self.project.set_unit(unit))
-            self.refresh()
+        if ok:
+            self.set_project_unit(unit)
 
     def _run_file_action(self, action):
         try:
@@ -874,15 +980,26 @@ class MainWindow(QMainWindow):
 
     def _update_status(self):
         summary = summarize(self.project, warn_mb=settings.get().size_warning_mb)
-        self._status_label.setText(format_status(summary))
-        self._status_label.setStyleSheet(theme.error_style() if summary["over_warning"] else theme.text_style())
+        self._status_label.setText(BY_NAME[self._tool].hint)
+        self._selection_label.setText(format_status(summary))
+        self._selection_label.setStyleSheet(theme.error_style() if summary["over_warning"] else theme.text_style())
+        self.unit_button.setText(f"{self.project.unit.capitalize()}s ▾")
+        for unit, action in self.unit_actions.items():
+            action.setChecked(unit == self.project.unit)
+        self.facts_card.show_facts(facts_for(self.project))
+        models = list(self.project.selection)
+        for action, wire in ((self.shaded_action, False), (self.wire_action, True)):
+            action.setEnabled(bool(models))
+            action.setChecked(bool(models) and all(m.wireframe == wire for m in models))
+
+    def _set_selection_wireframe(self, on):
+        """Show the selected models as a wireframe (on) or shaded (off)."""
+        for model in list(self.project.selection):
+            self.project.set_wireframe(model, on)
+        self.refresh()
 
     def _toggle_selection_wireframe(self):
         """The selected models go to wireframe, unless they all are already, in which case they go back to shaded."""
         models = list(self.project.selection)
-        if not models:
-            return
-        everything_wire = all(m.wireframe for m in models)
-        for model in models:
-            self.project.set_wireframe(model, not everything_wire)
-        self.refresh()
+        if models:
+            self._set_selection_wireframe(not all(m.wireframe for m in models))

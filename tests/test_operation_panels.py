@@ -176,10 +176,10 @@ def test_the_status_bar_shows_the_selection_facts(window):
     window.project.select([window.project.models[0]])
     window.refresh()
 
-    text = window.status_text()
+    text = window._selection_label.text()
 
-    assert "Selected: 1" in text
-    assert "Est. file size:" in text
+    assert "1 model" in text
+    assert "MB as STL" in text
 
 
 def test_the_right_panel_shows_one_tool_at_a_time(window):

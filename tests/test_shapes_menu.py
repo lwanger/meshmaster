@@ -28,14 +28,14 @@ def menu_texts(window, title):
 
 
 def test_the_add_plane_action_is_in_the_shapes_menu_not_the_edit_menu(window):
-    assert "Plane..." in menu_texts(window, "Shapes")
+    assert "Plane..." in menu_texts(window, "Add")
     assert not any("plane" in text.lower() for text in menu_texts(window, "Edit"))
 
 
 @pytest.mark.parametrize("kind, label", [("box", "Box"), ("sphere", "Sphere"), ("cylinder", "Cylinder"),
                                          ("cone", "Cone"), ("pyramid", "Pyramid")])
 def test_each_shape_in_the_shapes_menu_adds_that_shape(window, kind, label):
-    assert label in menu_texts(window, "Shapes")
+    assert label in menu_texts(window, "Add")
     before = len(window.project.models)
 
     window.shape_actions[kind].trigger()

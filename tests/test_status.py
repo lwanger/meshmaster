@@ -13,8 +13,8 @@ def test_the_summary_for_nothing_selected_has_no_size_or_watertight_value():
 
     summary = summarize(project)
 
-    assert summary["selected"] == 0
-    assert summary["polygons"] == 12
+    assert summary["models"] == 0
+    assert summary["triangles"] == 0
     assert summary["est_mb"] is None
 
 
@@ -65,17 +65,14 @@ def test_the_warning_flag_follows_the_size_threshold():
     assert summarize(project, warn_mb=0.01)["over_warning"] is True
 
 
-def test_the_status_line_reads_as_one_sentence_of_facts():
+def test_the_selection_summary_reads_as_one_line_of_facts():
     project = Project.new()
     box = project.add_shape("box")
     project.select([box])
 
     text = format_status(summarize(project))
 
-    assert "Unit: centimeter" in text
-    assert "Selected: 1" in text
-    assert "Polygons: 12" in text
-    assert "Est. file size:" in text
+    assert text == "1 model · 12 triangles · 0.00 MB as STL"
 
 
 
