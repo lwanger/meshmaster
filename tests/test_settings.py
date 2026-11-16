@@ -176,11 +176,11 @@ def test_the_size_warning_uses_the_size_warning_setting(window):
     window.project.select([window.project.add_shape("sphere")])
     settings.set_current(Settings(size_warning_mb=1))
     window.refresh()
-    assert window._status_label.styleSheet() == theme.error_style()
+    assert window._selection_label.styleSheet() == theme.error_style()
 
     settings.set_current(Settings(size_warning_mb=25))
     window.refresh()
-    assert window._status_label.styleSheet() == theme.text_style()
+    assert window._selection_label.styleSheet() == theme.text_style()
 
 
 def test_shapes_use_the_segments_setting_unless_overridden(monkeypatch):

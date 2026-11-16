@@ -149,7 +149,7 @@ def test_the_measurement_is_worked_out_from_the_selection_and_not_stored(tmp_pat
 
 # The measure section in the right pane and the lines in the 3D view.
 
-STATUS_EMPTY = "Select two faces (polygons) or planes to measure."
+STATUS_EMPTY = ""
 
 
 def test_the_status_line_shows_each_reading_in_its_color_and_the_project_unit(window):
@@ -193,7 +193,7 @@ def test_a_face_and_a_plane_show_the_gap_when_parallel_and_only_the_angle_otherw
     assert "Center to plane" not in window.measure_hint.text()
 
 
-def test_the_status_line_asks_for_two_faces_or_planes_when_there_are_not_two(window):
+def test_the_readings_are_empty_when_there_are_not_two_faces_or_planes(window):
     project = window.project
     window.refresh()
     assert window.measure_hint.text() == STATUS_EMPTY

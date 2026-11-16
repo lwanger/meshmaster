@@ -892,3 +892,21 @@ class Viewport(QtInteractor):
         self.camera_position = [tuple(position), tuple(focus), up]
         self._fit_clipping()
         self.render()
+
+    def fit_bounds(self, low, high):
+        """Move the camera along its view direction until the box from `low` to `high` fills the view."""
+        low, high = np.asarray(low, dtype=float), np.asarray(high, dtype=float)
+        center = (low + high) / 2
+        radius = max(float(np.linalg.norm(high - low)) / 2, 1e-6)
+        camera = self.renderer.GetActiveCamera()
+        direction = np.array(camera.GetPosition(), dtype=float) - np.array(camera.GetFocalPoint(), dtype=float)
+        norm = np.linalg.norm(direction)
+        direction = direction / norm if norm > 0 else np.array([0.0, 0.0, 1.0])
+        vertical = np.radians(camera.GetViewAngle()) / 2
+        aspect = self.width() / self.height() if self.width() > 0 and self.height() > 0 else 4 / 3
+        horizontal = np.arctan(np.tan(vertical) * aspect)
+        distance = radius / np.sin(min(vertical, horizontal)) * 1.1
+        camera.SetFocalPoint(*center)
+        camera.SetPosition(*(center + direction * distance))
+        self._fit_clipping()
+        self.render()
