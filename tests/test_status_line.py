@@ -64,3 +64,13 @@ def test_the_facts_card_follows_the_selection(make_window):
     window.refresh()
     assert not window.facts_card.isHidden()
     assert window.facts_card.texts()["Triangles"] == "12"
+
+
+def test_the_unit_selector_names_each_unit_in_plain_english(make_window):
+    from meshmaster.project import Project
+
+    window = make_window(Project.new())
+    names = [action.text() for action in window.unit_actions.values()]
+    assert sorted(names) == ["Centimeters", "Inches", "Millimeters"]
+    window.set_project_unit("inch")
+    assert window.unit_button.text() == "Inches ▾"

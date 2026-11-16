@@ -45,7 +45,7 @@ from meshmaster.project import Project
 from meshmaster.gizmo import Gizmo
 from meshmaster.icons import action_icon
 from meshmaster.icon import TASKBAR_RETRY_MS, app_icon, claim_taskbar_entry, give_window_our_icon, icon_pixmap
-from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
+from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_NAMES, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
 from meshmaster.preferences_dialog import PreferencesDialog
 from meshmaster.tools import BY_NAME, TOOLS, ToolPage, ToolRail, tool_icon
 from meshmaster.transform_panel import TransformPanel
@@ -72,6 +72,8 @@ class MainWindow(QMainWindow):
         side_layout.addWidget(self.facts_card)
 
         self.viewport = Viewport()
+        self.viewport.setAcceptDrops(False)  # dropped files reach the window, not the view's own loader
+        self.setAcceptDrops(True)
         self.tool_rail = ToolRail()
         self.tool_rail.chosen.connect(self.choose_tool)
         center = QWidget()
@@ -153,7 +155,7 @@ class MainWindow(QMainWindow):
         self.unit_actions = {}
         unit_menu = QMenu(self.unit_button)
         for unit in self.STL_UNITS:
-            action = unit_menu.addAction(unit.capitalize() + "s")
+            action = unit_menu.addAction(UNIT_NAMES[unit])
             action.setCheckable(True)
             action.triggered.connect(lambda c=False, u=unit: self.set_project_unit(u))
             self.unit_actions[unit] = action
@@ -496,16 +498,52 @@ class MainWindow(QMainWindow):
         """Work on a different project from now on (New and Open). Everything holding the project is handed
         the new one, and the window stops listening to the old one."""
         self._stop_listening()
-        self.project = new
-        for holder in (self.transform_panel, self.shape_panel, self.boolean_panel, self.split_panel,
-                       self.mirror_panel, self.array_panel, self.gizmo, self.model_list):
-            holder.project = new
+        old, self.project = self.project, new
+        # Everything the window keeps that works on the old project, found rather than listed, so a part
+        # added later cannot be left working on a project that is no longer shown.
+        for holder in list(vars(self).values()):
+            if holder is not self and getattr(holder, "project", None) is old:
+                holder.project = new
         self._listen()
         self.model_list.reset()
         self.refresh()
 
     def _listen(self):
         self._stop_listening = self.project.subscribe(self._on_project_changed)
+
+    # ---- files dropped on the window ------------------------------------------
+
+    DROPPABLE = (".stl", ".meshmaster")
+
+    def _dropped_paths(self, mime):
+        if not mime.hasUrls():
+            return []
+        paths = [url.toLocalFile() for url in mime.urls() if url.isLocalFile()]
+        return [p for p in paths if p.lower().endswith(self.DROPPABLE)]
+
+    def dragEnterEvent(self, event):
+        if self._dropped_paths(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event):
+        self.dragEnterEvent(event)
+
+    def dropEvent(self, event):
+        """STL files are imported, all at once; a project file is opened (after asking about unsaved work)."""
+        paths = self._dropped_paths(event.mimeData())
+        if not paths:
+            event.ignore()
+            return
+        event.acceptProposedAction()
+        projects = [p for p in paths if p.lower().endswith(self.PROJECT_SUFFIX)]
+        stls = [p for p in paths if p.lower().endswith(".stl")]
+        if projects:
+            if self._resolve_unsaved():
+                self._run_file_action(lambda: self.open_project_from(projects[0]))
+            return
+        self.import_stl_files(stls)
 
     def _on_project_changed(self, what):
         """A change the window did not make itself (a script, a panel, undo) still shows: the window waits
@@ -1040,7 +1078,7 @@ class MainWindow(QMainWindow):
         self._status_label.setText(BY_NAME[self._tool].hint)
         self._selection_label.setText(format_status(summary))
         self._selection_label.setStyleSheet(theme.error_style() if summary["over_warning"] else theme.text_style())
-        self.unit_button.setText(f"{self.project.unit.capitalize()}s ▾")
+        self.unit_button.setText(f"{UNIT_NAMES[self.project.unit]} ▾")
         for unit, action in self.unit_actions.items():
             action.setChecked(unit == self.project.unit)
         self.facts_card.show_facts(facts_for(self.project))

@@ -9,9 +9,8 @@ from PySide6.QtWidgets import (
 
 from meshmaster import settings
 from meshmaster.project import UNIT_TO_CM
-from meshmaster.status import UNIT_SHORT, estimate_stl_bytes
+from meshmaster.status import UNIT_NAMES, UNIT_SHORT, estimate_stl_bytes
 
-UNIT_NAMES = {"millimeter": "Millimeters", "centimeter": "Centimeters", "inch": "Inches"}
 PREVIEW_FILES = 3  # file names listed before "and N more"
 
 

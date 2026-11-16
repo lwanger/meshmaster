@@ -32,6 +32,7 @@ def summarize(project, warn_mb=25.0):
 
 
 UNIT_SHORT = {"millimeter": "mm", "centimeter": "cm", "inch": "in"}
+UNIT_NAMES = {"millimeter": "Millimeters", "centimeter": "Centimeters", "inch": "Inches"}  # for menus and boxes
 MEASURE_WIDTH_SAMPLE = "Angle 180.0°   Minimum 999.99 cm   Maximum 999.99 cm   Center to center 999.99 cm"
 
 

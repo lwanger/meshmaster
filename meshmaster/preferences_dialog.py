@@ -4,7 +4,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QF
                                QListWidget, QPushButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from meshmaster import settings
-from meshmaster.file_actions import UNIT_NAMES
+from meshmaster.status import UNIT_NAMES
 
 THEME_NAMES = (("light", "Light"), ("dark", "Dark"), ("system", "Match system"))
 
