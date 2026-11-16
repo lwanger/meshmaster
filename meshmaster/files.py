@@ -1,0 +1,133 @@
+"""Project files: a zip of project.json and one exact geometry file per model.
+
+Reading gives the pieces a Project is built from; writing takes them from a Project. Project.open and
+Project.save are the way in; this module only knows the file."""
+import io
+import json
+import re
+import zipfile
+from pathlib import Path
+
+import numpy as np
+from smlibpy import Mesh
+
+from meshmaster.model import Group, Model, Plane
+
+# Written into every project file; a file with a higher number is from a newer MeshMaster.
+# 1: one JSON text file (MeshMaster 0.1). 2: a zip of project.json and one geometry file per model.
+FILE_FORMAT = 2
+
+
+class ProjectFileError(ValueError):
+    """A project file that cannot be opened. The message is written for the person opening it."""
+
+
+def read(path, project):
+    """Fill the empty `project` from the file at `path`. Raises ProjectFileError with a message for the person
+    opening it when the file is not a project MeshMaster can open."""
+    name = Path(path).name
+    if not zipfile.is_zipfile(path):
+        raise ProjectFileError(_why_not_a_project(path, name))
+    try:
+        with zipfile.ZipFile(path) as archive:
+            if "project.json" not in archive.namelist():
+                raise ProjectFileError(f"{name} is not a MeshMaster project.")
+            data = json.loads(archive.read("project.json"))
+            if not isinstance(data, dict):
+                raise ProjectFileError(f"{name} is not a MeshMaster project.")
+            if data.get("format", 0) > FILE_FORMAT:
+                raise ProjectFileError(f"{name} was saved by a newer version of MeshMaster, "
+                                       "so this version cannot open it.")
+            _fill(project, data, archive, name)
+    except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise ProjectFileError(f"{name} is not a complete MeshMaster project (damaged: {error}).") from error
+    return project
+
+
+def _fill(project, data, archive, name):
+    try:
+        project.unit = data["unit"]
+        project.models = [_model_from(entry, archive) for entry in data["models"]]
+        project.groups = [Group(g["name"], [project.models[i] for i in g["members"]])
+                          for g in data.get("groups", [])]
+        project.transform_groups = data.get("transform_groups", True)
+        project.selection = [project.models[i] for i in data["selection"]]
+        project.scripts = data.get("scripts", {})
+        project.planes = [plane_from_file(p, i) for i, p in enumerate(data.get("planes", []))]
+    except ProjectFileError:
+        raise
+    except (KeyError, IndexError, TypeError, ValueError, OSError, zipfile.BadZipFile) as error:
+        raise ProjectFileError(f"{name} is not a complete MeshMaster project "
+                               f"(missing or damaged: {error}).") from error
+
+
+def write(path, project):
+    """Write the project's models, groups, names, units, selection, scripts and planes. Undo history is not
+    saved. The same project saved twice gives the same bytes."""
+    selection = [i for i, m in enumerate(project.models) if any(m is x for x in project.selection)]
+    index = {id(m): i for i, m in enumerate(project.models)}
+    groups = [{"name": g.name, "members": [index[id(m)] for m in g.members if id(m) in index]}
+              for g in project.groups]
+    files = {f"models/{i + 1}.npz": model for i, model in enumerate(project.models)}
+    data = {"format": FILE_FORMAT, "app": f"MeshMaster {_app_version()}", "unit": project.unit,
+            "models": [{"file": file, "name": m.name, "load_unit": m.load_unit, "hidden": m.hidden,
+                        "wireframe": m.wireframe} for file, m in files.items()],
+            "selection": selection,
+            "scripts": project.scripts, "groups": groups, "transform_groups": project.transform_groups,
+            "planes": [{"origin": [float(v) for v in p.origin], "normal": [float(v) for v in p.normal],
+                        "name": p.base, "renamed": p.renamed, "hidden": p.hidden} for p in project.planes]}
+    with zipfile.ZipFile(path, "w") as archive:
+        _write_entry(archive, "project.json", json.dumps(data, indent=1))
+        for file, model in files.items():
+            _write_entry(archive, file, _geometry_bytes(model))
+
+
+def _why_not_a_project(path, name):
+    """The message for a file that is not a zip: a project from MeshMaster 0.1, or not a project at all."""
+    try:
+        data = json.loads(Path(path).read_text())
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+        return f"{name} is not a MeshMaster project."
+    if isinstance(data, dict) and "unit" in data:
+        return (f"{name} was saved by MeshMaster 0.1, whose project files this version cannot open. "
+                "Open it in MeshMaster 0.1 and export the models as STL, then import them here.")
+    return f"{name} is not a MeshMaster project."
+
+
+def _app_version():
+    from meshmaster import __version__  # here, not at the top, so this module loads on its own
+
+    return __version__
+
+
+def _geometry_bytes(model):
+    """A model's exact vertices and triangles, as a NumPy archive."""
+    buffer = io.BytesIO()
+    np.savez(buffer, vertices=np.asarray(model.mesh.vertices), triangles=np.asarray(model.mesh.triangles))
+    return buffer.getvalue()
+
+
+def _model_from(entry, archive):
+    data = np.load(io.BytesIO(archive.read(entry["file"])))
+    return Model(Mesh(data["vertices"], data["triangles"]), entry["load_unit"], bool(entry["hidden"]),
+                 entry["name"], bool(entry["wireframe"]))
+
+
+def _write_entry(archive, name, content):
+    """Write one file into the zip with a fixed date, so saving the same project twice gives the same bytes."""
+    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+    info.compress_type = zipfile.ZIP_DEFLATED
+    archive.writestr(info, content)
+
+
+def plane_from_file(data, index):
+    """A plane from the file: a point and a normal, or the older axis and offset."""
+    name = data.get("name") or f"Plane {index + 1}"
+    hidden = data.get("hidden", False)
+    renamed = data.get("renamed")
+    if renamed is None:  # saved before automatic names: a name with its label in brackets was automatic
+        match = re.fullmatch(r"(Plane \d+)(?: \(.*\))?", name)
+        name, renamed = (match.group(1), False) if match else (name, True)
+    if "origin" in data:
+        return Plane.at(data["origin"], data["normal"], name, hidden, renamed)
+    return Plane(data["axis"], data["offset"], name, hidden, renamed)

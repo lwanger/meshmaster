@@ -134,7 +134,7 @@ def test_a_plane_saved_with_its_label_in_the_name_opens_as_automatic(tmp_path):
     reopened = Project.open(path)
     assert not reopened.planes[0].renamed
 
-    from meshmaster.project import _plane_from_file
-    legacy = _plane_from_file({"axis": "z", "offset": 1.0, "name": "Plane 1 (XY at z = 1.00)"}, 0)
+    from meshmaster.files import plane_from_file
+    legacy = plane_from_file({"axis": "z", "offset": 1.0, "name": "Plane 1 (XY at z = 1.00)"}, 0)
     assert legacy.name == "Plane 1 (XY at z = 1.00)"
     assert not legacy.renamed

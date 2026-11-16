@@ -1,0 +1,90 @@
+"""The things a project holds: models, planes and groups, and the units a model can be in."""
+import numpy as np
+
+UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
+
+
+class Model:
+    def __init__(self, mesh, load_unit="centimeter", hidden=False, name="Model", wireframe=False):
+        self.mesh = mesh
+        self.load_unit = load_unit
+        self.hidden = hidden
+        self.name = name
+        self.wireframe = wireframe  # shown as a wireframe in the viewport rather than shaded
+
+    @property
+    def triangles(self):
+        return self.mesh.vertices[self.mesh.triangles]
+
+
+class Plane:
+    """A cutting plane: a point on it and its unit normal. Planes made from XY, XZ or YZ and an offset
+    are axis-aligned; a plane whose normal is not along an axis is described as transformed."""
+
+    LABELS = {"z": "XY", "y": "XZ", "x": "YZ"}
+
+    def __init__(self, axis, offset, name="Plane", hidden=False, renamed=False):
+        normal = np.zeros(3)
+        normal["xyz".index(axis)] = 1.0
+        origin = np.zeros(3)
+        origin["xyz".index(axis)] = float(offset)
+        self._set(origin, normal, name, hidden, renamed)
+
+    @classmethod
+    def at(cls, origin, normal, name="Plane", hidden=False, renamed=False):
+        plane = cls.__new__(cls)
+        normal = np.asarray(normal, dtype=float)
+        plane._set(np.asarray(origin, dtype=float), normal / np.linalg.norm(normal), name, hidden, renamed)
+        return plane
+
+    def _set(self, origin, normal, name, hidden, renamed=False):
+        self.origin = origin
+        self.normal = normal
+        self.base = name      # "Plane 2", until the plane is renamed
+        self.renamed = renamed
+        self.hidden = hidden
+
+    @property
+    def name(self):
+        """The name shown in the list. Until the plane is renamed it follows the plane's geometry."""
+        return self.base if self.renamed else f"{self.base} ({self.describe()})"
+
+    @name.setter
+    def name(self, value):
+        self.base = value
+        self.renamed = True
+
+    @property
+    def axis(self):
+        """The axis the normal lies along, or None when the plane is transformed."""
+        for index in range(3):
+            unit = np.zeros(3)
+            unit[index] = 1.0
+            if np.allclose(np.abs(self.normal), unit, atol=1e-9):
+                return "xyz"[index]
+        return None
+
+    @property
+    def label(self):
+        return self.LABELS[self.axis] if self.axis else None
+
+    @property
+    def offset(self):
+        """Where the plane crosses its axis (aligned planes only; others use the distance from the origin)."""
+        if self.axis:
+            return float(self.origin["xyz".index(self.axis)])
+        return float(self.origin @ self.normal)
+
+    def describe(self):
+        if self.axis is None:
+            return "transformed"
+        return f"{self.label} at {self.axis} = {self.offset:.2f}"
+
+    def copy(self, name, hidden=None):
+        return Plane.at(self.origin.copy(), self.normal.copy(), name, self.hidden if hidden is None else hidden)
+
+
+class Group:
+    def __init__(self, name, members=None):
+        self.name = name
+        self.members = list(members or [])

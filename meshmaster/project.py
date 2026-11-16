@@ -1,172 +1,16 @@
-import io
-import json
-import re
-import zipfile
 from pathlib import Path
 
 import numpy as np
 from smlibpy import Mesh, export_stl, import_stl
 
-from meshmaster import faces, geometry, settings, shapes
+from meshmaster import faces, files, geometry, naming, settings, shapes
 from meshmaster.booleans import combine
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
+from meshmaster.files import FILE_FORMAT, ProjectFileError  # noqa: F401  (imported from here elsewhere)
 from meshmaster.measure import face_item, measure, plane_item
+from meshmaster.model import UNIT_TO_CM, Group, Model, Plane  # noqa: F401  (imported from here elsewhere)
 from meshmaster.selection import Face, Selection, Vertex
 from meshmaster.shells import overlapping_shells
-
-UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
-# Written into every project file; a file with a higher number is from a newer MeshMaster.
-# 1: one JSON text file (MeshMaster 0.1). 2: a zip of project.json and one geometry file per model.
-FILE_FORMAT = 2
-
-
-class ProjectFileError(ValueError):
-    """A project file that cannot be opened. The message is written for the person opening it."""
-
-
-def _why_not_a_project(path, name):
-    """The message for a file that is not a zip: a project from MeshMaster 0.1, or not a project at all."""
-    try:
-        data = json.loads(Path(path).read_text())
-    except (json.JSONDecodeError, UnicodeDecodeError, OSError):
-        return f"{name} is not a MeshMaster project."
-    if isinstance(data, dict) and "unit" in data:
-        return (f"{name} was saved by MeshMaster 0.1, whose project files this version cannot open. "
-                "Open it in MeshMaster 0.1 and export the models as STL, then import them here.")
-    return f"{name} is not a MeshMaster project."
-
-
-def _app_version():
-    from meshmaster import __version__  # here, not at the top, so this module loads on its own
-
-    return __version__
-
-
-class Model:
-    def __init__(self, mesh, load_unit="centimeter", hidden=False, name="Model", wireframe=False):
-        self.mesh = mesh
-        self.load_unit = load_unit
-        self.hidden = hidden
-        self.name = name
-        self.wireframe = wireframe  # shown as a wireframe in the viewport rather than shaded
-
-    @property
-    def triangles(self):
-        return self.mesh.vertices[self.mesh.triangles]
-
-
-def _geometry_bytes(model):
-    """A model's exact vertices and triangles, as a NumPy archive."""
-    buffer = io.BytesIO()
-    np.savez(buffer, vertices=np.asarray(model.mesh.vertices), triangles=np.asarray(model.mesh.triangles))
-    return buffer.getvalue()
-
-
-def _model_from(entry, archive):
-    data = np.load(io.BytesIO(archive.read(entry["file"])))
-    return Model(Mesh(data["vertices"], data["triangles"]), entry["load_unit"], bool(entry["hidden"]),
-                 entry["name"], bool(entry["wireframe"]))
-
-
-def _write_entry(archive, name, content):
-    """Write one file into the zip with a fixed date, so saving the same project twice gives the same bytes."""
-    info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
-    info.compress_type = zipfile.ZIP_DEFLATED
-    archive.writestr(info, content)
-
-
-def _named_plane(plane, existing):
-    """Give a new plane its default name, "Plane 2". Its shown name adds what it is, e.g. "Plane 2 (XZ at y = 10.00)"."""
-    plane.base = f"Plane {_next_number('Plane', existing)}"
-    plane.renamed = False
-    return plane
-
-
-class Plane:
-    """A cutting plane: a point on it and its unit normal. Planes made from XY, XZ or YZ and an offset
-    are axis-aligned; a plane whose normal is not along an axis is described as transformed."""
-
-    LABELS = {"z": "XY", "y": "XZ", "x": "YZ"}
-
-    def __init__(self, axis, offset, name="Plane", hidden=False, renamed=False):
-        normal = np.zeros(3)
-        normal["xyz".index(axis)] = 1.0
-        origin = np.zeros(3)
-        origin["xyz".index(axis)] = float(offset)
-        self._set(origin, normal, name, hidden, renamed)
-
-    @classmethod
-    def at(cls, origin, normal, name="Plane", hidden=False, renamed=False):
-        plane = cls.__new__(cls)
-        normal = np.asarray(normal, dtype=float)
-        plane._set(np.asarray(origin, dtype=float), normal / np.linalg.norm(normal), name, hidden, renamed)
-        return plane
-
-    def _set(self, origin, normal, name, hidden, renamed=False):
-        self.origin = origin
-        self.normal = normal
-        self.base = name      # "Plane 2", until the plane is renamed
-        self.renamed = renamed
-        self.hidden = hidden
-
-    @property
-    def name(self):
-        """The name shown in the list. Until the plane is renamed it follows the plane's geometry."""
-        return self.base if self.renamed else f"{self.base} ({self.describe()})"
-
-    @name.setter
-    def name(self, value):
-        self.base = value
-        self.renamed = True
-
-    @property
-    def axis(self):
-        """The axis the normal lies along, or None when the plane is transformed."""
-        for index in range(3):
-            unit = np.zeros(3)
-            unit[index] = 1.0
-            if np.allclose(np.abs(self.normal), unit, atol=1e-9):
-                return "xyz"[index]
-        return None
-
-    @property
-    def label(self):
-        return self.LABELS[self.axis] if self.axis else None
-
-    @property
-    def offset(self):
-        """Where the plane crosses its axis (aligned planes only; others use the distance from the origin)."""
-        if self.axis:
-            return float(self.origin["xyz".index(self.axis)])
-        return float(self.origin @ self.normal)
-
-    def describe(self):
-        if self.axis is None:
-            return "transformed"
-        return f"{self.label} at {self.axis} = {self.offset:.2f}"
-
-    def copy(self, name, hidden=None):
-        return Plane.at(self.origin.copy(), self.normal.copy(), name, self.hidden if hidden is None else hidden)
-
-
-def _plane_from_file(data, index):
-    """A plane from the file: a point and a normal, or the older axis and offset."""
-    name = data.get("name") or f"Plane {index + 1}"
-    hidden = data.get("hidden", False)
-    renamed = data.get("renamed")
-    if renamed is None:  # saved before automatic names: a name with its label in brackets was automatic
-        match = re.fullmatch(r"(Plane \d+)(?: \(.*\))?", name)
-        name, renamed = (match.group(1), False) if match else (name, True)
-    if "origin" in data:
-        return Plane.at(data["origin"], data["normal"], name, hidden, renamed)
-    return Plane(data["axis"], data["offset"], name, hidden, renamed)
-
-
-class Group:
-    def __init__(self, name, members=None):
-        self.name = name
-        self.members = list(members or [])
-
 
 # Booleans on more triangles than the boolean_warning_triangles setting are warned about before they start:
 # they can take a long time. This is the setting's built-in value, kept as a name for code that refers to it.
@@ -198,51 +42,6 @@ def _outward(model):
     return Mesh(mesh.vertices, mesh.triangles[:, [0, 2, 1]])
 
 
-def _unique_name(name, taken):
-    """The name itself if no model has it, else "name 2", "name 3" and so on."""
-    names = {m.name for m in taken}
-    candidate, k = name, 2
-    while candidate in names:
-        candidate = f"{name} {k}"
-        k += 1
-    return candidate
-
-
-def _safe_filename(name):
-    return re.sub(r'[\\/:*?"<>|]', "_", name)
-
-
-def _copy_name(name, taken):
-    """A numbered name ("Sphere 1") gets the next number for its prefix; any other name gets " copy", then " copy 2" etc."""
-    base = re.sub(r"( copy( \d+)?)+$", "", name)
-    match = re.fullmatch(r"(.+) (\d+)", base)
-    if match:
-        return f"{match.group(1)} {_next_number(match.group(1), taken)}"
-    names = {m.name for m in taken}
-    candidate, k = f"{base} copy", 2
-    while candidate in names:
-        candidate = f"{base} copy {k}"
-        k += 1
-    return candidate
-
-
-def _next_number(prefix, items):
-    numbers = []
-    for item in items:
-        match = re.fullmatch(re.escape(prefix) + r" (\d+)(?: \(.*\))?", item.name)
-        if match:
-            numbers.append(int(match.group(1)))
-    return max(numbers, default=0) + 1
-
-
-def _array_name(name, taken):
-    """Name for an array copy: the source's name with the next number ("Sphere 3"). A name with no number
-    counts on from 2 ("endcap 2"), since the source itself is the first."""
-    match = re.fullmatch(r"(.+) (\d+)", name)
-    base = match.group(1) if match else name
-    return f"{base} {max(_next_number(base, taken), 2)}"
-
-
 class Project:
     def __init__(self):
         self.unit = "centimeter"
@@ -272,40 +71,8 @@ class Project:
 
     @classmethod
     def open(cls, path):
-        name = Path(path).name
-        if not zipfile.is_zipfile(path):
-            raise ProjectFileError(_why_not_a_project(path, name))
-        try:
-            with zipfile.ZipFile(path) as archive:
-                if "project.json" not in archive.namelist():
-                    raise ProjectFileError(f"{name} is not a MeshMaster project.")
-                data = json.loads(archive.read("project.json"))
-                if not isinstance(data, dict):
-                    raise ProjectFileError(f"{name} is not a MeshMaster project.")
-                if data.get("format", 0) > FILE_FORMAT:
-                    raise ProjectFileError(f"{name} was saved by a newer version of MeshMaster, "
-                                           "so this version cannot open it.")
-                return cls._from_manifest(data, archive, name)
-        except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError) as error:
-            raise ProjectFileError(f"{name} is not a complete MeshMaster project (damaged: {error}).") from error
-
-    @classmethod
-    def _from_manifest(cls, data, archive, name):
-        try:
-            project = cls()
-            project.unit = data["unit"]
-            project.models = [_model_from(entry, archive) for entry in data["models"]]
-            project.groups = [Group(g["name"], [project.models[i] for i in g["members"]])
-                              for g in data.get("groups", [])]
-            project.transform_groups = data.get("transform_groups", True)
-            project.selection = [project.models[i] for i in data["selection"]]
-            project.scripts = data.get("scripts", {})
-            project.planes = [_plane_from_file(p, i) for i, p in enumerate(data.get("planes", []))]
-        except ProjectFileError:
-            raise
-        except (KeyError, IndexError, TypeError, ValueError, OSError, zipfile.BadZipFile) as error:
-            raise ProjectFileError(f"{name} is not a complete MeshMaster project "
-                                   f"(missing or damaged: {error}).") from error
+        """The project saved at `path`. Raises ProjectFileError, with a message for the person, when it cannot."""
+        project = files.read(path, cls())
         project.dirty = False
         return project
 
@@ -373,7 +140,7 @@ class Project:
         before = self._snapshot()
         copies = []
         for plane in targets:
-            copy = _named_plane(plane.copy(plane.base), self.planes + copies)
+            copy = naming.named_plane(plane.copy(plane.base), self.planes + copies)
             copies.append(copy)
         self.planes.extend(copies)
         self.plane_selection = copies
@@ -652,7 +419,7 @@ class Project:
         result = Mesh(np.asarray(vertices), np.asarray(triangles))
         # The result is wireframe only when every model that went into it was; otherwise it is shaded.
         wireframe = all(m.wireframe for m in plan.models)
-        new = Model(result, load_unit=self.unit, name=f"{label} {_next_number(label, self.models)}",
+        new = Model(result, load_unit=self.unit, name=f"{label} {naming.next_number(label, self.models)}",
                     wireframe=wireframe)
         if not plan.keep_originals:
             self._remove_models(plan.models)
@@ -696,7 +463,7 @@ class Project:
                     offset = np.array([i, j, k], dtype=float) * step
                     for model in originals:
                         # Copies count on from the source's number: "Sphere 3", "endcap 2".
-                        name = _array_name(model.name, self.models + copies)
+                        name = naming.array_name(model.name, self.models + copies)
                         new = Model(Mesh(model.mesh.vertices + offset, model.mesh.triangles),
                                     load_unit=model.load_unit, name=name,
                                     hidden=model.hidden, wireframe=model.wireframe)
@@ -711,13 +478,13 @@ class Project:
     def add_plane(self, axis, offset):
         if axis not in ("x", "y", "z"):
             raise ValueError("A plane's axis must be x, y or z.")
-        return self._add(_named_plane(Plane(axis, offset), self.planes))
+        return self._add(naming.named_plane(Plane(axis, offset), self.planes))
 
     def add_plane_at(self, origin, normal):
         """Add a plane through a point with a normal, which need not be along an axis."""
         if not np.linalg.norm(np.asarray(normal, dtype=float)):
             raise ValueError("A plane needs a normal.")
-        return self._add(_named_plane(Plane.at(origin, normal), self.planes))
+        return self._add(naming.named_plane(Plane.at(origin, normal), self.planes))
 
     def _add(self, plane):
         before = self._snapshot()
@@ -879,22 +646,7 @@ class Project:
 
     def save(self, path):
         """Write the current models, groups, names, units and selection. Undo history is not saved."""
-        selection = [i for i, m in enumerate(self.models) if any(m is x for x in self.selection)]
-        index = {id(m): i for i, m in enumerate(self.models)}
-        groups = [{"name": g.name, "members": [index[id(m)] for m in g.members if id(m) in index]}
-                  for g in self.groups]
-        files = {f"models/{i + 1}.npz": model for i, model in enumerate(self.models)}
-        data = {"format": FILE_FORMAT, "app": f"MeshMaster {_app_version()}", "unit": self.unit,
-                "models": [{"file": file, "name": m.name, "load_unit": m.load_unit, "hidden": m.hidden,
-                            "wireframe": m.wireframe} for file, m in files.items()],
-                "selection": selection,
-                "scripts": self.scripts, "groups": groups, "transform_groups": self.transform_groups,
-                "planes": [{"origin": [float(v) for v in p.origin], "normal": [float(v) for v in p.normal],
-                            "name": p.base, "renamed": p.renamed, "hidden": p.hidden} for p in self.planes]}
-        with zipfile.ZipFile(path, "w") as archive:
-            _write_entry(archive, "project.json", json.dumps(data, indent=1))
-            for file, model in files.items():
-                _write_entry(archive, file, _geometry_bytes(model))
+        files.write(path, self)
         self.dirty = False
         self._saved_top = self._undo[-1] if self._undo else None
         self._display_changed = False
@@ -924,7 +676,7 @@ class Project:
         """Add an already-read STL mesh whose numbers are in `unit`, converted to the project's unit."""
         factor = UNIT_TO_CM[unit] / UNIT_TO_CM[self.unit]
         before = self._snapshot()
-        model = Model(mesh.scale(factor), load_unit=unit, name=_unique_name(name, self.models))
+        model = Model(mesh.scale(factor), load_unit=unit, name=naming.unique_name(name, self.models))
         self.models.append(model)
         self._commit(before)
         return model
@@ -955,7 +707,7 @@ class Project:
         label = kind.capitalize()
         before = self._snapshot()
         model = Model(Mesh(vertices, triangles), load_unit=self.unit,
-                      name=f"{label} {_next_number(label, self.models)}")
+                      name=f"{label} {naming.next_number(label, self.models)}")
         self.models.append(model)
         self.selection = [model]
         self._commit(before)
@@ -972,7 +724,7 @@ class Project:
     def _copy_model(self, model, taken=None):
         taken = self.models if taken is None else taken
         return Model(Mesh(model.mesh.vertices.copy(), model.mesh.triangles.copy()),
-                     load_unit=model.load_unit, hidden=model.hidden, name=_copy_name(model.name, taken),
+                     load_unit=model.load_unit, hidden=model.hidden, name=naming.copy_name(model.name, taken),
                      wireframe=model.wireframe)
 
     def group(self, models=None, name=None):
@@ -985,7 +737,7 @@ class Project:
             if old is not None:
                 old.members = [m for m in old.members if m is not model]
         self.groups = [g for g in self.groups if g.members]
-        group = Group(name or f"Group {_next_number('Group', self.groups)}", models)
+        group = Group(name or f"Group {naming.next_number('Group', self.groups)}", models)
         self.groups.append(group)
         self._commit(before)
         return group
@@ -1080,7 +832,7 @@ class Project:
         self.models.extend(model_copies)
         plane_copies = []
         for p in self.plane_selection:
-            plane_copies.append(_named_plane(p.copy(p.base), self.planes + plane_copies))
+            plane_copies.append(naming.named_plane(p.copy(p.base), self.planes + plane_copies))
         self.planes.extend(plane_copies)
         self.selection = model_copies
         self.plane_selection = plane_copies
@@ -1110,7 +862,7 @@ class Project:
         for m in group.members:
             copies.append(self._copy_model(m, taken=self.models + copies))
         self.models.extend(copies)
-        new_group = Group(f"Group {_next_number('Group', self.groups)}", copies)
+        new_group = Group(f"Group {naming.next_number('Group', self.groups)}", copies)
         self.groups.append(new_group)
         self.selection = copies
         self._commit(before)
@@ -1147,9 +899,9 @@ class Project:
         units += [(m.name, [m]) for m in self.selection if id(m) not in handled]
         files, used = [], set()
         for name, models in units:
-            stem, k = _safe_filename(name), 2
+            stem, k = naming.safe_filename(name), 2
             while stem in used:
-                stem = f"{_safe_filename(name)} {k}"
+                stem = f"{naming.safe_filename(name)} {k}"
                 k += 1
             used.add(stem)
             files.append((stem, models))
