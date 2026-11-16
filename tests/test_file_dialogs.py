@@ -224,7 +224,7 @@ def test_exporting_with_nothing_selected_warns_instead_of_opening_the_box(make_w
 
     window.export_action.trigger()
 
-    assert shown == ["nothing selected to export"]
+    assert shown == ["Select the models to export first."]
 
 
 # ---- Import ------------------------------------------------------------------------------------------

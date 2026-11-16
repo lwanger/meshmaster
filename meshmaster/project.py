@@ -1006,6 +1006,30 @@ class Project:
         self.groups = [g for g in self.groups if g.members]
         self._commit(before)
 
+    def move_to_group(self, model, group):
+        """Put a model into an existing group, taking it out of the group it was in. A group left with no
+        members goes away."""
+        if not any(g is group for g in self.groups):
+            raise ValueError("that group is not in the project")
+        if any(m is model for m in group.members):
+            return  # already there, so there is nothing to undo
+        before = self._snapshot()
+        for old in self.groups:
+            old.members = [m for m in old.members if m is not model]
+        group.members.append(model)
+        self.groups = [g for g in self.groups if g.members]
+        self._commit(before)
+
+    def remove_from_group(self, model):
+        """Take a model out of its group, if it is in one. A group left with no members goes away."""
+        if self.group_of(model) is None:
+            return
+        before = self._snapshot()
+        for group in self.groups:
+            group.members = [m for m in group.members if m is not model]
+        self.groups = [g for g in self.groups if g.members]
+        self._commit(before)
+
     def rename_model(self, model, name):
         if not name.strip():
             raise ValueError("a name cannot be empty")

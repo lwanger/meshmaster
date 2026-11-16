@@ -321,7 +321,7 @@ def test_clicking_a_model_in_the_viewport_selects_it(spaced_window):
     click(spaced_window, x, y)
 
     assert spaced_window.project.selection == [spaced_window.project.models[1]]
-    assert spaced_window._rows[1].check.isChecked()
+    assert spaced_window.row_selected_states()[1]
 
 
 def test_ctrl_click_adds_a_model_to_the_selection(spaced_window):

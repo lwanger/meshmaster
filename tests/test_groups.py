@@ -198,3 +198,72 @@ def test_duplicating_a_copy_numbers_it_instead_of_adding_copy_copy():
     project.duplicate()
 
     assert [m.name for m in project.models] == ["Sphere 1", "Sphere 2", "Sphere 3"]
+
+
+def test_move_to_group_puts_a_model_in_that_group_and_undo_takes_it_back():
+    project, a, b = two_boxes_ten_apart()
+    group = project.group([a])
+
+    project.move_to_group(b, group)
+
+    assert group.members == [a, b]
+    project.undo()
+    assert group.members == [a]
+    assert project.group_of(b) is None
+
+
+def test_move_to_group_takes_the_model_out_of_its_old_group_and_drops_an_emptied_group():
+    project, a, b = two_boxes_ten_apart()
+    first = project.group([a])
+    second = project.group([b])
+
+    project.move_to_group(a, second)
+
+    assert project.groups == [second]
+    assert second.members == [b, a]
+    project.undo()
+    assert project.groups == [first, second]
+    assert first.members == [a]
+
+
+def test_move_to_the_group_it_is_already_in_changes_nothing():
+    project, a, b = two_boxes_ten_apart()
+    group = project.group([a, b])
+    steps = len(project._undo)
+
+    project.move_to_group(a, group)
+
+    assert group.members == [a, b]
+    assert len(project._undo) == steps
+
+
+def test_remove_from_group_leaves_the_model_ungrouped_and_undo_restores_it():
+    project, a, b = two_boxes_ten_apart()
+    group = project.group([a, b])
+
+    project.remove_from_group(a)
+
+    assert group.members == [b]
+    assert project.group_of(a) is None
+    project.undo()
+    assert group.members == [a, b]
+
+
+def test_removing_the_last_member_removes_the_group():
+    project, a, b = two_boxes_ten_apart()
+    group = project.group([a])
+
+    project.remove_from_group(a)
+
+    assert project.groups == []
+    project.undo()
+    assert project.groups == [group]
+
+
+def test_remove_from_group_on_an_ungrouped_model_changes_nothing():
+    project, a, b = two_boxes_ten_apart()
+    steps = len(project._undo)
+
+    project.remove_from_group(a)
+
+    assert len(project._undo) == steps

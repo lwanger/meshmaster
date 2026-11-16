@@ -25,7 +25,7 @@ def test_clicking_a_model_name_selects_only_that_model(window):
     window.project.select([first, second])
     window.refresh()
 
-    window._rows[window.model_rows().index(second.name)].label.clicked.emit()
+    window.click_row(window.model_rows().index(second.name))
 
     assert window.project.selection == [second]
     assert window.model_rows()  # the list is still there

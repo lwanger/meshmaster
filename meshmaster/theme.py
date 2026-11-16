@@ -31,6 +31,7 @@ class Theme:
     icon: str
     separator: str
     hint_background: str
+    list_selection: str
 
 
 LIGHT = Theme(
@@ -56,6 +57,7 @@ LIGHT = Theme(
     icon="#3d4450",
     separator="black",
     hint_background="rgba(255, 255, 255, 200)",
+    list_selection="#d3e3f8",
 )
 
 current = LIGHT

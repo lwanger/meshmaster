@@ -1,12 +1,10 @@
 """The MeshMaster window. All operations go through the Project; this file only shows state and forwards clicks."""
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QIcon, QKeySequence, QPainter, QPen, QPixmap
+from PySide6.QtCore import Qt, QTimer
+from PySide6.QtGui import QAction, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
-    QFrame,
     QScrollArea,
     QDialog,
     QComboBox,
@@ -21,36 +19,12 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QInputDialog,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QMainWindow,
-    QPushButton,
     QSplitter,
     QStackedWidget,
-    QToolButton,
     QVBoxLayout,
     QWidget,
 )
-
-
-def eye_icon(visible, color=None):
-    """An open eye when visible, an eye with a slash when hidden."""
-    if color is None:
-        color = QColor(theme.current.icon)
-    pixmap = QPixmap(18, 18)
-    pixmap.fill(Qt.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.Antialiasing)
-    painter.setPen(QPen(color, 1.6))
-    painter.setBrush(Qt.NoBrush)
-    painter.drawEllipse(QRectF(2, 5, 14, 8))
-    if visible:
-        painter.setBrush(color)
-        painter.drawEllipse(QPointF(9, 9), 2.2, 2.2)
-    else:
-        painter.drawLine(QPointF(3, 15), QPointF(15, 3))
-    painter.end()
-    return QIcon(pixmap)
 
 
 from meshmaster.booleans import BooleanWorker
@@ -58,6 +32,7 @@ from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, 
                                          SplitPanel)
 from meshmaster import __version__, settings, theme
 from meshmaster.file_actions import ExportDialog, ImportDialog
+from meshmaster.model_list import ModelList
 from meshmaster.project import Project
 from meshmaster.gizmo import Gizmo
 from meshmaster.icon import TASKBAR_RETRY_MS, app_icon, claim_taskbar_entry, give_window_our_icon, icon_pixmap
@@ -67,120 +42,19 @@ from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import Viewport
 
 
-class NameLabel(QLabel):
-    clicked = Signal()
-    double_clicked = Signal()
-
-    def mouseReleaseEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            self.clicked.emit()
-        super().mouseReleaseEvent(event)
-
-    def mouseDoubleClickEvent(self, event):
-        self.double_clicked.emit()
-
-
-class ModelRow(QWidget):
-    """One line of the model list: selection checkbox, name, and eye. Group rows are bold and not indented."""
-
-    def __init__(self, name, selected, visible, indented=False, is_group=False, tag="", wireframe=False,
-                 expanded=None):
-        super().__init__()
-        # Group rows get a fold button; `expanded` is None for rows that are not groups.
-        self.fold = QToolButton()
-        self.fold.setAutoRaise(True)
-        self.fold.setFixedWidth(20)
-        self.fold.setToolTip("Collapse or expand the group")
-        self.fold.setAccessibleName(f"Expand or collapse {name}")
-        if is_group:
-            self.fold.setText("\u25be" if expanded else "\u25b8")
-        else:
-            # Hidden for models, but still takes its width, so every row's checkbox lines up the same way.
-            policy = self.fold.sizePolicy()
-            policy.setRetainSizeWhenHidden(True)
-            self.fold.setSizePolicy(policy)
-            self.fold.setVisible(False)
-        self.check = QCheckBox()
-        self.check.setChecked(selected)
-        self.label = NameLabel(name)
-        if is_group:
-            font = self.label.font()
-            font.setBold(True)
-            self.label.setFont(font)
-        self.tag = QLabel(f"[{tag}]" if tag else "")
-        self.tag.setStyleSheet(theme.hint_style())
-        self.wire = QToolButton()
-        self.wire.setText("Wire")
-        self.wire.setCheckable(True)
-        self.wire.setAutoRaise(True)
-        self.wire.setChecked(wireframe)
-        self.wire.setToolTip("Show as wireframe")
-        self.wire.setAccessibleName(f"Wireframe {name}")
-        self.eye = QToolButton()
-        self.eye.setCheckable(True)
-        self.eye.setAutoRaise(True)
-        self.eye.setToolTip("Hide or show")
-        self.eye.setAccessibleName(f"Show {name}")
-        self.set_visible(visible)
-        layout = QHBoxLayout(self)
-        layout.setContentsMargins(4 + (18 if indented else 0), 2, 4, 2)
-        layout.addWidget(self.fold)
-        layout.addWidget(self.check)
-        layout.addWidget(self.label, 1)
-        layout.addWidget(self.tag)
-        layout.addWidget(self.wire)
-        layout.addWidget(self.eye)
-
-    def set_visible(self, visible):
-        self.eye.setChecked(visible)
-        self.eye.setIcon(eye_icon(visible))
-
-
 class MainWindow(QMainWindow):
     def __init__(self, project):
         super().__init__()
         self.project = project
         self._syncing = False
-        self._active_group = None
-        self._rows = []
-        self._entries = []
         self.setWindowTitle("MeshMaster")
         claim_taskbar_entry()  # in case the app was not started through main()
         if QApplication.instance().windowIcon().isNull():
             QApplication.instance().setWindowIcon(app_icon())
         self.setWindowIcon(app_icon())
 
-        self.select_all_box = QCheckBox("Models")
-        self.select_all_box.setTristate(True)
-        self.select_all_box.clicked.connect(self._toggle_all)
-
-        self.all_wire = QToolButton()
-        self.all_wire.setText("Wire")
-        self.all_wire.setCheckable(True)
-        self.all_wire.setAutoRaise(True)
-        self.all_wire.setToolTip("Show every model as wireframe, or all shaded")
-        self.all_wire.setAccessibleName("Wireframe all models")
-        self.all_wire.clicked.connect(self._toggle_all_wireframe)
-
-        self.all_eye = QToolButton()
-        self.all_eye.setCheckable(True)
-        self.all_eye.setAutoRaise(True)
-        self.all_eye.setToolTip("Hide all or show all models")
-        self.all_eye.setAccessibleName("Hide or show all models")
-        self.all_eye.clicked.connect(self._toggle_all_visible)
-
-        header = QHBoxLayout()
-        header.addWidget(self.select_all_box, 1)
-        header.addWidget(self.all_wire)
-        header.addWidget(self.all_eye)
-
-        self.model_list = QListWidget()
-
-        side = QWidget()
-        layout = QVBoxLayout(side)
-        layout.addLayout(header)
-        layout.addWidget(self.model_list)
-        layout.addWidget(QLabel("Click a row to select it. Ctrl-click adds to the selection.\nDouble-click a name to rename it."))
+        self.model_list = ModelList(project, on_change=self.refresh)
+        side = self.model_list
 
         self.viewport = Viewport()
         self.tool_rail = ToolRail()
@@ -228,8 +102,6 @@ class MainWindow(QMainWindow):
         self.viewport.gizmo_changed.connect(self.refresh)
         self._path = None
         self._boolean = None
-        self._collapsed_groups = []  # the groups folded in the list, kept by identity so a rename keeps the fold
-        self._planes_collapsed = False  # names of groups collapsed in the list
         self._tool = "select"
         self.tool_stack = QStackedWidget()
         self._tool_pages = {}
@@ -298,8 +170,10 @@ class MainWindow(QMainWindow):
         self.delete_action = QAction("Delete", self, shortcut=QKeySequence.Delete, triggered=self._delete)
         self.group_action = QAction("Group", self, shortcut="Ctrl+G", triggered=self._group)
         self.ungroup_action = QAction("Ungroup", self, shortcut="Ctrl+Shift+G", triggered=self._ungroup)
+        self.rename_action = QAction("Rename", self, shortcut="F2", triggered=lambda c=False: self._rename_selected())
         actions = (self.undo_action, self.redo_action, self.select_all_action, self.select_none_action,
-                   self.invert_action, self.duplicate_action, self.delete_action, self.group_action, self.ungroup_action)
+                   self.invert_action, self.duplicate_action, self.delete_action, self.group_action,
+                   self.ungroup_action, self.rename_action)
         for action in actions:
             edit.addAction(action)
             self.addAction(action)
@@ -337,6 +211,18 @@ class MainWindow(QMainWindow):
                                              triggered=lambda checked=False: self._toggle_selection_wireframe())
         view.addAction(self.wire_selection_action)
         self.addAction(self.wire_selection_action)
+        view.addSeparator()
+        self.hide_action = QAction("Hide selection", self, shortcut="H", triggered=lambda c=False: self._hide_selection())
+        self.show_only_action = QAction("Show only the selection", self, shortcut="Shift+H",
+                                        triggered=lambda c=False: self._show_only_selection())
+        self.show_all_action = QAction("Show all", self, shortcut="Alt+H", triggered=lambda c=False: self._show_all())
+        for action in (self.hide_action, self.show_only_action, self.show_all_action):
+            view.addAction(action)
+            self.addAction(action)
+        self.model_list.set_menu_actions({
+            "rename": self.rename_action, "duplicate": self.duplicate_action, "show_only": self.show_only_action,
+            "hide": self.hide_action, "wireframe": self.wire_selection_action, "group": self.group_action,
+            "ungroup": self.ungroup_action, "export": self.export_action, "delete": self.delete_action})
         self.view_top_action = self.view_actions["top"]
         self.view_front_action = self.view_actions["front"]
         tools = self.menuBar().addMenu("Tools")
@@ -456,11 +342,10 @@ class MainWindow(QMainWindow):
         self._stop_listening()
         self.project = new
         for holder in (self.transform_panel, self.shape_panel, self.boolean_panel, self.split_panel,
-                       self.mirror_panel, self.array_panel, self.gizmo):
+                       self.mirror_panel, self.array_panel, self.gizmo, self.model_list):
             holder.project = new
         self._listen()
-        self._active_group = None
-        self._collapsed_groups = []
+        self.model_list.reset()
         self.refresh()
 
     def _listen(self):
@@ -684,7 +569,7 @@ class MainWindow(QMainWindow):
 
     def _export_dialog(self):
         if not self.project.selection:
-            QMessageBox.warning(self, "MeshMaster", "nothing selected to export")
+            QMessageBox.warning(self, "MeshMaster", "Select the models to export first.")
             return
         self.build_export_dialog().exec()
 
@@ -806,40 +691,68 @@ class MainWindow(QMainWindow):
         self._active_group = None
         self.refresh()
 
-    def _begin_rename(self, index):
-        entry = self._entries[index]
-        current = entry[1].name
-        text, ok = QInputDialog.getText(self, "Rename", "Name:", text=current)
-        if ok and text.strip():
-            self.rename_row(index, text)
-
     def rename_row(self, index, name):
-        kind, target = self._entries[index]
-        if kind == "group":
-            self.project.rename_group(target, name)
-        else:
-            self.project.rename_model(target, name)
-        self.refresh()
+        self.model_list.rename_row(index, name)
 
     # ---- test-facing helpers and row access ------------------------------
 
+    @property
+    def _active_group(self):
+        """The group whose row was clicked and whose members are the whole selection, if any."""
+        return self.model_list.active_group
+
+    @_active_group.setter
+    def _active_group(self, group):
+        self.model_list.active_group = group
+
     def model_rows(self):
-        return [row.label.text() for row in self._rows]
+        return self.model_list.row_names()
 
     def row_kinds(self):
-        return [kind for kind, _ in self._entries]
+        return self.model_list.row_kinds()
 
-    def row_checked_states(self):
-        return [row.check.isChecked() for row in self._rows]
+    def row_selected_states(self):
+        return self.model_list.row_selected_states()
 
     def row_eye_open_states(self):
-        return [row.eye.isChecked() for row in self._rows]
+        return self.model_list.row_eye_open_states()
 
     def row_eye(self, index):
-        return self._rows[index].eye
+        return self.model_list.row_eye(index)
 
-    def set_row_checked(self, index, checked):
-        self._rows[index].check.setChecked(checked)
+    def click_row(self, index, modifiers=Qt.NoModifier):
+        """What a mouse click on a row of the list does."""
+        self.model_list.click_row(index, modifiers)
+
+    def plane_list_texts(self):
+        return self.model_list.plane_row_names()
+
+    def toggle_planes_collapsed(self):
+        self.model_list.toggle_planes_collapsed()
+
+    def _rename_selected(self):
+        self.model_list.rename_selected()
+
+    def _hide_selection(self):
+        """Hide the selected models and planes. Hiding is display only, never an undo step."""
+        self.model_list.set_hidden(list(self.project.selection), list(self.project.plane_selection), True)
+        self.refresh()
+
+    def _show_only_selection(self):
+        """Show the selected models and planes and hide every other one."""
+        if not self.project.selection and not self.project.plane_selection:
+            return
+        models = {id(m) for m in self.project.selection}
+        planes = {id(p) for p in self.project.plane_selection}
+        shown = [m for m in self.project.models if id(m) in models]
+        hidden = [m for m in self.project.models if id(m) not in models]
+        self.model_list.set_hidden(shown, [p for p in self.project.planes if id(p) in planes], False)
+        self.model_list.set_hidden(hidden, [p for p in self.project.planes if id(p) not in planes], True)
+        self.refresh()
+
+    def _show_all(self):
+        self.model_list.set_hidden(self.project.models, self.project.planes, False)
+        self.refresh()
 
     # ---- list ---------------------------------------------------------
 
@@ -892,50 +805,10 @@ class MainWindow(QMainWindow):
         self.measure_panel.setText(self._measure_page_text(measurement))
         self._syncing = True
         try:
-            self.model_list.clear()
-            self._rows = []
-            self._entries = []
             # Rebuild the base picker first, so it never points at a model from before an undo.
             self.boolean_panel.update_enabled()
             base, kept, cut = self.boolean_panel.subtract_roles()
-            self._subtract_tags = {}
-            if base is not None:
-                self._subtract_tags[id(base)] = "kept"
-            for model in cut:
-                self._subtract_tags[id(model)] = "subtracted"
-            selected = {id(m) for m in self.project.selection}
-            grouped = set()
-            for group in self.project.groups:
-                members = group.members
-                grouped.update(id(m) for m in members)
-                all_selected = bool(members) and all(id(m) in selected for m in members)
-                any_visible = any(not m.hidden for m in members)
-                all_wire = bool(members) and all(m.wireframe for m in members)
-                expanded = not self._is_collapsed(group)
-                self._add_row(("group", group), group.name, all_selected, any_visible, is_group=True,
-                              wireframe=all_wire, expanded=expanded)
-                if not expanded:
-                    continue
-                for model in members:
-                    self._add_row(("model", model), model.name, id(model) in selected,
-                                  not model.hidden, indented=True, wireframe=model.wireframe)
-            for model in self.project.models:
-                if id(model) not in grouped:
-                    self._add_row(("model", model), model.name, id(model) in selected, not model.hidden,
-                                  wireframe=model.wireframe)
-            if self.project.planes:
-                plane_ids = {id(p) for p in self.project.plane_selection}
-                all_selected = all(id(p) in plane_ids for p in self.project.planes)
-                any_visible = any(not p.hidden for p in self.project.planes)
-                self._add_row(("planes", None), "Planes", all_selected, any_visible, is_group=True,
-                              expanded=not self._planes_collapsed)
-                self._rows[-1].wire.setVisible(False)
-                if not self._planes_collapsed:
-                    for plane in self.project.planes:
-                        self._add_row(("plane", plane), plane.name,
-                                      id(plane) in plane_ids, not plane.hidden, indented=True)
-                        self._rows[-1].wire.setVisible(False)
-            self._sync_headers()
+            self.model_list.refresh(base=base, cut=cut)
             self.transform_panel.update_enabled()
             self.split_panel.update_enabled()
             self.mirror_panel.update_enabled()
@@ -986,26 +859,6 @@ class MainWindow(QMainWindow):
             return None
         return kind.currentText(), offset.value()
 
-    def _select_only(self, model):
-        """Clicking a model's name selects that model and nothing else."""
-        self._active_group = None
-        self.project.pick(model)
-        self.refresh()
-
-    def _rename_plane_dialog(self, plane):
-        text, ok = QInputDialog.getText(self, "Rename plane", "Name:", text=plane.name)
-        if not ok or not text.strip():
-            return
-        self.project.rename_plane(plane, text)
-        self.refresh()
-
-    def plane_list_texts(self):
-        return [row.label.text() for row, (kind, _) in zip(self._rows, self._entries) if kind == "plane"]
-
-    def toggle_planes_collapsed(self):
-        self._planes_collapsed = not self._planes_collapsed
-        self.refresh()
-
     def _on_viewport_plane_pick(self, plane, additive):
         self.project.pick(plane, add=additive)
         self.refresh()
@@ -1016,42 +869,6 @@ class MainWindow(QMainWindow):
         self.project.shift_pick_plane(plane, add=additive)
         self.refresh()
 
-    def _toggle_group(self, group):
-        """Collapse or expand a group in the list. Only the list changes; the group and its members do not."""
-        if self._is_collapsed(group):
-            self._collapsed_groups = [g for g in self._collapsed_groups if g is not group]
-        else:
-            self._collapsed_groups.append(group)
-        self.refresh()
-
-    def _is_collapsed(self, group):
-        return any(g is group for g in self._collapsed_groups)
-
-    def _add_row(self, entry, name, selected, visible, indented=False, is_group=False, wireframe=False,
-                 expanded=None):
-        tag = self._subtract_tags.get(id(entry[1]), "")
-        row = ModelRow(name, selected, visible, indented=indented, is_group=is_group, tag=tag,
-                       wireframe=wireframe, expanded=expanded)
-        if entry[0] == "planes":
-            row.fold.clicked.connect(lambda checked=False: self.toggle_planes_collapsed())
-        elif is_group:
-            row.fold.clicked.connect(lambda checked=False, g=entry[1]: self._toggle_group(g))
-        row.check.toggled.connect(lambda checked, e=entry: self._on_row_toggled(e, checked))
-        row.eye.clicked.connect(lambda checked, e=entry: self._on_row_eye(e, checked))
-        row.wire.clicked.connect(lambda checked, e=entry: self._on_row_wire(e, checked))
-        if entry[0] == "model":
-            row.label.clicked.connect(lambda checked=False, m=entry[1]: self._select_only(m))
-        if entry[0] in ("model", "group"):
-            row.label.double_clicked.connect(lambda i=len(self._rows): self._begin_rename(i))
-        elif entry[0] == "plane":
-            row.label.double_clicked.connect(lambda checked=False, p=entry[1]: self._rename_plane_dialog(p))
-        item = QListWidgetItem()
-        item.setSizeHint(row.sizeHint())
-        self.model_list.addItem(item)
-        self.model_list.setItemWidget(item, row)
-        self._rows.append(row)
-        self._entries.append(entry)
-
     def status_text(self):
         return self._status_label.text()
 
@@ -1059,80 +876,6 @@ class MainWindow(QMainWindow):
         summary = summarize(self.project, warn_mb=settings.get().size_warning_mb)
         self._status_label.setText(format_status(summary))
         self._status_label.setStyleSheet(theme.error_style() if summary["over_warning"] else theme.text_style())
-
-    def _sync_headers(self):
-        models = self.project.models
-        count = len(self.project.selection)
-        if count == 0:
-            state = Qt.Unchecked
-        elif count == len(models):
-            state = Qt.Checked
-        else:
-            state = Qt.PartiallyChecked
-        self.select_all_box.setCheckState(state)
-        any_visible = any(not m.hidden for m in models)
-        self.all_eye.setChecked(any_visible)
-        self.all_eye.setIcon(eye_icon(any_visible))
-        self.all_wire.setChecked(bool(models) and all(m.wireframe for m in models))
-
-    def _on_row_toggled(self, entry, checked):
-        if self._syncing:
-            return
-        kind, target = entry
-        if kind in ("plane", "planes"):
-            targets = self.project.planes if kind == "planes" else [target]
-            current = list(self.project.plane_selection)
-            if checked:
-                current += [p for p in targets if not any(p is c for c in current)]
-            else:
-                current = [p for p in current if not any(p is t for t in targets)]
-            self.project.select_items(models=self.project.selection, planes=current)
-            self.refresh()
-            return
-        current = {id(m) for m in self.project.selection}
-        if kind == "group":
-            ids = {id(m) for m in target.members}
-            current = current | ids if checked else current - ids
-            self._active_group = target if checked else None
-        else:
-            if checked:
-                current.add(id(target))
-            else:
-                current.discard(id(target))
-            self._active_group = None
-        self.project.select_items(models=[m for m in self.project.models if id(m) in current],
-                                  planes=self.project.plane_selection)
-        self.refresh()
-
-    def _on_row_wire(self, entry, wireframe):
-        kind, target = entry
-        if kind == "group":
-            self.project.set_group_wireframe(target, wireframe)
-        else:
-            self.project.set_wireframe(target, wireframe)
-        self.refresh()
-
-    def _on_row_eye(self, entry, visible):
-        kind, target = entry
-        if kind in ("plane", "planes"):
-            self.project.set_planes_hidden(self.project.planes if kind == "planes" else [target], not visible)
-            self.refresh()
-            return
-        members = target.members if kind == "group" else [target]
-        for model in members:
-            if visible:
-                self.project.show(model)
-            else:
-                self.project.hide(model)
-        self.refresh()
-
-    def _toggle_all_wireframe(self):
-        """Every model goes to wireframe, unless they all are already, in which case every model goes back to shaded."""
-        models = self.project.models
-        everything_wire = bool(models) and all(m.wireframe for m in models)
-        for model in models:
-            self.project.set_wireframe(model, not everything_wire)
-        self.refresh()
 
     def _toggle_selection_wireframe(self):
         """The selected models go to wireframe, unless they all are already, in which case they go back to shaded."""
@@ -1142,21 +885,4 @@ class MainWindow(QMainWindow):
         everything_wire = all(m.wireframe for m in models)
         for model in models:
             self.project.set_wireframe(model, not everything_wire)
-        self.refresh()
-
-    def _toggle_all_visible(self):
-        any_visible = any(not m.hidden for m in self.project.models)
-        for model in self.project.models:
-            if any_visible:
-                self.project.hide(model)
-            else:
-                self.project.show(model)
-        self.refresh()
-
-    def _toggle_all(self):
-        if self.project.selection and len(self.project.selection) == len(self.project.models):
-            self.project.select([])
-        else:
-            self.project.select_all()
-        self._active_group = None
         self.refresh()
