@@ -55,6 +55,7 @@ def _fill(project, data, archive, name):
         project.scripts = data.get("scripts", {})
         project.planes = [plane_from_file(p, i) for i, p in enumerate(data.get("planes", []))]
         project.views = [_view_from(v) for v in data.get("views", [])]
+        project.camera = _view_from({"name": "", **data["camera"]}) if "camera" in data else None
     except ProjectFileError:
         raise
     except (KeyError, IndexError, TypeError, ValueError, OSError, zipfile.BadZipFile) as error:
@@ -77,9 +78,9 @@ def write(path, project):
             "scripts": project.scripts, "groups": groups, "transform_groups": project.transform_groups,
             "planes": [{"origin": [float(v) for v in p.origin], "normal": [float(v) for v in p.normal],
                         "name": p.base, "renamed": p.renamed, "hidden": p.hidden, "section": p.section} for p in project.planes],
-            "views": [{"name": v.name, "position": list(v.position), "focal_point": list(v.focal_point),
-                       "view_up": list(v.view_up), "parallel": v.parallel, "parallel_scale": v.parallel_scale,
-                       "view_angle": v.view_angle} for v in project.views]}
+            "views": [_view_data(v) for v in project.views]}
+    if project.camera is not None:  # the view on screen when saved, to open as it was left
+        data["camera"] = {k: v for k, v in _view_data(project.camera).items() if k != "name"}
     with zipfile.ZipFile(path, "w") as archive:
         _write_entry(archive, "project.json", json.dumps(data, indent=1))
         for file, model in files.items():
@@ -138,6 +139,12 @@ def plane_from_file(data, index):
         plane = Plane(data["axis"], data["offset"], name, hidden, renamed)
     plane.section = data.get("section", "off") if data.get("section") in ("off", "front", "back") else "off"
     return plane
+
+
+def _view_data(view):
+    return {"name": view.name, "position": list(view.position), "focal_point": list(view.focal_point),
+            "view_up": list(view.view_up), "parallel": view.parallel, "parallel_scale": view.parallel_scale,
+            "view_angle": view.view_angle}
 
 
 def _view_from(data):

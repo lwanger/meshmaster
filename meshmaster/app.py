@@ -882,6 +882,7 @@ class MainWindow(QMainWindow):
     def save_project_to(self, path):
         if not path.endswith(self.PROJECT_SUFFIX):
             path += self.PROJECT_SUFFIX
+        self.project.camera = self.viewport.camera_view()  # open again looking where it was left
         self.project.save(path)
         self._path = path
         self._set_title()
@@ -896,6 +897,8 @@ class MainWindow(QMainWindow):
         self._replace_project(Project.open(path))
         self._path = path
         self._set_title()
+        if self.project.camera is not None:
+            self.viewport.apply_camera_view(self.project.camera)
 
     def import_stl_from(self, path, unit):
         model = self.project.load_stl(path, unit)

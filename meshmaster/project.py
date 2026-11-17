@@ -53,6 +53,7 @@ class Project:
         self.scripts = {}
         self.planes = []
         self.views = []  # saved camera views (model.SavedView), in the order shown; display state, not undo steps
+        self.camera = None  # the view on screen when last saved (model.SavedView), restored on open; or None
         self._listeners = []  # told what changed; see subscribe()
         self.selected = Selection(self, on_change=lambda: self._notify("selection"))
         self.pick_single_triangles = False  # a pick takes one triangle, not the whole flat face
