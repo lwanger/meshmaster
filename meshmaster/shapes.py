@@ -8,7 +8,13 @@ from meshmaster import settings
 SEGMENTS = None
 
 
-def _segments():
+def _segments(sides=None):
+    """How many sides a round shape has: `sides` when given (this shape only), else the module override or the setting."""
+    if sides is not None:
+        sides = int(sides)
+        if not 3 <= sides <= 256:
+            raise ValueError("Sides must be between 3 and 256.")
+        return sides
     return SEGMENTS if SEGMENTS is not None else settings.get().shape_segments
 
 
@@ -43,9 +49,9 @@ def _ring(radius, z, count, offset=0.0):
     return np.column_stack([radius * np.cos(angles), radius * np.sin(angles), np.full(count, z)])
 
 
-def cylinder(diameter, height):
+def cylinder(diameter, height, segments=None):
     r = diameter / 2
-    segments = _segments()
+    segments = _segments(segments)
     bottom = _ring(r, 0.0, segments)
     top = _ring(r, height, segments)
     vertices = np.vstack([bottom, top, [[0, 0, 0]], [[0, 0, height]]])
@@ -60,7 +66,7 @@ def cylinder(diameter, height):
     return vertices, _orient_outward(vertices, np.array(faces))
 
 
-def _pyramid_like(sides, base_radius, height, apex_at_top=True):
+def _pyramid_like(sides, base_radius, height):
     ring = _ring(base_radius, 0.0, sides)
     apex = np.array([[0, 0, height]])
     center = np.array([[0, 0, 0]])
@@ -75,14 +81,14 @@ def pyramid(sides, base, height):
     return _pyramid_like(sides, base / 2, height)
 
 
-def cone(diameter, height):
-    return _pyramid_like(_segments(), diameter / 2, height)
+def cone(diameter, height, segments=None):
+    return _pyramid_like(_segments(segments), diameter / 2, height)
 
 
-def sphere(diameter):
+def sphere(diameter, segments=None):
     """A closed sphere. Each pole is a single vertex, so the faces around it meet exactly."""
     r = diameter / 2
-    segments = _segments()
+    segments = _segments(segments)
     bands = 16
     rings = []
     for lat in range(1, bands):
@@ -109,6 +115,78 @@ def sphere(diameter):
             faces.append((a, b, d))
             faces.append((a, d, c))
     return vertices, _orient_outward(vertices, np.array(faces))
+
+
+def _lathe(profile, segments, closed):
+    """Turn a profile of (radius, z) points about the z axis into a closed surface.
+
+    The profile runs counterclockwise in the (radius, z) plane, so the solid is on its left and every triangle
+    faces outward. `closed` joins its last point back to its first (tube, torus); otherwise it runs from a point
+    on the axis to another point on the axis (capsule). Points on the axis become one shared vertex."""
+    profile = np.asarray(profile, dtype=float)
+    n = len(profile)
+    vertices, index = [], {}
+    for k, (radius, z) in enumerate(profile):
+        if radius <= 1e-12:
+            index[k] = [len(vertices)] * segments
+            vertices.append([0.0, 0.0, z])
+        else:
+            index[k] = []
+            for j in range(segments):
+                angle = j * 2 * np.pi / segments
+                index[k].append(len(vertices))
+                vertices.append([radius * np.cos(angle), radius * np.sin(angle), z])
+    faces = []
+    for k in range(n if closed else n - 1):
+        k2 = (k + 1) % n
+        for j in range(segments):
+            j2 = (j + 1) % segments
+            a, b, c, d = index[k][j], index[k][j2], index[k2][j], index[k2][j2]
+            for tri in ((a, b, d), (a, d, c)):
+                if len(set(tri)) == 3:
+                    faces.append(tri)
+    return np.array(vertices), np.array(faces, dtype=int)
+
+
+def tube(outer_diameter, inner_diameter, height, segments=None):
+    """A pipe: a cylinder with a round hole all the way through."""
+    if inner_diameter <= 0 or outer_diameter <= 0 or height <= 0:
+        raise ValueError("Diameters and height must be more than zero.")
+    if inner_diameter >= outer_diameter:
+        raise ValueError("The inner diameter must be smaller than the outer diameter.")
+    ro, ri = outer_diameter / 2, inner_diameter / 2
+    return _lathe([(ro, 0.0), (ro, height), (ri, height), (ri, 0.0)], _segments(segments), closed=True)
+
+
+def torus(ring_diameter, thickness, segments=None):
+    """A ring: a tube of the given thickness bent round a circle whose diameter is measured along its center line."""
+    if ring_diameter <= 0 or thickness <= 0:
+        raise ValueError("The ring diameter and thickness must be more than zero.")
+    if thickness >= ring_diameter:
+        raise ValueError("The thickness must be less than the ring diameter.")
+    sides = _segments(segments)
+    major, minor = ring_diameter / 2, thickness / 2
+    around = max(8, sides // 2)
+    phi = np.arange(around) * 2 * np.pi / around
+    profile = np.column_stack([major + minor * np.cos(phi), minor + minor * np.sin(phi)])
+    return _lathe(profile, sides, closed=True)
+
+
+def capsule(diameter, length, segments=None):
+    """A cylinder with a half sphere on each end. `length` is overall, tip to tip."""
+    if diameter <= 0:
+        raise ValueError("The diameter must be more than zero.")
+    if length < diameter:
+        raise ValueError("The length must be at least the diameter.")
+    sides = _segments(segments)
+    r = diameter / 2
+    steps = max(3, sides // 4)
+    low = [(r * np.cos(a), r + r * np.sin(a)) for a in np.linspace(-np.pi / 2, 0, steps + 1)]
+    high = [(r * np.cos(a), length - r + r * np.sin(a)) for a in np.linspace(0, np.pi / 2, steps + 1)]
+    profile = low + (high if length > diameter else high[1:])
+    profile[0] = (0.0, 0.0)
+    profile[-1] = (0.0, float(length))
+    return _lathe(profile, sides, closed=False)
 
 
 def close_holes(vertices, triangles):

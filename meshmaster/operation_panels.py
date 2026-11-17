@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from meshmaster import theme
+from meshmaster import settings, theme
 from meshmaster.project import Group
 from meshmaster.status import UNIT_SHORT
 from meshmaster.widgets import FieldEdit, reset_button
@@ -22,6 +22,9 @@ SHAPE_KINDS = {
     "Sphere": ("sphere", ["diameter"]),
     "Cylinder": ("cylinder", ["diameter", "height"]),
     "Cone": ("cone", ["diameter", "height"]),
+    "Tube": ("tube", ["outer", "inner", "height"]),
+    "Torus": ("torus", ["ring", "thickness"]),
+    "Capsule": ("capsule", ["diameter", "length"]),
     "Pyramid (3-sided)": ("pyramid", ["base", "height"]),
     "Pyramid (4-sided)": ("pyramid", ["base", "height"]),
     "Plane": ("plane", ["offset"]),
@@ -31,7 +34,16 @@ FIELD_LABELS = {
     "size_x": "X", "size_y": "Y", "size_z": "Z", "offset": "Offset",
     "diameter": "Diameter", "height": "Height",
     "base": "Base diameter",
+    "outer": "Outer", "inner": "Inner", "ring": "Ring", "thickness": "Thickness",
+    "length": "Length",
+    "sides": "Sides",
 }
+
+# Starting values where 1 would not make a valid shape (an inner diameter must be smaller than the outer one).
+FIELD_DEFAULTS = {"outer": "2", "inner": "1", "ring": "3", "thickness": "1", "length": "2"}
+
+# Shapes with round parts, which get a Sides field.
+ROUND_KINDS = ("Sphere", "Cylinder", "Cone", "Tube", "Torus", "Capsule")
 
 
 def _number(edit, default=None):
@@ -104,7 +116,7 @@ class ShapePanel(_Panel):
         self.labels = {}
         for key in FIELD_LABELS:
             self.labels[key] = QLabel(FIELD_LABELS[key])
-            self.fields[key] = FieldEdit("1")
+            self.fields[key] = FieldEdit(self._default_text(key))
             self.fields[key].setFixedWidth(52)
         self.size_reset = reset_button(self._reset_sizes, "Reset the sizes to 1")
 
@@ -127,6 +139,8 @@ class ShapePanel(_Panel):
         # All the sizes for the chosen shape share one row, with one reset button for them.
         size_row = QHBoxLayout()
         for key in FIELD_LABELS:
+            if key == "sides":
+                continue
             size_row.addWidget(self.labels[key])
             size_row.addWidget(self.fields[key])
             if key == "offset":
@@ -134,6 +148,11 @@ class ShapePanel(_Panel):
         size_row.addWidget(self.size_reset)
         size_row.addStretch(1)
         self.layout_.addLayout(size_row)
+        sides_row = QHBoxLayout()
+        sides_row.addWidget(self.labels["sides"])
+        sides_row.addWidget(self.fields["sides"])
+        sides_row.addStretch(1)
+        self.layout_.addLayout(sides_row)
         self.layout_.addWidget(self._hint)
         self.layout_.addWidget(self.status)
         self.layout_.addWidget(self.button, alignment=Qt.AlignLeft)
@@ -142,12 +161,20 @@ class ShapePanel(_Panel):
         self.uniform.toggled.connect(self._sync)
         self._sync()
 
+    @staticmethod
+    def _default_text(key):
+        if key == "sides":
+            return str(settings.get().shape_segments)
+        return FIELD_DEFAULTS.get(key, "1")
+
     def _reset_sizes(self):
-        for edit in self.fields.values():
-            edit.setText("1")
+        for key, edit in self.fields.items():
+            edit.setText(self._default_text(key))
 
     def _sync(self):
-        keys = SHAPE_KINDS[self.kind.currentText()][1]
+        keys = list(SHAPE_KINDS[self.kind.currentText()][1])
+        if self.kind.currentText() in ROUND_KINDS:
+            keys.append("sides")  # for this shape only; the Preferences setting is the starting value
         is_box = self.kind.currentText() == "Box"
         self.uniform.setVisible(is_box)
         for key in FIELD_LABELS:
@@ -227,11 +254,14 @@ class ShapePanel(_Panel):
                 else:
                     size = (x, _number(self.fields["size_y"]), _number(self.fields["size_z"]))
                 self.project.add_shape("box", size=size)
-            elif kind in ("Sphere", "Cylinder", "Cone"):
-                sizes = {"diameter": _number(self.fields["diameter"])}
-                if "height" in keys:
-                    sizes["height"] = _number(self.fields["height"])
-                self.project.add_shape(builder, **sizes)
+            elif kind in ROUND_KINDS:
+                sizes = {key: _number(self.fields[key]) for key in keys}
+                sizes = {{"outer": "outer_diameter", "inner": "inner_diameter",
+                          "ring": "ring_diameter"}.get(key, key): value for key, value in sizes.items()}
+                sides = _number(self.fields["sides"])
+                if sides != int(sides):
+                    raise ValueError("Sides must be a whole number.")
+                self.project.add_shape(builder, segments=int(sides), **sizes)
             elif kind.startswith("Pyramid"):
                 sides = 3 if "3-sided" in kind else 4
                 self.project.add_shape("pyramid", sides=sides, base=_number(self.fields["base"]),
@@ -422,6 +452,13 @@ class SplitPanel(_Panel):
         super().__init__("Split", parent)
         self.project = project
         self._on_change = on_change
+        self.keep = QComboBox()
+        self.keep.addItems(["Both pieces", "Above the plane", "Below the plane"])
+        keep_row = QHBoxLayout()
+        keep_row.addWidget(QLabel("Keep"))
+        keep_row.addWidget(self.keep, 1)
+        self.layout_.addLayout(keep_row)
+        self.keep.currentIndexChanged.connect(lambda _: self.update_enabled())
         self._hint = QLabel("")
         self._hint.setWordWrap(True)
         self._hint.setStyleSheet(theme.hint_style())
@@ -439,12 +476,18 @@ class SplitPanel(_Panel):
             self._hint.setText("Select one plane and one or more models. Ctrl-click adds to the selection.")
         elif models == 0:
             self._hint.setText("Select one or more models to cut with the plane.")
-        else:
+        elif self.keep.currentIndex() == 0:
             self._hint.setText("Cuts each selected model in two along the plane. Each model must be closed.")
+        else:
+            name = self.project.plane_selection[0].name
+            side = "above" if self.keep.currentIndex() == 1 else "below"
+            self._hint.setText(f"Keeps only the part {side} {name}; the other part is thrown away. "
+                               f"Above is the side {name}'s normal points to. Each model must be closed.")
 
     def apply(self):
+        keep = ("both", "above", "below")[self.keep.currentIndex()]
         try:
-            skipped = self.project.split(self.project.plane_selection[0])
+            skipped = self.project.split(self.project.plane_selection[0], keep=keep)
         except ValueError as error:
             self._show_error(error)
             return
@@ -489,14 +532,29 @@ class MirrorPanel(_Panel):
         self._on_change()
 
 
+GRID_HINT = ("Count is how many copies along each axis, including the original. "
+             "Gap is the space between neighboring copies, in the project unit. "
+             "A gap of 0 means the copies touch.")
+
+
 class ArrayPanel(_Panel):
+    """Copies of the selected models: in a grid, or turned around an axis (with an optional rise, for a helix)."""
+
     def __init__(self, project, on_change, parent=None):
         super().__init__("Array", parent)
         self.project = project
         self._on_change = on_change
+        self.mode = QComboBox()
+        self.mode.addItems(["Grid", "Around an axis"])
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(QLabel("Mode"))
+        mode_row.addWidget(self.mode, 1)
+        self.layout_.addLayout(mode_row)
+
         self.count = [FieldEdit("1") for _ in range(3)]
         self.gap = [FieldEdit("0") for _ in range(3)]
         self.gap_label = QLabel("Gap")  # shows the project unit; see update_enabled
+        self._grid_rows = []
         for label, edits, default in (("Count", self.count, "1"), ("Gap", self.gap, "0")):
             row = QHBoxLayout()
             row.addWidget(QLabel(label) if label == "Count" else self.gap_label)
@@ -512,12 +570,36 @@ class ArrayPanel(_Panel):
             else:
                 self.gap_reset = reset
             row.addStretch(1)
-            self.layout_.addLayout(row)
-        self._hint = QLabel(
-            "Count is how many copies along each axis, including the original. "
-            "Gap is the space between neighboring copies, in the project unit. "
-            "A gap of 0 means the copies touch."
-        )
+            self._grid_rows.append(self._boxed(row))
+
+        # Around an axis
+        self.axis = QComboBox()
+        self.axis.addItems(["X", "Y", "Z"])
+        self.axis.setCurrentText("Z")
+        self.axis_through = QComboBox()
+        self.axis_through.addItems(["Middle of the selection", "Origin"])
+        self.around_count = FieldEdit("6")
+        self.angle = FieldEdit("360")
+        self.radius = FieldEdit("0")
+        self.rise = FieldEdit("0")
+        self.radius_label = QLabel("Distance from the axis")
+        self.rise_label = QLabel("Rise per copy")
+        self._around_rows = []
+        for label, widget in (("Axis", self.axis), ("Axis through", self.axis_through),
+                              ("Count (with the original)", self.around_count), ("Total angle (degrees)", self.angle),
+                              (None, self.radius), (None, self.rise)):
+            row = QHBoxLayout()
+            row.addWidget(QLabel(label) if label else (self.radius_label if widget is self.radius
+                                                       else self.rise_label))
+            if isinstance(widget, FieldEdit):
+                widget.setFixedWidth(60)
+                row.addWidget(widget)
+                row.addStretch(1)
+            else:
+                row.addWidget(widget, 1)
+            self._around_rows.append(self._boxed(row))
+
+        self._hint = QLabel("")
         self._hint.setWordWrap(True)
         self._hint.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(self._hint)
@@ -525,20 +607,70 @@ class ArrayPanel(_Panel):
         self.apply_button = self.primary = QPushButton("Make array")
         self.apply_button.clicked.connect(self.apply)
         self.layout_.addWidget(self.apply_button, alignment=Qt.AlignLeft)
+        self.mode.currentIndexChanged.connect(lambda _: self.update_enabled())
+        for edit in (self.around_count, self.angle, self.radius, self.rise):
+            edit.textChanged.connect(lambda _: self._sync_hint())
         self.update_enabled()
+
+    def _boxed(self, row):
+        box = QWidget()
+        row.setContentsMargins(0, 0, 0, 0)
+        box.setLayout(row)
+        self.layout_.addWidget(box)
+        return box
+
+    def _around(self):
+        return self.mode.currentIndex() == 1
 
     def hint_text(self):
         return self._hint.text()
 
+    def _sync_hint(self):
+        if not self._around():
+            self._hint.setText(GRID_HINT)
+            return
+        try:
+            count = int(_number(self.around_count))
+            angle = _number(self.angle, 360.0)
+            rise = _number(self.rise, 0.0)
+        except ValueError:
+            self._hint.setText("Count is the total number of models around the axis, including the original.")
+            return
+        if count < 2:
+            self._hint.setText("Count must be at least 2: the original and one copy.")
+            return
+        unit = UNIT_SHORT.get(self.project.unit, self.project.unit)
+        step = angle / count if abs(abs(angle) - 360) < 1e-9 else angle / (count - 1)
+        text = f"Makes {count - 1} new model{'s' if count > 2 else ''}, {step:g}\u00b0 apart"
+        if rise:
+            text += f", rising {rise:g} {unit} each"
+        self._hint.setText(text + ". Count includes the original.")
+
     def update_enabled(self):
+        around = self._around()
+        for box in self._grid_rows:
+            box.setVisible(not around)
+        for box in self._around_rows:
+            box.setVisible(around)
         self.apply_button.setEnabled(bool(self.project.selection))
-        self.gap_label.setText(f"Gap ({UNIT_SHORT.get(self.project.unit, self.project.unit)})")
+        unit = UNIT_SHORT.get(self.project.unit, self.project.unit)
+        self.gap_label.setText(f"Gap ({unit})")
+        self.radius_label.setText(f"Distance from the axis ({unit}; 0 keeps them where they are)")
+        self.rise_label.setText(f"Rise per copy ({unit})")
+        self._sync_hint()
 
     def apply(self):
         try:
-            count = tuple(int(_number(edit)) for edit in self.count)
-            gap = tuple(_number(edit) for edit in self.gap)
-            self.project.array(count=count, gap=gap)
+            if self._around():
+                self.project.array_around(
+                    axis=self.axis.currentText().lower(), count=int(_number(self.around_count)),
+                    angle=_number(self.angle, 360.0), radius=_number(self.radius, 0.0),
+                    rise=_number(self.rise, 0.0),
+                    about="middle" if self.axis_through.currentIndex() == 0 else "origin")
+            else:
+                count = tuple(int(_number(edit)) for edit in self.count)
+                gap = tuple(_number(edit) for edit in self.gap)
+                self.project.array(count=count, gap=gap)
         except ValueError as error:
             self._show_error(error)
             return

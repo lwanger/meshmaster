@@ -126,3 +126,44 @@ def test_models_the_plane_does_not_cut_are_left_and_the_others_are_split():
     assert far in project.models
     assert len(project.models) == 3
     assert [m.name for m in project.selection] == [f"{cut.name} low", f"{cut.name} high"]
+
+
+def test_keep_above_or_below_keeps_one_piece_under_the_same_name():
+    for keep in ("above", "below"):
+        project = Project.new()
+        box = project.add_shape("box", size=(1, 1, 4))
+        plane = project.add_plane("z", 1.0)
+        project.select([box])
+        skipped = project.split(plane, keep=keep)
+        assert skipped == [] and len(project.models) == 1
+        kept = project.models[0]
+        assert kept.name == box.name and project.selection == [kept]
+        assert volume(kept) == pytest.approx(3.0 if keep == "above" else 1.0)
+        z = kept.mesh.vertices[:, 2]
+        assert (z.min(), z.max()) == pytest.approx((1.0, 4.0) if keep == "above" else (0.0, 1.0))
+        project.undo()
+        assert project.models == [box]
+
+
+def test_keep_leaves_a_model_the_plane_misses_alone():
+    project = Project.new()
+    box = project.add_shape("box")
+    plane = project.add_plane("z", 50.0)
+    project.select([box])
+    with pytest.raises(ValueError, match="does not cut"):
+        project.split(plane, keep="above")
+    assert project.models == [box]
+
+
+def test_split_panel_keep_choice_and_hint(make_window):
+    project = Project.new()
+    box = project.add_shape("box", size=(1, 1, 4))
+    plane = project.add_plane("z", 1.0)
+    project.select_items([box], [plane])
+    panel = make_window(project).split_panel
+    panel.update_enabled()
+    assert [panel.keep.itemText(i) for i in range(3)] == ["Both pieces", "Above the plane", "Below the plane"]
+    panel.keep.setCurrentIndex(1)
+    assert plane.name in panel._hint.text() and "above" in panel._hint.text()
+    panel.apply()
+    assert len(project.models) == 1 and project.models[0].name == box.name
