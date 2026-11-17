@@ -639,6 +639,9 @@ class MainWindow(QMainWindow):
         self.viewport.click_picks_split_points = name == "split_face"  # a click gives a point on an outline
         if name != "split_face":
             self.split_face_panel.clear()
+        if name != "chamfer" and self.project.edge_selection:
+            self.project.selected.clear(kinds={"edge"})  # edges are picked for this tool only
+            self.refresh()
         if name not in ("rotate", "scale"):
             self.viewport.waiting_for_pivot = False  # a pick for the pivot only happens on those pages
         self.array_panel.preview_paused = False

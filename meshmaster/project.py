@@ -564,6 +564,10 @@ class Project:
             try:
                 result = operation(solid.part, chosen)
             except (solids.ModelingError, solids.KernelError) as error:
+                if solids.inside_a_hollow(solid, chosen):
+                    raise ValueError(f"Edges of a hollow sealed inside {model.name} cannot be rounded or cut flat: "
+                                     "the solid modeler does not support it. Open the hollow to the outside "
+                                     "first, or round the edges of the shape before it is cut out.") from error
                 raise ValueError(f"The edges of {model.name} cannot be given that size: {_kernel_words(error)}") \
                     from error
             if result is None or not result.is_valid():

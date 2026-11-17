@@ -1,6 +1,7 @@
 """Finds parts of one mesh that cross each other. A boolean needs a surface that does not cut through itself."""
 import numpy as np
 import pyvista as pv
+from smlibpy import Mesh
 from vtkmodules.vtkFiltersGeneral import vtkIntersectionPolyDataFilter
 
 
@@ -34,3 +35,30 @@ def overlapping_shells(mesh):
 
 def _boxes_overlap(a, b):
     return all(a[2 * k] <= b[2 * k + 1] and b[2 * k] <= a[2 * k + 1] for k in range(3))
+
+
+def split_shells(mesh):
+    """One Mesh per separate part (shell) of the mesh: parts that share no vertex."""
+    vertices, triangles = np.asarray(mesh.vertices), np.asarray(mesh.triangles)
+    parent = np.arange(len(vertices))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    for a, b, c in triangles:
+        for u, v in ((a, b), (b, c)):
+            ru, rv = find(u), find(v)
+            if ru != rv:
+                parent[ru] = rv
+    roots = np.array([find(i) for i in range(len(vertices))])
+    shells = []
+    for root in np.unique(roots[triangles[:, 0]]):
+        mask = roots[triangles[:, 0]] == root
+        used = np.unique(triangles[mask])
+        remap = -np.ones(len(vertices), int)
+        remap[used] = np.arange(len(used))
+        shells.append(Mesh(vertices[used], remap[triangles[mask]]))
+    return shells

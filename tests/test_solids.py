@@ -62,3 +62,54 @@ def test_an_open_mesh_cannot_be_shaped_and_says_why():
     opened = Mesh(mesh.vertices, mesh.triangles[:-1])
     with pytest.raises(ValueError, match="closed"):
         solids.solid_of(opened)
+
+
+# ---- a model with a hollow inside, or of several separate parts
+
+def hollow_box():
+    """A 2 x 2 x 2 box (z from 0 to 2) with a 1 x 1 x 1 hollow in the middle: two shells, the inner one facing in."""
+    from smlibpy import Mesh
+
+    project = Project.new()
+    outer = project.add_shape("box", size=(2, 2, 2)).mesh
+    inner = project.add_shape("box").mesh
+    v_in = np.asarray(inner.vertices) + [0, 0, 0.5]
+    t_in = np.asarray(inner.triangles)[:, ::-1] + len(outer.vertices)
+    return Mesh(np.vstack([outer.vertices, v_in]), np.vstack([outer.triangles, t_in]))
+
+
+def test_a_hollow_model_gives_a_solid_with_its_hollow():
+    mesh = hollow_box()
+    solid = solids.solid_of(mesh)
+    assert solid.part.volume == pytest.approx(7.0)
+    assert len(solid.faces()) == 12 and len(solid.edges()) == 24  # the edges of the hollow can be picked
+    inside = [f for f in solid.faces() if max(abs(v) for v in tuple(f.interior_point())[:2]) < 0.5 + 1e-9]
+    assert len(inside) == 6
+    for face in inside:  # each face of the hollow is found under its own triangles
+        assert solid.triangles_of(face)
+
+
+def test_an_edge_of_a_closed_hollow_is_picked_but_rounding_it_is_refused_with_the_reason():
+    project = Project.new()
+    model = project.add_shape("box")
+    model.mesh = hollow_box()
+    project.select([])
+    solid = solids.solid_of(model.mesh)
+    inner = min(range(len(solid.edges())), key=lambda i: solid.edges()[i].distance_to((0, 0.5, 1.5)))
+    project.select_edge(model, inner)
+    assert len(project.edge_selection) == 1
+    for operation in (project.chamfer, project.fillet):  # the solid modeler cannot round a sealed hollow
+        with pytest.raises(ValueError, match="hollow"):
+            operation(0.1)
+    assert model.mesh.volume == pytest.approx(7.0)
+
+
+def test_separate_parts_give_one_solid_of_several_pieces():
+    from smlibpy import Mesh
+
+    project = Project.new()
+    a = project.add_shape("box").mesh
+    mesh = Mesh(np.vstack([a.vertices, np.asarray(a.vertices) + [3, 0, 0]]),
+                np.vstack([a.triangles, np.asarray(a.triangles) + len(a.vertices)]))
+    solid = solids.solid_of(mesh)
+    assert solid.part.volume == pytest.approx(2.0) and len(solid.part.solids()) == 2

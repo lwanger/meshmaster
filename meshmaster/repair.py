@@ -13,7 +13,7 @@ import numpy as np
 from smlibpy import Mesh
 
 from meshmaster.project import Project
-from meshmaster.shells import overlapping_shells
+from meshmaster.shells import overlapping_shells, split_shells
 
 
 @dataclass
@@ -22,33 +22,6 @@ class RepairRecord:
     parts: int
     triangles: int
     seconds: float
-
-
-def split_shells(mesh):
-    """One Mesh per separate part (shell) of the mesh: parts that share no vertex."""
-    vertices, triangles = np.asarray(mesh.vertices), np.asarray(mesh.triangles)
-    parent = np.arange(len(vertices))
-
-    def find(x):
-        while parent[x] != x:
-            parent[x] = parent[parent[x]]
-            x = parent[x]
-        return x
-
-    for a, b, c in triangles:
-        for u, v in ((a, b), (b, c)):
-            ru, rv = find(u), find(v)
-            if ru != rv:
-                parent[ru] = rv
-    roots = np.array([find(i) for i in range(len(vertices))])
-    shells = []
-    for root in np.unique(roots[triangles[:, 0]]):
-        mask = roots[triangles[:, 0]] == root
-        used = np.unique(triangles[mask])
-        remap = -np.ones(len(vertices), int)
-        remap[used] = np.arange(len(used))
-        shells.append(Mesh(vertices[used], remap[triangles[mask]]))
-    return shells
 
 
 def repair_overlapping_parts(project):

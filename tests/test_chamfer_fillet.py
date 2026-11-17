@@ -268,3 +268,10 @@ def test_a_missed_click_with_the_section_on_says_so(window):
     window.refresh()
     click(window.viewport, (0, 0, 1))
     assert "section" not in window.chamfer_panel.hint.text().lower()
+
+
+def test_picked_edges_are_let_go_when_another_tool_is_chosen(window):
+    click(window.viewport, (0.5, 0, 1), nudge=(-4, 0))
+    assert len(window.project.edge_selection) == 1
+    window.choose_tool("push_pull")
+    assert window.project.edge_selection == [] and window.viewport.edge_marker_count() == 0

@@ -12,7 +12,7 @@ solid, half of a split face included."""
 from collections import OrderedDict
 
 import numpy as np
-from smlibpy import KernelError, ModelingError
+from smlibpy import KernelError, Mesh, ModelingError
 
 MAX_FACES = 5000  # beyond this, exact operations get slow: a mesh with more flat faces is refused
 REMEMBERED = 64  # solids kept; older ones are made again from their mesh if needed
@@ -68,8 +68,51 @@ def solid_of(mesh):
     try:
         part = mesh.to_part(max_faces=MAX_FACES)
     except (ModelingError, KernelError) as error:
-        raise ValueError(_why(error)) from error
+        part = _from_shells(mesh)
+        if part is None:
+            raise ValueError(_why(error)) from error
     return _remember(Solid(part, mesh, face_ids(part, mesh)))
+
+
+def inside_a_hollow(solid, edges):
+    """Whether any of the edges lies on the wall of a hollow sealed inside the solid."""
+    try:
+        hollows = list(solid.part.voids())
+    except (ModelingError, KernelError):
+        return False
+    if not hollows:
+        return False
+    size = float(np.max(np.ptp(np.asarray(solid.mesh.vertices, dtype=float), axis=0))) or 1.0
+    return any(h.distance_to(tuple(e.point_at(0.5))) < 1e-6 * size for e in edges for h in hollows)
+
+
+def _from_shells(mesh):
+    """The solid for a mesh of several shells, one of them at least a hollow (a shell facing inward, as the
+    inside of a hollow box does): each outward shell made a solid and joined, each hollow cut out of them.
+    None when that does not give the mesh's volume either."""
+    from meshmaster.shells import split_shells
+
+    shells = split_shells(mesh)
+    if len(shells) < 2:
+        return None
+    solid, hollows = None, []
+    try:
+        for shell in shells:
+            if shell.volume < 0:  # facing inward: a hollow
+                turned = Mesh(np.asarray(shell.vertices), np.asarray(shell.triangles)[:, ::-1])
+                hollows.append(turned.to_part(max_faces=MAX_FACES))
+            else:
+                part = shell.to_part(max_faces=MAX_FACES)
+                solid = part if solid is None else solid.fuse(part)
+        if solid is None:
+            return None
+        if hollows:
+            solid = solid.cut(*hollows)
+    except (ModelingError, KernelError):
+        return None
+    if solid is None or not solid.is_valid() or abs(solid.volume - mesh.volume) > 1e-6 * max(abs(mesh.volume), 1e-12):
+        return None
+    return solid
 
 
 def line(a, b):
