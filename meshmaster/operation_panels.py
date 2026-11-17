@@ -459,6 +459,40 @@ class SplitPanel(_Panel):
         keep_row.addWidget(self.keep, 1)
         self.layout_.addLayout(keep_row)
         self.keep.currentIndexChanged.connect(lambda _: self.update_enabled())
+        self.joints = QComboBox()
+        self.joints.addItems(["None", "Round pegs", "Dovetail"])
+        self.joints.setToolTip("Joints make the two pieces line up when put back together: round pegs with matching "
+                               "holes, or a dovetail that slides together.")
+        joints_row = QHBoxLayout()
+        self._joints_label = QLabel("Joints")
+        joints_row.addWidget(self._joints_label)
+        joints_row.addWidget(self.joints, 1)
+        self.layout_.addLayout(joints_row)
+        self.joints.currentIndexChanged.connect(lambda _: self.update_enabled())
+        self.count = FieldEdit("2")
+        self.diameter = FieldEdit("")
+        self.length = FieldEdit("")
+        self.width = FieldEdit("")
+        self.depth = FieldEdit("")
+        self.clearance = FieldEdit("")
+        self._joint_labels = {}
+        self._joint_rows = {"pegs": [], "dovetail": [], "both": []}
+        for kind, name, edit, blank in (
+                ("pegs", "Pegs", self.count, ""), ("pegs", "Peg diameter", self.diameter, "automatic"),
+                ("pegs", "Peg length", self.length, "automatic"), ("dovetail", "Dovetail width", self.width, "automatic"),
+                ("dovetail", "Dovetail depth", self.depth, "automatic"), ("both", "Clearance", self.clearance, "0.2 mm")):
+            edit.setPlaceholderText(blank)
+            edit.setFixedWidth(80)
+            row = QHBoxLayout()
+            label = self._joint_labels[name] = QLabel(name)
+            row.addWidget(label)
+            row.addWidget(edit)
+            row.addStretch(1)
+            box = QWidget()
+            row.setContentsMargins(0, 0, 0, 0)
+            box.setLayout(row)
+            self.layout_.addWidget(box)
+            self._joint_rows[kind].append(box)
         self._hint = QLabel("")
         self._hint.setWordWrap(True)
         self._hint.setStyleSheet(theme.hint_style())
@@ -468,14 +502,60 @@ class SplitPanel(_Panel):
         self.button.clicked.connect(self.apply)
         self.layout_.addWidget(self.button, alignment=Qt.AlignLeft)
 
+    def joints_choice(self):
+        """The joints chosen as Project.split takes them, or None. A blank field is chosen from the cut."""
+        if self.keep.currentIndex() != 0 or self.joints.currentIndex() == 0:
+            return None
+        unit = UNIT_SHORT.get(self.project.unit, self.project.unit)
+
+        def value(edit, name):
+            number = _number(edit, 0.0)
+            if number < 0 or (number == 0 and edit.text().strip()):
+                raise ValueError(f"{name} must be more than zero ({unit}).")
+            return number or None
+
+        clearance = _number(self.clearance, -1.0)
+        if self.clearance.text().strip() and clearance < 0:
+            raise ValueError("The clearance cannot be negative.")
+        chosen = {"clearance": clearance if clearance >= 0 else None}
+        if self.joints.currentIndex() == 1:
+            count = _number(self.count, 2.0)
+            if count < 1 or count != int(count):
+                raise ValueError("Pegs must be a whole number, at least 1.")
+            return {"kind": "pegs", "count": int(count), "diameter": value(self.diameter, "The peg diameter"),
+                    "length": value(self.length, "The peg length"), **chosen}
+        return {"kind": "dovetail", "width": value(self.width, "The dovetail width"),
+                "depth": value(self.depth, "The dovetail depth"), **chosen}
+
+    def _sync_joint_fields(self):
+        both = self.keep.currentIndex() == 0
+        unit = UNIT_SHORT.get(self.project.unit, self.project.unit)
+        kind = {1: "pegs", 2: "dovetail"}.get(self.joints.currentIndex())
+        self.joints.setVisible(both)
+        self._joints_label.setVisible(both)
+        for name, boxes in self._joint_rows.items():
+            for box in boxes:
+                box.setVisible(both and kind is not None and name in (kind, "both"))
+        for name, label in self._joint_labels.items():
+            label.setText(name if name == "Pegs" else f"{name} ({unit})")
+
     def update_enabled(self):
         models = len(self.project.selection)
         planes = len(self.project.plane_selection)
+        self._sync_joint_fields()
         self.button.setEnabled(models >= 1 and planes == 1)
         if planes != 1:
             self._hint.setText("Select one plane and one or more models. Ctrl-click adds to the selection.")
         elif models == 0:
             self._hint.setText("Select one or more models to cut with the plane.")
+        elif self.keep.currentIndex() == 0 and self.joints.currentIndex() == 1:
+            self._hint.setText("Pegs stand on the cut of the piece above the plane and fit holes in the piece below. "
+                               "Leave a field empty to choose it from the size of the cut. "
+                               "Clearance is the room left around each peg.")
+        elif self.keep.currentIndex() == 0 and self.joints.currentIndex() == 2:
+            self._hint.setText("A dovetail tab on the piece above the plane slides into a slot in the piece below, "
+                               "along the longest direction of the cut. Leave a field empty to choose it from the "
+                               "size of the cut.")
         elif self.keep.currentIndex() == 0:
             self._hint.setText("Cuts each selected model in two along the plane. Each model must be closed.")
         else:
@@ -487,7 +567,7 @@ class SplitPanel(_Panel):
     def apply(self):
         keep = ("both", "above", "below")[self.keep.currentIndex()]
         try:
-            skipped = self.project.split(self.project.plane_selection[0], keep=keep)
+            skipped = self.project.split(self.project.plane_selection[0], keep=keep, joints=self.joints_choice())
         except ValueError as error:
             self._show_error(error)
             return

@@ -9,8 +9,10 @@ import zipfile
 from pathlib import Path
 
 import numpy as np
+import smlibpy
 from smlibpy import Mesh
 
+from meshmaster import solids
 from meshmaster.model import Group, Model, Plane, SavedView
 
 # Written into every project file; a file with a higher number is from a newer MeshMaster.
@@ -71,9 +73,12 @@ def write(path, project):
     groups = [{"name": g.name, "members": [index[id(m)] for m in g.members if id(m) in index]}
               for g in project.groups]
     files = {f"models/{i + 1}.npz": model for i, model in enumerate(project.models)}
+    exact = {f"models/{i + 1}.npz": solids.known(m.mesh) for i, m in enumerate(project.models)}
     data = {"format": FILE_FORMAT, "app": f"MeshMaster {_app_version()}", "unit": project.unit,
             "models": [{"file": file, "name": m.name, "load_unit": m.load_unit, "hidden": m.hidden,
-                        "wireframe": m.wireframe} for file, m in files.items()],
+                        "wireframe": m.wireframe,
+                        **({"solid": file[:-4] + ".brep"} if exact[file] is not None else {})}
+                       for file, m in files.items()],
             "selection": selection,
             "scripts": project.scripts, "groups": groups, "transform_groups": project.transform_groups,
             "planes": [{"origin": [float(v) for v in p.origin], "normal": [float(v) for v in p.normal],
@@ -85,6 +90,8 @@ def write(path, project):
         _write_entry(archive, "project.json", json.dumps(data, indent=1))
         for file, model in files.items():
             _write_entry(archive, file, _geometry_bytes(model))
+            if exact[file] is not None:  # the exact shape, as OpenCASCADE BREP text (the same text every time)
+                _write_entry(archive, file[:-4] + ".brep", smlibpy.to_brep(exact[file].part))
 
 
 def _why_not_a_project(path, name):
@@ -114,8 +121,10 @@ def _geometry_bytes(model):
 
 def _model_from(entry, archive):
     data = np.load(io.BytesIO(archive.read(entry["file"])))
-    return Model(Mesh(data["vertices"], data["triangles"]), entry["load_unit"], bool(entry["hidden"]),
-                 entry["name"], bool(entry["wireframe"]))
+    mesh = Mesh(data["vertices"], data["triangles"])
+    if entry.get("solid"):  # the exact shape saved with it: the mesh stays as saved, the solid is remembered
+        solids.adopt(smlibpy.from_brep(archive.read(entry["solid"])), mesh)
+    return Model(mesh, entry["load_unit"], bool(entry["hidden"]), entry["name"], bool(entry["wireframe"]))
 
 
 def _write_entry(archive, name, content):

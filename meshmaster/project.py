@@ -1,9 +1,10 @@
 from pathlib import Path
 
 import numpy as np
+import smlibpy
 from smlibpy import Mesh, export_stl, import_stl
 
-from meshmaster import faces, files, geometry, naming, settings, shapes, solids
+from meshmaster import faces, files, geometry, joints as joinery, naming, settings, shapes, solids
 from meshmaster.booleans import combine
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.files import FILE_FORMAT, ProjectFileError  # noqa: F401  (imported from here elsewhere)
@@ -865,11 +866,21 @@ class Project:
         self._commit(before)
         return self.selection
 
-    def split(self, plane, models=None, keep="both"):
+    def split(self, plane, models=None, keep="both", joints=None):
         """Cut each target model with the plane. With keep="both" each becomes two closed halves, named "<name> low"
         and "<name> high". With keep="above" (the side the plane's normal points to) or "below" only that piece is
         kept: it replaces the model and keeps its name. The pieces are selected. A model the plane misses is left
-        as it is; the names of those are returned."""
+        as it is; the names of those are returned.
+
+        `joints` (only with keep="both") adds joints so the pieces line up when put back together, made on the exact
+        solids (see meshmaster.joints): {"kind": "pegs", "count", "diameter", "length", "clearance"} or
+        {"kind": "dovetail", "width", "depth", "clearance"}, in the project unit; a missing value is chosen from the
+        cut. Pegs and the dovetail tab are on the piece above the plane. If the joints do not fit, a ValueError says
+        why and nothing is changed."""
+        if joints is not None:
+            if keep != "both":
+                raise ValueError("Joints need both pieces: keep both pieces, or choose no joints.")
+            joints = joinery.normalized(joints, self.unit)
         if keep not in ("both", "above", "below"):
             raise ValueError("Keep both pieces, the part above the plane or the part below it.")
         import pyvista as pv
@@ -885,6 +896,15 @@ class Project:
         halves_by_model = {}
         skipped = []  # models the plane does not cut; they are left as they are
         for model in targets:
+            if joints is not None:
+                pieces = self._joined_pieces(model, plane, joints)
+                if pieces is None:
+                    skipped.append(model.name)
+                    continue
+                halves_by_model[id(model)] = [
+                    Model(mesh, load_unit=model.load_unit, hidden=model.hidden, wireframe=model.wireframe,
+                          name=f"{model.name} {side}") for side, mesh in zip(("low", "high"), pieces)]
+                continue
             tris = np.asarray(model.mesh.triangles, dtype=np.int64)
             surface = pv.PolyData(np.asarray(model.mesh.vertices, dtype=float),
                                   np.hstack([np.full((len(tris), 1), 3), tris]).ravel())
@@ -922,6 +942,20 @@ class Project:
         self.selection = [half for pair in halves_by_model.values() for half in pair]
         self._commit(before)
         return skipped
+
+    def _joined_pieces(self, model, plane, joints):
+        """The meshes of a model's two pieces (low, high) cut with joints, each remembered as an exact solid; None
+        when the plane misses the model."""
+        part = solids.solid_of(model.mesh).part
+        origin, normal = tuple(plane.origin), tuple(plane.normal)
+        try:
+            high, low = part.split(smlibpy.Plane(origin, z_dir=normal), keep="both")
+        except smlibpy.ModelingError:  # nothing of the part on one side: the plane misses it
+            return None
+        if high is None or low is None or high.volume <= 0 or low.volume <= 0:
+            return None
+        low, high = joinery.join(low, high, origin, normal, joints, self.unit)
+        return solids.from_part(low).mesh, solids.from_part(high).mesh
 
     def is_watertight(self, model):
         return faces.is_closed(model.mesh)
