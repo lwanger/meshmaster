@@ -571,6 +571,30 @@ class Project:
         self.selected.replace([model for model, _ in shaped])
         self._commit(before)
 
+    def split_face(self, model, a, b):
+        """Divide a face of the model's solid along the line from point `a` to point `b`, both on the outline of
+        the same face. The shape does not change; each side becomes a face of its own. One undo step."""
+        solid = solids.solid_of(model.mesh)
+        a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+        size = float(np.max(np.ptp(np.asarray(model.mesh.vertices, dtype=float), axis=0))) or 1.0
+        near = 1e-6 * size
+        shared = [f for f in solid.faces() if f.distance_to(tuple(a)) < near and f.distance_to(tuple(b)) < near
+                  and f.distance_to(tuple((a + b) / 2)) < near]
+        if not shared or np.linalg.norm(b - a) < near:
+            raise ValueError("Pick two points on the outline of the same face.")
+        try:
+            result = solid.part.imprint(solids.line(a, b))
+        except (solids.ModelingError, solids.KernelError) as error:
+            raise ValueError(f"The face cannot be split there: {_kernel_words(error)}") from error
+        if result is None or len(result.faces()) <= len(solid.faces()):
+            raise ValueError("The line between the points does not divide the face: pick two points on the "
+                             "outline of the same face, each a corner or a place along an edge.")
+        shaped = solids.from_part(result)
+        before = self._snapshot()
+        model.mesh = shaped.mesh
+        self.selected.replace([model])
+        self._commit(before)
+
     def push_pull(self, face, distance):
         """Move a face of a model along its outward normal by `distance`: out (positive) or in; the faces
         around it follow. Works on the model's exact solid (see solids.py). One undo step; the moved face stays

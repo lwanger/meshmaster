@@ -29,6 +29,8 @@ TOOLS = (
          "For an exact distance, use the field on the right.", "push"),
     Tool("chamfer", "Chamfer or fillet", "E", "Click an edge; Ctrl-click adds more. Then choose round or flat and "
          "the size on the right."),
+    Tool("split_face", "Split a face", "K", "Click two points on the outline of a face, each a corner or a place "
+         "along an edge. The face divides along the line between them."),
     Tool("add_shape", "Add shape", None, "Choose a shape and its size."),
     Tool("add_plane", "Add plane", None, "A plane across X, Y or Z, or parallel to a selected face or plane."),
     Tool("boolean", "Boolean", None, "Select two or more models to combine."),
@@ -151,8 +153,15 @@ def _chamfer(p):
     p.drawLine(QPointF(10, 10), QPointF(10, 20))
 
 
+def _split_face(p):
+    p.drawRect(QRectF(4, 6, 16, 12))
+    p.drawLine(QPointF(8, 6), QPointF(16, 18))  # the line the face divides along
+    p.drawEllipse(QRectF(6.5, 4.5, 3, 3))
+    p.drawEllipse(QRectF(14.5, 16.5, 3, 3))
+
+
 _DRAW = {"select": _select, "move": _move, "rotate": _rotate, "scale": _scale, "push_pull": _push_pull,
-         "chamfer": _chamfer,
+         "chamfer": _chamfer, "split_face": _split_face,
          "add_shape": _add_shape,
          "add_plane": _add_plane, "boolean": _boolean, "split": _split, "mirror": _mirror, "array": _array,
          "measure": _measure}
@@ -184,7 +193,7 @@ class ToolRail(QWidget):
             self._group.addButton(button)
             layout.addWidget(button)
             self._buttons[tool.name] = button
-            if tool.name in ("chamfer", "array"):
+            if tool.name in ("split_face", "array"):
                 layout.addSpacing(8)  # select and transform; making things; checking
         layout.addStretch(1)
 

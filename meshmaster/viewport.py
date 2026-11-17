@@ -143,6 +143,9 @@ class Viewport(QtInteractor):
     edge_picked = Signal(object, int, bool)  # (model, edge index in its solid, Ctrl held): Chamfer or fillet tool
     edge_missed = Signal(bool)  # a click in the Chamfer or fillet tool with no edge near it (Ctrl held)
     EDGE_PIXELS = 10  # how near the pointer an edge must be, on screen, to be picked
+    split_point_picked = Signal(object, object, str)  # (model, point, "corner" or "edge"): Split a face tool
+    split_point_missed = Signal()  # a click in the Split a face tool with no corner or edge near it
+    SNAP_PIXELS = 12  # how near a corner or an edge a click must be to give a point to split a face at
     pick_filter_changed = Signal(str)
     pivot_picked = Signal(object, str)  # (point, what it is), from a click while waiting_for_pivot
     # What a plain click picks. "any": the model or plane in front, and Shift-click picks a face, as always.
@@ -169,6 +172,9 @@ class Viewport(QtInteractor):
         self.click_picks_faces = False
         self.waiting_for_pivot = False  # set while Picked point waits: the next click gives the pivot
         self.click_picks_edges = False  # set by the Chamfer or fillet tool: a click picks an edge of a solid
+        self.click_picks_split_points = False  # set by the Split a face tool: a click gives a point on an outline
+        self._split_actor = None
+        self._split_count = 0
         self._hover_edge = (None, None)
         self._hover_edge_actor = None
         self._edge_actor = None
@@ -328,6 +334,66 @@ class Viewport(QtInteractor):
             if gap <= best_gap:
                 best, best_gap = index, gap
         return (model, best) if best is not None else (None, None)
+
+    def split_point_at(self, x, y):
+        """A point to split a face at, from a click: the corner of the face under the pointer nearest it, or
+        failing that the nearest place along one of the face's edges, if within SNAP_PIXELS on screen.
+        (model, point, "corner" or "edge"), or None."""
+        model, triangle = self.pick_face_at(x, y)
+        if model is None or triangle < 0:
+            return None
+        try:
+            solid = solids.solid_of(model.mesh)
+        except ValueError:
+            return None
+        face = solid.face_at_triangle(triangle)
+        pointer = np.array([x, y], dtype=float)
+
+        def gap(point):
+            return float(np.linalg.norm(np.asarray(self.to_display(point), dtype=float) - pointer))
+
+        corners = [np.array(tuple(v), dtype=float) for v in face.vertices()]
+        if corners:
+            corner = min(corners, key=gap)
+            if gap(corner) <= self.SNAP_PIXELS:
+                return model, corner, "corner"
+        corners_3d = np.asarray(model.mesh.vertices, dtype=float)[np.asarray(model.mesh.triangles)[triangle]]
+        hit = self._ray_triangle_point(x, y, corners_3d)
+        if hit is None:
+            return None
+        along = [np.array(tuple(edge.closest_point(tuple(hit))), dtype=float) for edge in face.edges()]
+        if along:
+            point = min(along, key=gap)
+            if gap(point) <= self.SNAP_PIXELS:
+                return model, point, "edge"
+        return None
+
+    def _ray_triangle_point(self, x, y, corners):
+        """Where the ray through pixel (x, y) meets the plane of a triangle."""
+        near, far = (np.asarray(p, dtype=float) for p in self._ray_ends(x, y))
+        normal = np.cross(corners[1] - corners[0], corners[2] - corners[0])
+        direction = far - near
+        denominator = float(np.dot(normal, direction))
+        if abs(denominator) < 1e-12:
+            return None
+        return near + float(np.dot(normal, corners[0] - near)) / denominator * direction
+
+    def show_split_points(self, points):
+        """Dots on the points picked to split a face at, and the line between two of them."""
+        if self._split_actor is not None:
+            for actor in self._split_actor:
+                self._overlay.RemoveActor(actor)
+        self._split_actor = None
+        self._split_count = len(points)
+        if points:
+            actors = [self._dots(points, theme.current.selected, 12)]
+            if len(points) == 2:
+                actors.append(self._lines([np.asarray(points, dtype=float)], theme.current.selected, 3))
+            self._split_actor = actors
+        self.render()
+
+    def split_marker_count(self):
+        return self._split_count
 
     def hover_edge(self):
         """The edge lit up under the pointer in the Chamfer or fillet tool: (model, index) or (None, None)."""
@@ -490,6 +556,13 @@ class Viewport(QtInteractor):
             found = self.pivot_at(x, y, ctrl=self._press_ctrl)
             if found is not None:
                 self.pivot_picked.emit(*found)
+            return
+        if self.click_picks_split_points:
+            found = self.split_point_at(x, y)
+            if found is None:
+                self.split_point_missed.emit()
+            else:
+                self.split_point_picked.emit(*found)
             return
         if self.click_picks_edges:
             model, index = self.pick_edge_at(x, y)

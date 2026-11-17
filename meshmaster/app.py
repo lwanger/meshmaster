@@ -47,7 +47,7 @@ from meshmaster.saved_views import ManageViewsDialog
 from meshmaster.gizmo import Gizmo
 from meshmaster.icons import action_icon
 from meshmaster.icon import TASKBAR_RETRY_MS, app_icon, claim_taskbar_entry, give_window_our_icon, icon_pixmap
-from meshmaster.shaping_panels import ChamferFilletPanel, PushPullPanel
+from meshmaster.shaping_panels import ChamferFilletPanel, PushPullPanel, SplitFacePanel
 from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_NAMES, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
 from meshmaster.preferences_dialog import PreferencesDialog
 from meshmaster.tools import BY_NAME, TOOLS, ToolPage, ToolRail, tool_icon
@@ -108,6 +108,8 @@ class MainWindow(QMainWindow):
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.push_pull_panel = PushPullPanel(self.project, on_change=self.refresh)
         self.chamfer_panel = ChamferFilletPanel(self.project, on_change=self.refresh)
+        self.split_face_panel = SplitFacePanel(self.project, on_change=self.refresh)
+        self.split_face_panel.on_points_changed = self._show_split_points
         self.select_panel = QLabel(BY_NAME["select"].hint)
         self.select_panel.setWordWrap(True)
         self.select_panel.setStyleSheet(theme.hint_style())
@@ -131,7 +133,8 @@ class MainWindow(QMainWindow):
         self.tool_stack = QStackedWidget()
         self._tool_pages = {}
         bodies = {"select": self.select_panel, "move": self.transform_panel, "rotate": self.transform_panel,
-                  "scale": self.transform_panel, "push_pull": self.push_pull_panel, "chamfer": self.chamfer_panel, "add_shape": self.shape_panel, "add_plane": self.plane_panel,
+                  "scale": self.transform_panel, "push_pull": self.push_pull_panel, "chamfer": self.chamfer_panel,
+                  "split_face": self.split_face_panel, "add_shape": self.shape_panel, "add_plane": self.plane_panel,
                   "boolean": self.boolean_panel, "split": self.split_panel, "mirror": self.mirror_panel,
                   "array": self.array_panel, "measure": self.measure_panel}
         made = {}
@@ -285,6 +288,8 @@ class MainWindow(QMainWindow):
             lambda: self.statusBar().showMessage("No face under the pointer. Click on the surface of a model.", 4000))
         self.viewport.vertex_picked.connect(self._on_viewport_vertex_pick)
         self.viewport.edge_picked.connect(self._on_viewport_edge_pick)
+        self.viewport.split_point_picked.connect(self.split_face_panel.add_point)
+        self.viewport.split_point_missed.connect(self.split_face_panel.missed)
         self.viewport.edge_missed.connect(self._on_viewport_edge_missed)
         self.viewport.vertex_missed.connect(self._on_viewport_vertex_missed)
         view = self.menuBar().addMenu("View")
@@ -630,6 +635,9 @@ class MainWindow(QMainWindow):
         self.viewport.set_handles(tool.handles)
         self.viewport.click_picks_faces = name in ("measure", "push_pull")  # a click picks a face
         self.viewport.click_picks_edges = name == "chamfer"  # a click picks an edge of a solid
+        self.viewport.click_picks_split_points = name == "split_face"  # a click gives a point on an outline
+        if name != "split_face":
+            self.split_face_panel.clear()
         if name not in ("rotate", "scale"):
             self.viewport.waiting_for_pivot = False  # a pick for the pivot only happens on those pages
         self._update_status()
@@ -1165,6 +1173,9 @@ class MainWindow(QMainWindow):
         self.project.select_vertex(model, index, add=add)
         self.refresh()
 
+    def _show_split_points(self):
+        self.viewport.show_split_points([point for _, point, _ in self.split_face_panel.points()])
+
     def _on_viewport_edge_pick(self, model, index, add):
         self.project.select_edge(model, index, add=add)
         self.refresh()
@@ -1224,6 +1235,7 @@ class MainWindow(QMainWindow):
             self.plane_panel.update_enabled()
             self.push_pull_panel.update_enabled()
             self.chamfer_panel.update_enabled()
+            self.split_face_panel.update_enabled()
             self.array_panel.update_enabled()
             self._update_section_actions()
             self._sync_saved_views()

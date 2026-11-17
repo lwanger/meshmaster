@@ -1,7 +1,7 @@
-"""The pages of the shaping tools: Push or pull, and Chamfer or fillet."""
+"""The pages of the shaping tools: Push or pull, Chamfer or fillet, and Split a face."""
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QRadioButton
 
-from meshmaster import theme
+from meshmaster import settings, theme
 from meshmaster.operation_panels import _number, _Panel
 from meshmaster.status import UNIT_SHORT
 from meshmaster.widgets import FieldEdit
@@ -140,4 +140,82 @@ class ChamferFilletPanel(_Panel):
             self.status.setText(str(error))
             return
         self.status.setText("")
+        self._on_change()
+
+
+class SplitFacePanel(_Panel):
+    """Divide a face along the line between two points picked on its outline."""
+
+    def __init__(self, project, on_change, parent=None):
+        super().__init__("Split a face", parent)
+        self.project = project
+        self._on_change = on_change
+        self._points = []  # (model, point, "corner" or "edge"), at most two
+        self.lines = QLabel("")
+        self.lines.setWordWrap(True)
+        self.layout_.addWidget(self.lines)
+        self.hint = QLabel("")
+        self.hint.setWordWrap(True)
+        self.hint.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(self.hint)
+        self.start_again = QPushButton("Start again")
+        self.start_again.clicked.connect(self.clear)
+        self.layout_.addWidget(self.start_again)
+        self.layout_.addWidget(self.status)
+        self.button = self.primary = QPushButton("Split the face")
+        self.button.clicked.connect(self.apply)
+        self.on_points_changed = None  # the window redraws the dots when the points change
+        self.update_enabled()
+
+    def points(self):
+        return list(self._points)
+
+    def add_point(self, model, point, what):
+        """A point picked in the view. A third point, or one on another model, starts again from it."""
+        if len(self._points) == 2 or (self._points and self._points[0][0] is not model):
+            self._points = []
+        self._points.append((model, point, what))
+        self.status.setText("")
+        self._changed()
+
+    def missed(self):
+        self.hint.setText("Click near a corner or an edge of the face: the line must run from one side of the "
+                          "face to another.")
+
+    def clear(self):
+        self._points = []
+        self.status.setText("")
+        self._changed()
+
+    def _changed(self):
+        self.update_enabled()
+        if self.on_points_changed is not None:
+            self.on_points_changed()
+
+    def update_enabled(self):
+        if self._points and not any(m is self._points[0][0] for m in self.project.models):
+            self._points = []  # the model has gone
+        decimals = settings.get().length_decimals
+        rows = []
+        for label, (model, point, what) in zip(("First point", "Second point"), self._points):
+            where = ", ".join(f"{v:.{decimals}f}" for v in point)
+            rows.append(f"{label}: {'a corner' if what == 'corner' else 'on an edge'} of {model.name} ({where})")
+        self.lines.setText("\n".join(rows))
+        self.lines.setVisible(bool(rows))
+        self.start_again.setEnabled(bool(self._points))
+        self.button.setEnabled(len(self._points) == 2)
+        self.hint.setText({0: "Click a corner or a place along an edge of the face to split.",
+                           1: "Click a second corner or edge of the same face.",
+                           2: "Split the face along the line between the two points."}[len(self._points)])
+
+    def apply(self):
+        if len(self._points) != 2:
+            return
+        (model, a, _), (_, b, _) = self._points
+        try:
+            self.project.split_face(model, a, b)
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        self.clear()
         self._on_change()

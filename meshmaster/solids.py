@@ -72,6 +72,13 @@ def solid_of(mesh):
     return _remember(Solid(part, mesh, face_ids(part, mesh)))
 
 
+def line(a, b):
+    """A straight edge from a to b, to divide a face with."""
+    from smlibpy import Line
+
+    return Line(tuple(float(v) for v in a), tuple(float(v) for v in b))
+
+
 def known(mesh):
     """The solid remembered for a mesh, or None. Does not make one."""
     solid = _known.get(id(mesh))
