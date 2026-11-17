@@ -443,8 +443,8 @@ class MainWindow(QMainWindow):
                                       triggered=lambda c=False: self._toggle_section())
         self.flip_section_action = QAction("Flip section side", self,
                                            triggered=lambda c=False: self._flip_section())
-        self.section_caps_action = QAction("Fill the cut", self, checkable=True,
-                                           toolTip="Fill where the section view cuts through a model",
+        self.section_caps_action = QAction("Cap the cut", self, checkable=True,
+                                           toolTip="Cap where the section view cuts through a model",
                                            triggered=lambda on: self._set_section_caps(on))
         self.section_caps_action.setChecked(settings.get().section_caps)
         for action in (self.section_action, self.flip_section_action, self.section_caps_action):
@@ -454,9 +454,12 @@ class MainWindow(QMainWindow):
         self._update_section_actions()
 
     def _section_target(self):
-        """The one selected plane the section view acts on, or None."""
+        """The plane the section view entries act on: the one selected plane, or else the plane that is the
+        section now, so the section can be turned off or flipped without selecting its plane again."""
         planes = self.project.plane_selection
-        return planes[0] if len(planes) == 1 else None
+        if len(planes) == 1:
+            return planes[0]
+        return self.project.section_plane
 
     def _update_section_actions(self):
         plane = self._section_target()

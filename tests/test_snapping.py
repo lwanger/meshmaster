@@ -151,3 +151,28 @@ def test_preferences_edit_the_snap_steps(qapp):
     dialog.save()
     current = settings.get()
     assert (current.snap_move, current.snap_degrees, current.snap_scale) == (0.5, 5.0, 0.25)
+
+
+def drawn_handles_bounds(viewport):
+    """The space the handles are drawn in, as the view has them now."""
+    corners = []
+    for actor in viewport.drawn_handle_actors():
+        bounds = actor.GetBounds()
+        corners += [bounds[0::2], bounds[1::2]]
+    corners = np.array(corners)
+    return corners.min(axis=0), corners.max(axis=0)
+
+
+def test_after_escape_the_handles_are_drawn_back_where_they_started(shown):
+    from PySide6.QtCore import QPoint, Qt
+    from PySide6.QtTest import QTest
+
+    window, _, _ = shown
+    viewport = window.viewport
+    start = drawn_handles_bounds(viewport)
+    x, y = press_on_x_tip(window)
+    QTest.mouseMove(viewport, QPoint(x + 80, y))
+    assert not np.allclose(drawn_handles_bounds(viewport)[0], start[0])  # they follow the drag
+    QTest.keyClick(viewport, Qt.Key_Escape)
+    assert np.allclose(drawn_handles_bounds(viewport)[0], start[0])
+    assert np.allclose(drawn_handles_bounds(viewport)[1], start[1])

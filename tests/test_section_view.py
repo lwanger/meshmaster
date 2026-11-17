@@ -349,3 +349,27 @@ def test_a_wireframe_or_hidden_model_is_not_capped(scene):
     project.set_wireframe(box, True)
     window.refresh()
     assert window.viewport.section_caps(box) == []
+
+
+def test_the_section_can_be_turned_off_or_flipped_without_selecting_its_plane(scene):
+    window, project, box, low, _ = scene
+    select_plane(window, low)
+    window.section_action.trigger()
+    project.select([box])  # the plane is no longer selected
+    window.refresh()
+    assert window.section_action.isEnabled() and window.section_action.isChecked()
+    assert window.flip_section_action.isEnabled()
+    window.flip_section_action.trigger()
+    assert low.section == "front"
+    window.section_action.trigger()
+    assert low.section == "off"
+    assert not window.section_action.isEnabled()  # nothing to act on now
+
+
+def test_capping_can_be_switched_whatever_is_selected(scene):
+    window, project, box, low, _ = scene
+    project.toggle_section(low)
+    project.select([])
+    window.refresh()
+    assert window.section_caps_action.isEnabled()
+    assert window.section_caps_action.text() == "Cap the cut"

@@ -617,7 +617,7 @@ class Viewport(QtInteractor):
         self._end_drag()
         self.gizmo.cancel()
         self._show_readout(None)
-        self.render()
+        self.show_gizmo()  # the handles go back too, not only the model
 
     def is_dragging(self):
         return self._gizmo_drag
@@ -749,6 +749,10 @@ class Viewport(QtInteractor):
         near, far = near[:3] / near[3], far[:3] / far[3]
         direction = far - near
         return near, direction / np.linalg.norm(direction)
+
+    def drawn_handle_actors(self):
+        """The actors the handles are drawn with now."""
+        return list(self._gizmo_actors)
 
     def show_gizmo(self):
         """Draw the handles of the on-screen controls, in the overlay so they show over the solid. Arrows
@@ -924,7 +928,7 @@ class Viewport(QtInteractor):
         self._show_caps()
 
     def _show_caps(self):
-        """Fill the cut where the section plane passes through each shaded model, so a solid does not look
+        """Cap the cut where the section plane passes through each shaded model, so a solid does not look
         hollow. A model whose surface has holes gives open outlines, which cannot be filled, and stays open."""
         for actor in self.__dict__.setdefault("_cap_actors", {}).values():
             self.renderer.RemoveActor(actor)
