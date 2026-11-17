@@ -163,3 +163,9 @@ def face_ids(part, mesh):
         point = tuple(middles[t])
         result[t] = min(candidates, key=lambda i: faces[i].distance_to(point))
     return result
+
+
+def adopt(part, mesh):
+    """Remember `part` as the exact solid of an existing mesh (one read back from a project file): the mesh stays
+    as it is, and each of its triangles is matched to a face of the part."""
+    return _remember(Solid(part, mesh, face_ids(part, mesh)))

@@ -65,8 +65,12 @@ The exact shape behind a **Model** while it is being shaped (pushing or pulling 
 _Avoid_: Part, body, B-rep
 
 **Split**:
-Cutting **Models** with a **Plane**, keeping both pieces as separate models, or only the piece above or below the plane (trim). Above is the side the plane's normal points to.
+Cutting **Models** with a **Plane**, keeping both pieces as separate models, or only the piece above or below the plane (trim). Above is the side the plane's normal points to. Keeping both pieces can add **Joints** so they line up when put back together.
 _Avoid_: Cut, slice
+
+**Joints**:
+Round pegs with matching holes, or a dovetail tab and slot, added to a **Split** that keeps both pieces. Pegs and the tab are on the piece above the plane; a clearance leaves room around them for the fit. Made on the pieces' **Solids**, and refused when they do not fit the cut.
+_Avoid_: Connectors, dowels
 
 **Units**:
 The length unit a **Project** works in: millimeter, centimeter or inch. Every **Model** in a **Project** shares it. Changing a project's units keeps every model's real size, so the numbers change.
