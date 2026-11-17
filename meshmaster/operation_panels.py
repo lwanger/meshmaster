@@ -34,9 +34,14 @@ FIELD_LABELS = {
     "size_x": "X", "size_y": "Y", "size_z": "Z", "offset": "Offset",
     "diameter": "Diameter", "height": "Height",
     "base": "Base diameter",
-    "outer": "Outer", "inner": "Inner", "ring": "Ring", "thickness": "Thickness",
+    "outer": "Outer diameter", "inner": "Inner diameter", "ring": "Ring diameter", "thickness": "Thickness",
     "length": "Length",
     "sides": "Sides",
+}
+
+FIELD_TIPS = {
+    "ring": "Across the ring, measured along the center line of the tube (the middle of the thickness)",
+    "thickness": "The diameter of the tube the ring is made of",
 }
 
 # Starting values where 1 would not make a valid shape (an inner diameter must be smaller than the outer one).
@@ -116,6 +121,7 @@ class ShapePanel(_Panel):
         self.labels = {}
         for key in FIELD_LABELS:
             self.labels[key] = QLabel(FIELD_LABELS[key])
+            self.labels[key].setToolTip(FIELD_TIPS.get(key, ""))
             self.fields[key] = FieldEdit(self._default_text(key))
             self.fields[key].setFixedWidth(52)
         self.size_reset = reset_button(self._reset_sizes, "Reset the sizes to 1")
@@ -687,10 +693,37 @@ class ArrayPanel(_Panel):
         self.apply_button = self.primary = QPushButton("Make array")
         self.apply_button.clicked.connect(self.apply)
         self.layout_.addWidget(self.apply_button, alignment=Qt.AlignLeft)
-        self.mode.currentIndexChanged.connect(lambda _: self.update_enabled())
+        self.on_preview = None  # the window redraws the preview of the copies when the values change
+        self.preview_paused = False  # just made an array: no preview until a value changes
+        self.mode.currentIndexChanged.connect(lambda _: (self.update_enabled(), self._values_changed()))
         for edit in (self.around_count, self.angle, self.radius, self.rise):
             edit.textChanged.connect(lambda _: self._sync_hint())
+        for edit in (self.around_count, self.angle, self.radius, self.rise, *self.count, *self.gap):
+            edit.textChanged.connect(lambda _: self._values_changed())
+        for box in (self.axis, self.axis_through):
+            box.currentIndexChanged.connect(lambda _: self._values_changed())
         self.update_enabled()
+
+    def _values_changed(self):
+        self.preview_paused = False
+        if self.on_preview is not None:
+            self.on_preview()
+
+    def layout(self):
+        """Where the copies would go with the values typed (see Project.array_layout and array_around_layout),
+        or None when nothing is selected or a value is not usable."""
+        if not self.project.selection:
+            return None
+        try:
+            if self._around():
+                return self.project.array_around_layout(
+                    axis=self.axis.currentText().lower(), count=int(_number(self.around_count)),
+                    angle=_number(self.angle, 360.0), radius=_number(self.radius, 0.0), rise=_number(self.rise, 0.0),
+                    about="middle" if self.axis_through.currentIndex() == 0 else "origin")
+            return self.project.array_layout(count=tuple(int(_number(edit)) for edit in self.count),
+                                             gap=tuple(_number(edit) for edit in self.gap))
+        except ValueError:
+            return None
 
     def _boxed(self, row):
         box = QWidget()
@@ -755,4 +788,5 @@ class ArrayPanel(_Panel):
             self._show_error(error)
             return
         self.status.setText("")
+        self.preview_paused = True
         self._on_change()

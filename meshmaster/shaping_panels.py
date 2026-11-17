@@ -87,7 +87,6 @@ class ChamferFilletPanel(_Panel):
             kinds.addWidget(button)
             self.kind_buttons[kind] = button
         kinds.addStretch(1)
-        self.kind_buttons["fillet"].setChecked(True)
         self.layout_.addLayout(kinds)
         self.size_label = QLabel("Radius")
         self.size = FieldEdit("1")
@@ -107,6 +106,7 @@ class ChamferFilletPanel(_Panel):
         self.button = self.primary = QPushButton("Round")
         self.button.clicked.connect(self.apply)
         self.size.textChanged.connect(lambda *_: self.update_enabled())
+        self.kind_buttons["fillet"].setChecked(True)  # here, once every widget update_enabled reads exists
         self.update_enabled()
 
     def kind(self):
@@ -131,6 +131,10 @@ class ChamferFilletPanel(_Panel):
             how = (f"cut flat {size:g} back along both faces" if chamfer else f"rounded to a radius of {size:g}") \
                 if size else "given a size"
             self.hint.setText(f"{count} {what} selected, to be {how}.")
+
+    def missed_with_section(self):
+        self.hint.setText("No edge there. The section view is on: only edges on the side it shows can be picked, "
+                          "and the outline of the cut is not an edge. Turn it off in View > Section view.")
 
     def apply(self):
         try:

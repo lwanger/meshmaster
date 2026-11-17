@@ -110,3 +110,13 @@ def test_shape_panel_makes_the_new_shapes_and_shows_messages(make_window):
     panel.fields["inner"].setText("5")
     panel.add()
     assert "smaller than the outer" in panel.status.text() and len(project.models) == 3
+
+
+def test_the_fields_say_they_are_diameters(make_window):
+    panel = make_window(Project.new()).shape_panel
+    panel.kind.setCurrentText("Torus")
+    assert panel.labels["ring"].text() == "Ring diameter"
+    assert "center line" in panel.labels["ring"].toolTip()
+    assert panel.labels["thickness"].text() == "Thickness"
+    panel.kind.setCurrentText("Tube")
+    assert panel.labels["outer"].text() == "Outer diameter" and panel.labels["inner"].text() == "Inner diameter"

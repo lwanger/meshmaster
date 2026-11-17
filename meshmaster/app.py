@@ -106,6 +106,7 @@ class MainWindow(QMainWindow):
         # Room for three-digit readings on all three distances, so the line does not clip when they grow.
         self.measure_hint.setMinimumWidth(self.measure_hint.fontMetrics().horizontalAdvance(MEASURE_WIDTH_SAMPLE))
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
+        self.array_panel.on_preview = self._show_array_preview
         self.push_pull_panel = PushPullPanel(self.project, on_change=self.refresh)
         self.chamfer_panel = ChamferFilletPanel(self.project, on_change=self.refresh)
         self.split_face_panel = SplitFacePanel(self.project, on_change=self.refresh)
@@ -640,7 +641,18 @@ class MainWindow(QMainWindow):
             self.split_face_panel.clear()
         if name not in ("rotate", "scale"):
             self.viewport.waiting_for_pivot = False  # a pick for the pivot only happens on those pages
+        self.array_panel.preview_paused = False
+        self._show_array_preview()
         self._update_status()
+
+    def _show_array_preview(self):
+        """While the Array tool is open, wireframe copies where the array would put them, and its axis."""
+        panel = self.array_panel
+        if self._tool != "array" or panel.preview_paused:
+            if self.viewport.array_preview_count() or self.viewport.array_axis_shown():
+                self.viewport.clear_array_preview()
+            return
+        self.viewport.show_array_preview(self.project.selection, panel.layout())
 
     def tool_page(self, name):
         return self._tool_pages[name]
@@ -1184,6 +1196,8 @@ class MainWindow(QMainWindow):
         if not add:
             self.project.selected.clear(kinds={"edge"})
             self.refresh()
+        if self.project.section_plane is not None:
+            self.chamfer_panel.missed_with_section()
 
     def _on_viewport_vertex_missed(self, add):
         if not add:
@@ -1241,6 +1255,7 @@ class MainWindow(QMainWindow):
             self._sync_saved_views()
             self._update_status()
             self.viewport.show_project(self.project, kept=kept, cut=cut)
+            self._show_array_preview()
             self.empty_view.setVisible(not self.project.models and not self.project.planes)
             self.empty_view.fit_parent()
         finally:

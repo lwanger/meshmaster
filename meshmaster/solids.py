@@ -100,20 +100,31 @@ def push_pull(solid, face, distance):
         return (abs(abs(float(np.dot(other_normal, normal))) - 1) < 1e-9
                 and abs(float(np.dot(other_inside - inside, normal))) < 1e-9 * size)
 
+    def as_block():  # the face's outline extruded, added or taken away: its neighbors stay where they are
+        block = face.extrude(abs(distance), direction=tuple(normal if distance > 0 else -normal))
+        return part.fuse(block) if distance > 0 else part.cut(block)
+
+    def checked(result):
+        if result is None or not result.is_valid() or result.volume <= 0:
+            raise ValueError("The face cannot be moved that far: the model would turn inside out.")
+        if len(result.solids()) != len(part.solids()):
+            raise ValueError("The face cannot be moved that far: the model would come apart.")
+        return result
+
     beside = [n for n in face.neighbors() if face.is_planar and n.is_planar and same_plane(n)]
     try:
         if beside:
-            block = face.extrude(abs(distance), direction=tuple(normal if distance > 0 else -normal))
-            result = part.fuse(block) if distance > 0 else part.cut(block)
-        else:
-            result = part.offset_faces([face], distance)
+            return checked(as_block())
+        try:
+            return checked(part.offset_faces([face], distance))
+        except (ModelingError, KernelError, ValueError):
+            if not face.is_planar:
+                raise
+            # the faces around it cannot follow (a facet of a round shape made of flat faces): pull the face
+            # out, or push it in, as a block of its own outline instead
+            return checked(as_block())
     except (ModelingError, KernelError) as error:
         raise ValueError(f"The face cannot be moved that far: {error}") from error
-    if result is None or not result.is_valid() or result.volume <= 0:
-        raise ValueError("The face cannot be moved that far: the model would turn inside out.")
-    if len(result.solids()) != len(part.solids()):
-        raise ValueError("The face cannot be moved that far: the model would come apart.")
-    return result
 
 
 def from_part(part):

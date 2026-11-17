@@ -85,3 +85,90 @@ def test_array_panel_modes_and_hint(make_window):
     panel.around_count.setText("1")
     panel.apply()
     assert "at least 2" in panel.status.text()
+
+
+# ---- the preview: where the copies will go, worked out without changing anything
+
+def test_the_layout_shows_where_the_copies_go_without_making_them():
+    project, box = project_with_box_at(10)
+    mesh = box.mesh
+    layout = project.array_around_layout("z", count=4, rise=0.5, about="origin")
+    assert project.models == [box] and box.mesh is mesh
+    assert np.allclose(layout["axis_point"], [0, 0, 0]) and np.allclose(layout["axis_direction"], [0, 0, 1])
+    corners = box.mesh.vertices
+    previews = [(corners @ m[:3, :3].T + m[:3, 3]) for m in layout["copies"]]
+    copies = project.array_around("z", count=4, rise=0.5, about="origin")
+    assert all(np.allclose(p, c.mesh.vertices) for p, c in zip(previews, copies))
+
+
+def test_the_layout_moves_the_original_too_when_a_distance_is_given():
+    project, box = project_with_box_at(10)
+    layout = project.array_around_layout("z", count=3, radius=4, about="origin")
+    assert np.allclose(layout["original"][:3, 3], [-6, 0, 0])
+    previews = [(box.mesh.vertices @ m[:3, :3].T + m[:3, 3]) for m in layout["copies"]]
+    copies = project.array_around("z", count=3, radius=4, about="origin")
+    assert all(np.allclose(p, c.mesh.vertices) for p, c in zip(previews, copies))
+
+
+def test_the_grid_layout_matches_the_grid_array():
+    project, box = project_with_box_at(0)
+    layout = project.array_layout(count=(3, 2, 1), gap=(0.5, 0, 0))
+    assert layout["axis_point"] is None and len(layout["copies"]) == 5
+    previews = [(box.mesh.vertices @ m[:3, :3].T + m[:3, 3]) for m in layout["copies"]]
+    project.array(count=(3, 2, 1), gap=(0.5, 0, 0))
+    made = [m.mesh.vertices for m in project.models[1:]]
+    assert all(any(np.allclose(p, v) for v in made) for p in previews)
+
+
+@pytest.fixture
+def array_window(make_window):
+    from PySide6.QtWidgets import QApplication
+
+    project, box = project_with_box_at(10)
+    window = make_window(project)
+    window.resize(1200, 800)
+    window.show()
+    QApplication.processEvents()
+    window.choose_tool("array")
+    panel = window.array_panel
+    panel.mode.setCurrentIndex(1)
+    panel.axis_through.setCurrentIndex(1)  # the origin
+    return window
+
+
+def test_the_window_previews_the_copies_and_the_axis_as_the_values_change(array_window):
+    panel, view = array_window.array_panel, array_window.viewport
+    panel.around_count.setText("6")
+    assert view.array_preview_count() == 5 and view.array_axis_shown()
+    panel.around_count.setText("4")
+    assert view.array_preview_count() == 3
+    panel.radius.setText("5")  # the original moves too: shown where it will be
+    assert view.array_preview_count() == 4
+    panel.around_count.setText("x")  # not a number: nothing to show
+    assert view.array_preview_count() == 0
+
+
+def test_the_grid_mode_previews_its_copies_without_an_axis(array_window):
+    panel, view = array_window.array_panel, array_window.viewport
+    panel.mode.setCurrentIndex(0)
+    panel.count[0].setText("3")
+    assert view.array_preview_count() == 2 and not view.array_axis_shown()
+
+
+def test_the_preview_goes_when_the_array_is_made_or_the_tool_left(array_window):
+    panel, view = array_window.array_panel, array_window.viewport
+    panel.around_count.setText("3")
+    assert view.array_preview_count() == 2
+    array_window.apply_tool()
+    assert len(array_window.project.models) == 3 and view.array_preview_count() == 0
+    panel.around_count.setText("4")  # a value changes: the preview is back, for what is selected (the 2 copies)
+    assert view.array_preview_count() == 2 * 3
+    array_window.choose_tool("select")
+    assert view.array_preview_count() == 0 and not view.array_axis_shown()
+
+
+def test_no_preview_without_a_selection(array_window):
+    array_window.project.select([])
+    array_window.refresh()
+    array_window.array_panel.around_count.setText("5")
+    assert array_window.viewport.array_preview_count() == 0

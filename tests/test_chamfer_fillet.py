@@ -55,6 +55,32 @@ def test_a_fillet_rounds_the_edge():
     assert len(solids.solid_of(box.mesh).faces()) == 7
 
 
+def test_undo_gives_back_the_picked_edges_so_another_size_can_be_tried():
+    project, box = box_project()
+    project.select_edge(box, edge_near(box, (0.5, 0, 1)))
+    project.select_edge(box, edge_near(box, (-0.5, 0, 1)), add=True)
+    picked = project.edge_selection
+    project.fillet(0.2)
+    project.undo()
+    assert project.edge_selection == picked
+    project.fillet(0.1)  # straight away, with nothing picked again
+    assert box.mesh.volume == pytest.approx(1 - 2 * (0.01 - np.pi * 0.01 / 4), rel=1e-3)
+    project.undo()
+    project.redo()
+    assert project.edge_selection == [] and project.selection == [box]
+
+
+def test_undo_gives_back_a_picked_face_too():
+    project, box = box_project()
+    solid = solids.solid_of(box.mesh)
+    top = next(i for i, f in enumerate(solid.faces()) if f.distance_to((0, 0, 1)) < 1e-9)
+    project.select_face(box, solid.triangles_of(top)[0])
+    picked = project.face_selection
+    project.push_pull(picked[0], 0.5)
+    project.undo()
+    assert project.face_selection == picked
+
+
 def test_several_edges_at_once_and_one_undo_step():
     project, box = box_project()
     before = box.mesh
@@ -202,3 +228,43 @@ def test_a_size_too_big_says_why_on_the_page(window):
     window.apply_tool()
     assert window.chamfer_panel.status.text()
     assert box.mesh.volume == pytest.approx(1.0)
+
+
+def test_edges_can_be_picked_on_the_side_a_section_shows(window):
+    project = window.project
+    box = project.models[0]
+    plane = project.add_plane("x", 0.0)
+    project.select([])
+    project.toggle_section(plane)  # x > 0 shown
+    window.choose_tool("chamfer")
+    window.refresh()
+    click(window.viewport, (0.5, 0, 1), nudge=(-4, 0))
+    [edge] = project.edge_selection
+    assert edge.index == edge_near(box, (0.5, 0, 1))
+    click(window.viewport, (0.2, 0.5, 1), nudge=(0, 4))  # the back edge of the top, on the shown side
+    [edge] = project.edge_selection
+    assert edge.index == edge_near(box, (0.2, 0.5, 1))
+
+
+def test_an_edge_hidden_by_the_section_is_not_picked(window):
+    project = window.project
+    plane = project.add_plane("x", 0.0)
+    project.select([])
+    project.toggle_section(plane)
+    window.refresh()
+    click(window.viewport, (-0.5, 0, 1), nudge=(4, 0))
+    assert project.edge_selection == []
+
+
+def test_a_missed_click_with_the_section_on_says_so(window):
+    project = window.project
+    plane = project.add_plane("x", 0.0)
+    project.select([])
+    project.toggle_section(plane)
+    window.refresh()
+    click(window.viewport, (-0.5, 0, 1), nudge=(4, 0))
+    assert "section" in window.chamfer_panel.hint.text().lower()
+    project.toggle_section(plane)
+    window.refresh()
+    click(window.viewport, (0, 0, 1))
+    assert "section" not in window.chamfer_panel.hint.text().lower()

@@ -363,6 +363,7 @@ class Project:
             "names": [(m, m.name) for m in self.models],
             "groups": [(g, g.name, list(g.members)) for g in self.groups],
             "selection": list(self.selection),
+            "picked": self.selected.items(),  # every kind, so undo gives back the faces or edges a step was made on
             "planes": list(self.planes),
             "plane_hidden": [(p, p.hidden) for p in self.planes],
             "plane_names": [(p, p.base, p.renamed) for p in self.planes],
@@ -389,6 +390,8 @@ class Project:
             plane.base, plane.renamed = base, renamed
         for plane, origin, normal in snap["plane_geometry"]:
             plane.origin, plane.normal = origin.copy(), normal.copy()
+        if "picked" in snap:
+            self.selected.replace(snap["picked"])  # meshes are back as they were, so faces and edges fit again
         self.plane_selection = [p for p in self.plane_selection if any(p is q for q in self.planes)]
 
     def _commit(self, before):
@@ -706,34 +709,79 @@ class Project:
         self.select([model])
         self._commit(before)
 
-    def array(self, count=(1, 1, 1), gap=(0.0, 0.0, 0.0)):
+    def array_layout(self, count=(1, 1, 1), gap=(0.0, 0.0, 0.0)):
+        """Where a grid array of the selection would put its copies, changing nothing: {"copies": a 4x4 matrix
+        per copy (each moves every selected model), "original": None, "axis_point": None, "axis_direction":
+        None}. See array."""
         if not self.selection:
             raise ValueError("nothing selected to array")
+        count = tuple(int(c) for c in count)
+        if any(c < 1 for c in count):
+            raise ValueError("Each count must be at least 1.")
         pts = np.vstack([m.mesh.vertices for m in self.selection])
-        extent = pts.max(axis=0) - pts.min(axis=0)
-        step = extent + np.array(gap, dtype=float)
+        step = pts.max(axis=0) - pts.min(axis=0) + np.array(gap, dtype=float)
+        copies = [geometry.move_matrix(np.array([i, j, k], dtype=float) * step)
+                  for i in range(count[0]) for j in range(count[1]) for k in range(count[2]) if (i, j, k) != (0, 0, 0)]
+        return {"copies": copies, "original": None, "axis_point": None, "axis_direction": None}
+
+    def array(self, count=(1, 1, 1), gap=(0.0, 0.0, 0.0)):
+        layout = self.array_layout(count, gap)
         before = self._snapshot()
         originals = list(self.selection)
         copies = []
-        for i in range(count[0]):
-            for j in range(count[1]):
-                for k in range(count[2]):
-                    if (i, j, k) == (0, 0, 0):
-                        continue
-                    offset = np.array([i, j, k], dtype=float) * step
-                    for model in originals:
-                        # Copies count on from the source's number: "Sphere 3", "endcap 2".
-                        name = naming.array_name(model.name, self.models + copies)
-                        new = Model(Mesh(model.mesh.vertices + offset, model.mesh.triangles),
-                                    load_unit=model.load_unit, name=name,
-                                    hidden=model.hidden, wireframe=model.wireframe)
-                        copies.append(new)
-                        group = self.group_of(model)
-                        if group is not None:  # a copy of a grouped model belongs to the same group
-                            group.members.append(new)
+        for matrix in layout["copies"]:
+            for model in originals:
+                # Copies count on from the source's number: "Sphere 3", "endcap 2".
+                name = naming.array_name(model.name, self.models + copies)
+                new = Model(Mesh(geometry.apply(matrix, model.mesh.vertices), model.mesh.triangles),
+                            load_unit=model.load_unit, name=name,
+                            hidden=model.hidden, wireframe=model.wireframe)
+                copies.append(new)
+                group = self.group_of(model)
+                if group is not None:  # a copy of a grouped model belongs to the same group
+                    group.members.append(new)
         self.models.extend(copies)
         self.selection = originals + copies
         self._commit(before)
+
+    def array_around_layout(self, axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle"):
+        """Where array_around would put everything, changing nothing: {"copies": a 4x4 matrix per copy, taking
+        the selected models from where they are now to where that copy goes; "original": the matrix the
+        originals are moved by first (a distance from the axis was given), or None; "axis_point" and
+        "axis_direction": the axis}. The arguments and errors are those of array_around."""
+        if axis not in ("x", "y", "z"):
+            raise ValueError("The axis must be x, y or z.")
+        if about not in ("middle", "origin"):
+            raise ValueError("The axis goes through the middle or the origin.")
+        if not self.selection:
+            raise ValueError("nothing selected to array")
+        count = int(count)
+        if count < 2:
+            raise ValueError("Count must be at least 2 (the original and one copy).")
+        i = "xyz".index(axis)
+        unit = np.zeros(3)
+        unit[i] = 1.0
+        pts = np.vstack([m.mesh.vertices for m in self.selection])
+        middle = (pts.max(axis=0) + pts.min(axis=0)) / 2
+        point = middle if about == "middle" else np.zeros(3)
+        shift = np.zeros(3)
+        if radius:
+            away = (middle - point) - ((middle - point) @ unit) * unit
+            if np.linalg.norm(away) < 1e-9:
+                away = np.zeros(3)
+                away[(i + 1) % 3] = 1.0
+            else:
+                away = away / np.linalg.norm(away)
+            current = np.linalg.norm((middle - point) - ((middle - point) @ unit) * unit)
+            shift = away * (float(radius) - current)
+        full = np.isclose(abs(angle), 360.0)
+        first = geometry.move_matrix(shift)
+        copies = []
+        for n in range(1, count):
+            degrees = n * angle / count if full else n * angle / (count - 1)
+            copies.append(geometry.move_matrix(unit * rise * n) @ geometry.rotate_matrix(unit, degrees, point) @ first)
+        return {"copies": copies, "original": first if np.any(shift) else None, "axis_point": point,
+                "axis_direction": unit}
 
     def array_around(self, axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle"):
         """Copies of the selected models turned about an axis (x, y or z), as one undo step.
@@ -748,48 +796,22 @@ class Project:
         was, so with about="middle" it passes through the middle the selection had before the move. A middle
         exactly on the axis is moved along +X for a Z axis, +Y for an X axis and +Z for a Y axis.
         `rise` moves each copy further along the axis than the one before, so a ring becomes a helix.
-        The new copies, not the originals, become the selection. Returns them."""
-        if axis not in ("x", "y", "z"):
-            raise ValueError("The axis must be x, y or z.")
-        if about not in ("middle", "origin"):
-            raise ValueError("The axis goes through the middle or the origin.")
-        if not self.selection:
-            raise ValueError("nothing selected to array")
-        count = int(count)
-        if count < 2:
-            raise ValueError("Count must be at least 2 (the original and one copy).")
-        i = "xyz".index(axis)
-        unit = np.zeros(3)
-        unit[i] = 1.0
+        The new copies, not the originals, become the selection. Returns them. array_around_layout says where
+        everything would go without doing it."""
+        layout = self.array_around_layout(axis, count, angle, radius, rise, about)
         originals = list(self.selection)
-        pts = np.vstack([m.mesh.vertices for m in originals])
-        middle = (pts.max(axis=0) + pts.min(axis=0)) / 2
-        point = middle if about == "middle" else np.zeros(3)
-        shift = np.zeros(3)
-        if radius:
-            away = (middle - point) - ((middle - point) @ unit) * unit
-            if np.linalg.norm(away) < 1e-9:
-                away = np.zeros(3)
-                away["xyz".index("xyz"[(i + 1) % 3])] = 1.0
-            else:
-                away = away / np.linalg.norm(away)
-            current = np.linalg.norm((middle - point) - ((middle - point) @ unit) * unit)
-            shift = away * (float(radius) - current)
-        full = np.isclose(abs(angle), 360.0)
+        sources = [(model, model.mesh) for model in originals]  # where the copies are worked out from
         before = self._snapshot()
-        if np.any(shift):
+        if layout["original"] is not None:
             for model in originals:
                 old = model.mesh
-                matrix = geometry.move_matrix(shift)
-                model.mesh = Mesh(geometry.apply(matrix, old.vertices), old.triangles)
-                self.last_moves[id(model)] = (old, model.mesh, matrix)
+                model.mesh = Mesh(geometry.apply(layout["original"], old.vertices), old.triangles)
+                self.last_moves[id(model)] = (old, model.mesh, layout["original"])
         copies = []
-        for n in range(1, count):
-            degrees = n * angle / count if full else n * angle / (count - 1)
-            matrix = geometry.move_matrix(unit * rise * n) @ geometry.rotate_matrix(unit, degrees, point)
-            for model in originals:
+        for matrix in layout["copies"]:
+            for model, source in sources:
                 name = naming.array_name(model.name, self.models + copies)
-                new = Model(Mesh(geometry.apply(matrix, model.mesh.vertices), model.mesh.triangles),
+                new = Model(Mesh(geometry.apply(matrix, source.vertices), source.triangles),
                             load_unit=model.load_unit, name=name,
                             hidden=model.hidden, wireframe=model.wireframe)
                 copies.append(new)

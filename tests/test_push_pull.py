@@ -252,3 +252,23 @@ def test_dragging_the_arrow_shows_a_preview_of_the_face(window):
     QTest.mouseRelease(viewport, Qt.LeftButton, Qt.NoModifier, QPoint(x, y - 40))
     assert not viewport.push_preview_shown()
     assert box.mesh.volume > 1.0
+
+
+# ---- faces whose neighbors cannot follow: the face's outline is pulled out or pushed in as a block
+
+@pytest.mark.parametrize("kind", ["sphere", "cylinder", "torus"])
+def test_any_flat_face_of_a_round_shape_can_be_pulled_out_or_pushed_in(kind):
+    project = Project.new()
+    model = project.add_shape(kind)
+    project.select([])
+    solid = solids.solid_of(model.mesh)
+    index = max(range(len(solid.faces())), key=lambda i: solid.faces()[i].area)
+    area = solid.faces()[index].area
+    project.select_face(model, solid.triangles_of(index)[0])
+    volume = model.mesh.volume
+    project.push_pull(project.face_selection[0], 0.05)
+    assert model.mesh.volume == pytest.approx(volume + 0.05 * area, rel=1e-3)
+    assert faces.is_closed(model.mesh)
+    project.undo()
+    project.push_pull(project.face_selection[0], -0.02)
+    assert model.mesh.volume == pytest.approx(volume - 0.02 * area, rel=1e-3)

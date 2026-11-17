@@ -175,6 +175,8 @@ class Viewport(QtInteractor):
         self.click_picks_split_points = False  # set by the Split a face tool: a click gives a point on an outline
         self._split_actor = None
         self._split_count = 0
+        self._array_actors = []  # the copies an array would make, in wireframe (see show_array_preview)
+        self._array_axis_actor = None
         self._hover_edge = (None, None)
         self._hover_edge_actor = None
         self._edge_actor = None
@@ -391,6 +393,70 @@ class Viewport(QtInteractor):
                 actors.append(self._lines([np.asarray(points, dtype=float)], theme.current.selected, 3))
             self._split_actor = actors
         self.render()
+
+    def show_array_preview(self, models, layout):
+        """Wireframe copies of the models where an array would put them, and its axis, from a layout made by
+        Project.array_layout or array_around_layout. None (or no models) takes the preview away."""
+        self.clear_array_preview(render=False)
+        if layout and models:
+            matrices = list(layout["copies"]) + ([layout["original"]] if layout["original"] is not None else [])
+            color = _hex_to_rgb(theme.current.selected)
+            corners = []
+            for model in models:
+                if model.hidden or not len(model.mesh.triangles):
+                    continue
+                cached = self._display_cache.get(id(model))
+                display = cached[1] if cached is not None and cached[0] is model.mesh else build_display(model.mesh)
+                low, high = model.mesh.vertices.min(axis=0), model.mesh.vertices.max(axis=0)
+                box = np.array([[x, y, z] for x in (low[0], high[0]) for y in (low[1], high[1])
+                                for z in (low[2], high[2])])
+                corners.append(box)
+                for matrix in matrices:
+                    actor, mapper = vtkActor(), vtkPolyDataMapper()
+                    mapper.SetInputData(display)
+                    mapper.ScalarVisibilityOff()
+                    actor.SetMapper(mapper)
+                    user = vtkMatrix4x4()
+                    for r in range(4):
+                        for c in range(4):
+                            user.SetElement(r, c, float(matrix[r, c]))
+                    actor.SetUserMatrix(user)
+                    prop = actor.GetProperty()
+                    prop.SetRepresentationToWireframe()
+                    prop.SetColor(*color)
+                    prop.SetOpacity(0.6)
+                    prop.SetLighting(False)
+                    actor.PickableOff()
+                    self.renderer.AddActor(actor)
+                    self._array_actors.append(actor)
+                    corners.append(box @ matrix[:3, :3].T + matrix[:3, 3])
+            if layout.get("axis_point") is not None and corners:
+                point = np.asarray(layout["axis_point"], dtype=float)
+                direction = np.asarray(layout["axis_direction"], dtype=float)
+                along = (np.vstack(corners) - point) @ direction
+                margin = 0.25 * max(float(np.ptp(np.vstack(corners), axis=0).max()), 1e-6)
+                ends = [point + (float(along.min()) - margin) * direction,
+                        point + (float(along.max()) + margin) * direction]
+                axis_color = getattr(theme.current, "axis_" + "xyz"[int(np.argmax(np.abs(direction)))])
+                self._array_axis_actor = self._lines([np.array(ends)], axis_color, 3)
+        self.render()
+
+    def clear_array_preview(self, render=True):
+        for actor in self._array_actors:
+            self.renderer.RemoveActor(actor)
+        self._array_actors = []
+        if self._array_axis_actor is not None:
+            self._overlay.RemoveActor(self._array_axis_actor)
+            self._array_axis_actor = None
+        if render:
+            self.render()
+
+    def array_preview_count(self):
+        """How many wireframe copies the array preview shows (each selected model counts once per copy)."""
+        return len(self._array_actors)
+
+    def array_axis_shown(self):
+        return self._array_axis_actor is not None
 
     def split_marker_count(self):
         return self._split_count
