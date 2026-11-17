@@ -659,6 +659,72 @@ class Project:
         self.selection = originals + copies
         self._commit(before)
 
+    def array_around(self, axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle"):
+        """Copies of the selected models turned about an axis (x, y or z), as one undo step.
+
+        `count` is the total number of positions including the original, as in the grid array, so it makes
+        count - 1 new models (at least 1). With a total `angle` of 360 the copies are 360 / count apart (the last
+        stops short of the first); with any other angle the first is at 0 and the last at `angle`, the rest evenly
+        between. Degrees are counterclockwise seen from the axis's tip. The axis runs through the middle of the
+        selection (`about="middle"`) or the origin (`about="origin"`). `radius` is the distance from the axis to the
+        middle of the selection: None or 0 leaves the models where they are; otherwise the selection (the original
+        too) is first moved straight toward or away from the axis until its middle is that far from it. The axis stays where it
+        was, so with about="middle" it passes through the middle the selection had before the move. A middle
+        exactly on the axis is moved along +X for a Z axis, +Y for an X axis and +Z for a Y axis.
+        `rise` moves each copy further along the axis than the one before, so a ring becomes a helix.
+        The new copies, not the originals, become the selection. Returns them."""
+        if axis not in ("x", "y", "z"):
+            raise ValueError("The axis must be x, y or z.")
+        if about not in ("middle", "origin"):
+            raise ValueError("The axis goes through the middle or the origin.")
+        if not self.selection:
+            raise ValueError("nothing selected to array")
+        count = int(count)
+        if count < 2:
+            raise ValueError("Count must be at least 2 (the original and one copy).")
+        i = "xyz".index(axis)
+        unit = np.zeros(3)
+        unit[i] = 1.0
+        originals = list(self.selection)
+        pts = np.vstack([m.mesh.vertices for m in originals])
+        middle = (pts.max(axis=0) + pts.min(axis=0)) / 2
+        point = middle if about == "middle" else np.zeros(3)
+        shift = np.zeros(3)
+        if radius:
+            away = (middle - point) - ((middle - point) @ unit) * unit
+            if np.linalg.norm(away) < 1e-9:
+                away = np.zeros(3)
+                away["xyz".index("xyz"[(i + 1) % 3])] = 1.0
+            else:
+                away = away / np.linalg.norm(away)
+            current = np.linalg.norm((middle - point) - ((middle - point) @ unit) * unit)
+            shift = away * (float(radius) - current)
+        full = np.isclose(abs(angle), 360.0)
+        before = self._snapshot()
+        if np.any(shift):
+            for model in originals:
+                old = model.mesh
+                matrix = geometry.move_matrix(shift)
+                model.mesh = Mesh(geometry.apply(matrix, old.vertices), old.triangles)
+                self.last_moves[id(model)] = (old, model.mesh, matrix)
+        copies = []
+        for n in range(1, count):
+            degrees = n * angle / count if full else n * angle / (count - 1)
+            matrix = geometry.move_matrix(unit * rise * n) @ geometry.rotate_matrix(unit, degrees, point)
+            for model in originals:
+                name = naming.array_name(model.name, self.models + copies)
+                new = Model(Mesh(geometry.apply(matrix, model.mesh.vertices), model.mesh.triangles),
+                            load_unit=model.load_unit, name=name,
+                            hidden=model.hidden, wireframe=model.wireframe)
+                copies.append(new)
+                group = self.group_of(model)
+                if group is not None:
+                    group.members.append(new)
+        self.models.extend(copies)
+        self.selection = copies
+        self._commit(before)
+        return copies
+
     def add_plane(self, axis, offset):
         if axis not in ("x", "y", "z"):
             raise ValueError("A plane's axis must be x, y or z.")
@@ -724,8 +790,13 @@ class Project:
         self._commit(before)
         return self.selection
 
-    def split(self, plane, models=None):
-        """Cut each target model with the plane. Each becomes two closed halves, and the halves are selected."""
+    def split(self, plane, models=None, keep="both"):
+        """Cut each target model with the plane. With keep="both" each becomes two closed halves, named "<name> low"
+        and "<name> high". With keep="above" (the side the plane's normal points to) or "below" only that piece is
+        kept: it replaces the model and keeps its name. The pieces are selected. A model the plane misses is left
+        as it is; the names of those are returned."""
+        if keep not in ("both", "above", "below"):
+            raise ValueError("Keep both pieces, the part above the plane or the part below it.")
         import pyvista as pv
 
         targets = list(self.selection if models is None else models)
@@ -747,12 +818,15 @@ class Project:
             if low.n_faces == 0 or high.n_faces == 0:
                 skipped.append(model.name)
                 continue
+            pieces = (("low", low), ("high", high))
+            if keep != "both":
+                pieces = (("", high if keep == "above" else low),)
             halves = [
                 Model(Mesh(np.asarray(half.points, dtype=float),
                            np.asarray(half.regular_faces, dtype=int)),
                       load_unit=model.load_unit, hidden=model.hidden, wireframe=model.wireframe,
-                      name=f"{model.name} {side}")
-                for side, half in (("low", low), ("high", high))]
+                      name=f"{model.name} {side}" if side else model.name)
+                for side, half in pieces]
             for half in halves:
                 if not self.is_watertight(half):
                     raise ValueError(f"Cutting {model.name} left an open surface, so nothing was split. "
@@ -880,9 +954,13 @@ class Project:
     def add_shape(self, kind, **sizes):
         builders = {
             "box": lambda size=(1, 1, 1): shapes.box(size),
-            "cylinder": lambda diameter=1, height=1: shapes.cylinder(diameter, height),
-            "cone": lambda diameter=1, height=1: shapes.cone(diameter, height),
-            "sphere": lambda diameter=1: shapes.sphere(diameter),
+            "cylinder": lambda diameter=1, height=1, segments=None: shapes.cylinder(diameter, height, segments),
+            "cone": lambda diameter=1, height=1, segments=None: shapes.cone(diameter, height, segments),
+            "sphere": lambda diameter=1, segments=None: shapes.sphere(diameter, segments),
+            "tube": lambda outer_diameter=2, inner_diameter=1, height=1, segments=None:
+                shapes.tube(outer_diameter, inner_diameter, height, segments),
+            "torus": lambda ring_diameter=3, thickness=1, segments=None: shapes.torus(ring_diameter, thickness, segments),
+            "capsule": lambda diameter=1, length=2, segments=None: shapes.capsule(diameter, length, segments),
             "pyramid": lambda sides=4, base=1, height=1: shapes.pyramid(sides, base, height),
         }
         if kind not in builders:
