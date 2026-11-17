@@ -3,7 +3,7 @@ from pathlib import Path
 import numpy as np
 from smlibpy import Mesh, export_stl, import_stl
 
-from meshmaster import faces, files, geometry, naming, settings, shapes
+from meshmaster import faces, files, geometry, naming, settings, shapes, solids
 from meshmaster.booleans import combine
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.files import FILE_FORMAT, ProjectFileError  # noqa: F401  (imported from here elsewhere)
@@ -227,8 +227,12 @@ class Project:
         Without `add` the face replaces the selection, unless it is the only face already selected,
         in which case it is deselected. With `add` (Ctrl+Shift) the face is added, or removed if it
         is already selected. A face is a list of (model, triangle indices)."""
-        face = Face(model, flat_face(model.mesh, index, single=self.pick_single_triangles))
-        self._pick_one_kind(face, "face", add)
+        solid = None if self.pick_single_triangles else solids.known(model.mesh)
+        if solid is not None:  # a shaped model: its faces are the solid's (half of a split face is a face)
+            region = solid.triangles_of(int(solid.face_of_triangle[index]))
+        else:
+            region = flat_face(model.mesh, index, single=self.pick_single_triangles)
+        self._pick_one_kind(Face(model, region), "face", add)
 
     def select_vertex(self, model, index, add=False):
         """Select a corner of a model, with the same rules as a face: other kinds stay selected."""
@@ -515,6 +519,25 @@ class Project:
                           z if z is not None else 1.0], dtype=float)
         center = self._selection_center() if about is None else np.asarray(about, dtype=float)
         self._transform(geometry.scale_matrix(f, center))
+
+    def push_pull(self, face, distance):
+        """Move a face of a model along its outward normal by `distance`: out (positive) or in; the faces
+        around it follow. Works on the model's exact solid (see solids.py). One undo step; the moved face stays
+        selected."""
+        if face is None:
+            raise ValueError("Select one face to push or pull.")
+        model = face.model
+        solid = solids.solid_of(model.mesh)
+        target = solid.face_at_triangle(face.triangles[0])
+        inside = np.array(tuple(target.interior_point()), dtype=float)
+        normal = np.array(tuple(target.normal_at()), dtype=float)
+        shaped = solids.from_part(solids.push_pull(solid, target, float(distance)))
+        before = self._snapshot()
+        model.mesh = shaped.mesh
+        moved = min(range(len(shaped.faces())), key=lambda i: shaped.faces()[i].distance_to(
+            tuple(inside + distance * normal)))
+        self.selected.replace([Face(model, shaped.triangles_of(moved))], kinds={"face"})
+        self._commit(before)
 
     def move_to(self, x=None, y=None, z=None):
         """Move the selection (models, and planes by their origin) so the middle of its bounding box is at the

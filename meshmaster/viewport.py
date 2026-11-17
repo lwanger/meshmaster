@@ -125,6 +125,7 @@ class Viewport(QtInteractor):
         "rotate": "Drag a ring to turn about its axis, the outer ring to turn in the view. Tap X, Y or Z to lock.",
         "scale": "Drag an arm to stretch along it, a square for that plane, the middle for all three. "
                  "Tap X, Y or Z to lock.",
+        "push": "Click a face, then drag its arrow to pull the face out or push it in. Hold Ctrl for steps.",
     }
     gizmo_changed = Signal()  # a drag on the on-screen controls moved the selection (on each step and at the end)
     face_picked = Signal(object, int, bool)  # (model, triangle index, Ctrl held), from Shift-click on a model
@@ -640,7 +641,7 @@ class Viewport(QtInteractor):
             event.accept()
             return
         if key in (Qt.Key_X, Qt.Key_Y, Qt.Key_Z) and not event.isAutoRepeat():
-            if self.gizmo is not None and self.gizmo.mode is not None:
+            if self.gizmo is not None and self.gizmo.mode in ("move", "rotate", "scale"):
                 self.gizmo.tap({Qt.Key_X: "x", Qt.Key_Y: "y", Qt.Key_Z: "z"}[key])
                 self.show_lock()
                 event.accept()
@@ -1039,6 +1040,10 @@ class Viewport(QtInteractor):
 
     def _show_drag(self):
         """While a handle is dragged, move what is drawn by the drag's matrix. No geometry changes."""
+        if self.gizmo.mode == "push":
+            self._show_push_preview()
+            self.show_gizmo()
+            return
         matrix = vtkMatrix4x4()
         for row in range(4):
             for column in range(4):
@@ -1052,8 +1057,37 @@ class Viewport(QtInteractor):
                 actor.SetUserMatrix(matrix)
             self.show_gizmo()
 
+    def _show_push_preview(self):
+        """While a face's arrow is dragged: the face drawn where it would go, see-through."""
+        self._hide_push_preview()
+        triangles = self.gizmo.push_preview()
+        if triangles is None or not len(triangles):
+            return
+        points = np.asarray(triangles, dtype=float).reshape(-1, 3)
+        cells = np.hstack([[3, 3 * i, 3 * i + 1, 3 * i + 2] for i in range(len(triangles))])
+        actor = vtkActor()
+        mapper = vtkPolyDataMapper()
+        mapper.SetInputData(pv.PolyData(points, cells))
+        mapper.ScalarVisibilityOff()
+        actor.SetMapper(mapper)
+        actor.GetProperty().SetColor(*_hex_to_rgb(theme.current.selected))
+        actor.GetProperty().SetOpacity(0.45)
+        actor.GetProperty().SetLighting(False)
+        actor.PickableOff()
+        self._overlay.AddActor(actor)
+        self._push_preview = actor
+
+    def _hide_push_preview(self):
+        if getattr(self, "_push_preview", None) is not None:
+            self._overlay.RemoveActor(self._push_preview)
+        self._push_preview = None
+
+    def push_preview_shown(self):
+        return getattr(self, "_push_preview", None) is not None
+
     def _end_drag(self):
         """Take the drag's matrix off what is drawn: the geometry itself is about to move instead."""
+        self._hide_push_preview()
         for actor in self._dragged:
             actor.SetUserMatrix(None)
         self._dragged = []

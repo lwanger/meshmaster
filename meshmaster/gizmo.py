@@ -18,7 +18,7 @@ AXES = np.eye(3)
 # New code should read theme.current; these names stay for existing imports.
 AXIS_COLORS = (theme.LIGHT.axis_x, theme.LIGHT.axis_y, theme.LIGHT.axis_z)
 FREE_COLOR = theme.LIGHT.free_handle
-MODES = ("move", "rotate", "scale")
+MODES = ("move", "rotate", "scale", "push")  # push: the Push or pull tool's arrow on one face
 GRAB_PIXELS = 9
 MIN_FACTOR = 0.01
 EXTENT_FRACTION = 0.3  # handles reach this fraction of the selection's diagonal from its middle
@@ -157,6 +157,8 @@ class Gizmo:
         self._half = None
         self._moved = False
         self.lock = None  # ("axis", i) or ("plane", i) while X, Y or Z is tapped; it overrides the handle
+        self._push = None  # during a push or pull: (face, middle, normal, model size, distance)
+        self.last_error = ""  # why the last push or pull could not be made, for the window to show
         self._hot = None  # the name of the handle under the pointer
         self._turn = None  # during a turn: (axis, degrees, start vector) for the readout and the swept slice
         self._factors = None  # during a scale: the factors per axis, for the readout
@@ -199,12 +201,16 @@ class Gizmo:
         return (theme.current.axis_x, theme.current.axis_y, theme.current.axis_z)
 
     def available(self):
+        if self.mode == "push":
+            return len(self.project.face_selection) == 1
         has_selection = bool(self.project.selection or self.project.plane_selection)
         return self.mode is not None and has_selection and not (self.mode == "scale" and self.project.plane_selection)
 
     def handles(self):
         if not self.available():
             return []
+        if self.mode == "push":
+            return self._push_handles()
         if self.dragging:
             # The geometry has not moved yet, so the handles follow the drag's matrix. The selection's extent
             # was measured when the drag began; measuring it on every step would cost more the bigger the model.
@@ -289,6 +295,15 @@ class Gizmo:
         handle = self.hit(x, y)
         if handle is None:
             return False
+        if self.mode == "push":
+            self._grip = handle
+            self._start = self.view.ray(x, y)
+            self._push = self._face_frame() + (0.0,)
+            self.matrix = np.eye(4)
+            self.dragging = True
+            self._moved = False
+            self.last_error = ""
+            return True
         self._grip = handle
         self._start = self.view.ray(x, y)
         self._center, self._size = self.project.selection_extent()
@@ -308,6 +323,9 @@ class Gizmo:
     def move(self, x, y, letter=None, shift=False, snap=False):
         """A drag step. With `snap` (Ctrl held) the change goes in steps from the settings."""
         if not self.dragging:
+            return
+        if self.mode == "push":
+            self._push_move(x, y, snap)
             return
         constraint = self._constraint(letter, shift)
         now = self.view.ray(x, y)
@@ -356,6 +374,15 @@ class Gizmo:
 
     def readout(self):
         """(text, color) for the drag so far, or None when nothing is being dragged."""
+        if self.mode == "push" and self.dragging:
+            if not self._moved:
+                return None
+            from meshmaster.status import UNIT_SHORT
+
+            distance = self._push[4]
+            unit = UNIT_SHORT.get(self.project.unit, self.project.unit)
+            word = "Pull" if distance >= 0 else "Push"
+            return f"{word} {abs(distance):.{settings.get().length_decimals}f} {unit}", theme.current.selected
         if not self.dragging or not self._moved:
             return None
         from meshmaster.status import UNIT_SHORT
@@ -401,6 +428,9 @@ class Gizmo:
         """Release the drag: the geometry changes now, once, as one undo step. A drag that went nowhere does nothing."""
         if not self.dragging:
             return
+        if self.mode == "push":
+            self._push_end()
+            return
         matrix, moved = self.matrix, self._moved
         self.dragging = False
         self._grip = None
@@ -409,6 +439,69 @@ class Gizmo:
         self.matrix = np.eye(4)
         if moved and not np.allclose(matrix, np.eye(4)):
             self.project.transform_by(matrix)
+
+    # ---- push or pull: one arrow on the one selected face ---------------------------
+
+    def _face_frame(self):
+        """(face, middle, outward normal, model size) of the one selected face."""
+        face = self.project.face_selection[0]
+        mesh = face.model.mesh
+        corners = np.asarray(mesh.vertices, dtype=float)[np.asarray(mesh.triangles)[list(face.triangles)]]
+        sides = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        areas = np.linalg.norm(sides, axis=1)
+        middle = (corners.mean(axis=1) * areas[:, None]).sum(axis=0) / max(areas.sum(), _EPS)
+        normal = sides.sum(axis=0)
+        normal = normal / max(float(np.linalg.norm(normal)), _EPS)
+        vertices = np.asarray(mesh.vertices, dtype=float)
+        return face, middle, normal, float(np.linalg.norm(np.ptp(vertices, axis=0)))
+
+    def _push_handles(self):
+        if self.dragging:
+            face, middle, normal, size, distance = self._push
+            middle = middle + distance * normal
+        else:
+            face, middle, normal, size = self._face_frame()
+        reach = self._radius(size)
+        hot = self.dragging or self._hot == "push"
+        return [Handle("push", ("normal",), theme.current.selected, np.array([middle, middle + reach * normal]),
+                       "arrow", hot)]
+
+    def _push_move(self, x, y, snap):
+        face, middle, normal, size, _ = self._push
+        start, now = self._start, self.view.ray(x, y)
+        t0 = _axis_param(start[0], start[1], middle, normal)
+        t1 = _axis_param(now[0], now[1], middle, normal)
+        if t0 is None or t1 is None:
+            return
+        distance = t1 - t0
+        if snap:
+            distance = float(_round_to(distance, settings.get().snap_move))
+        self._push = (face, middle, normal, size, distance)
+        self._moved = True
+
+    def push_distance(self):
+        return self._push[4] if self.dragging and self.mode == "push" else 0.0
+
+    def push_preview(self):
+        """While the arrow is dragged: the face's triangles where the face would go, to draw as a preview."""
+        if not (self.dragging and self.mode == "push"):
+            return None
+        face, _, normal, _, distance = self._push
+        mesh = face.model.mesh
+        corners = np.asarray(mesh.vertices, dtype=float)[np.asarray(mesh.triangles)[list(face.triangles)]]
+        return corners + distance * normal
+
+    def _push_end(self):
+        face, _, _, _, distance = self._push
+        moved = self._moved
+        self.dragging = False
+        self._grip = None
+        if not moved or abs(distance) < _EPS:
+            return
+        try:
+            self.project.push_pull(face, distance)
+        except ValueError as error:
+            self.last_error = str(error)
 
     def _constraint(self, letter, shift):
         if letter in ("x", "y", "z"):  # a key held during the drag, as before tapping existed

@@ -47,6 +47,7 @@ from meshmaster.saved_views import ManageViewsDialog
 from meshmaster.gizmo import Gizmo
 from meshmaster.icons import action_icon
 from meshmaster.icon import TASKBAR_RETRY_MS, app_icon, claim_taskbar_entry, give_window_our_icon, icon_pixmap
+from meshmaster.shaping_panels import PushPullPanel
 from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_NAMES, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
 from meshmaster.preferences_dialog import PreferencesDialog
 from meshmaster.tools import BY_NAME, TOOLS, ToolPage, ToolRail, tool_icon
@@ -105,6 +106,7 @@ class MainWindow(QMainWindow):
         # Room for three-digit readings on all three distances, so the line does not clip when they grow.
         self.measure_hint.setMinimumWidth(self.measure_hint.fontMetrics().horizontalAdvance(MEASURE_WIDTH_SAMPLE))
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
+        self.push_pull_panel = PushPullPanel(self.project, on_change=self.refresh)
         self.select_panel = QLabel(BY_NAME["select"].hint)
         self.select_panel.setWordWrap(True)
         self.select_panel.setStyleSheet(theme.hint_style())
@@ -121,14 +123,14 @@ class MainWindow(QMainWindow):
         self._refresh_due = False
         self._listen()
         self.viewport.set_gizmo(self.gizmo)
-        self.viewport.gizmo_changed.connect(self.refresh)
+        self.viewport.gizmo_changed.connect(self._after_drag)
         self._path = None
         self._boolean = None
         self._tool = "select"
         self.tool_stack = QStackedWidget()
         self._tool_pages = {}
         bodies = {"select": self.select_panel, "move": self.transform_panel, "rotate": self.transform_panel,
-                  "scale": self.transform_panel, "add_shape": self.shape_panel, "add_plane": self.plane_panel,
+                  "scale": self.transform_panel, "push_pull": self.push_pull_panel, "add_shape": self.shape_panel, "add_plane": self.plane_panel,
                   "boolean": self.boolean_panel, "split": self.split_panel, "mirror": self.mirror_panel,
                   "array": self.array_panel, "measure": self.measure_panel}
         made = {}
@@ -580,6 +582,12 @@ class MainWindow(QMainWindow):
         everything = np.vstack([np.asarray(p, dtype=float) for p in points])
         self.viewport.fit_bounds(everything.min(axis=0), everything.max(axis=0))
 
+    def _after_drag(self):
+        if self.gizmo.last_error:  # a push or pull that could not be made
+            self.statusBar().showMessage(self.gizmo.last_error, 6000)
+            self.gizmo.last_error = ""
+        self.refresh()
+
     # ---- the pivot for Rotate and Scale ---------------------------------------
 
     def _pivot_choice_changed(self, kind):
@@ -614,10 +622,10 @@ class MainWindow(QMainWindow):
         page.title.setText(tool.label)
         page.cancel_button.setVisible(name != "select")
         self.tool_stack.setCurrentWidget(page)
-        if tool.handles:
+        if tool.handles in ("move", "rotate", "scale"):
             self.transform_panel.set_mode(tool.handles)
         self.viewport.set_handles(tool.handles)
-        self.viewport.click_picks_faces = name == "measure"
+        self.viewport.click_picks_faces = name in ("measure", "push_pull")  # a click picks a face
         if name not in ("rotate", "scale"):
             self.viewport.waiting_for_pivot = False  # a pick for the pivot only happens on those pages
         self._update_status()
@@ -1200,6 +1208,7 @@ class MainWindow(QMainWindow):
             self.mirror_panel.update_enabled()
             self.shape_panel.update_enabled()
             self.plane_panel.update_enabled()
+            self.push_pull_panel.update_enabled()
             self.array_panel.update_enabled()
             self._update_section_actions()
             self._sync_saved_views()

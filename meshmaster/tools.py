@@ -25,6 +25,8 @@ TOOLS = (
     Tool("move", "Move", "G", "Drag a handle; hold Ctrl to move in steps. For an exact distance, use the fields on the right.", "move"),
     Tool("rotate", "Rotate", "R", "Drag a ring; hold Ctrl to turn in steps. For an exact angle, use the fields on the right.", "rotate"),
     Tool("scale", "Scale", "S", "Drag a handle; hold Ctrl to scale in steps. For an exact size, use the fields on the right.", "scale"),
+    Tool("push_pull", "Push or pull", "P", "Click a face, then drag its arrow out or in; hold Ctrl for steps. "
+         "For an exact distance, use the field on the right.", "push"),
     Tool("add_shape", "Add shape", None, "Choose a shape and its size."),
     Tool("add_plane", "Add plane", None, "A plane across X, Y or Z, or parallel to a selected face or plane."),
     Tool("boolean", "Boolean", None, "Select two or more models to combine."),
@@ -134,7 +136,14 @@ def _measure(p):
         p.drawLine(QPointF(x, y), QPointF(x + 2.5, y + 2.5))
 
 
-_DRAW = {"select": _select, "move": _move, "rotate": _rotate, "scale": _scale, "add_shape": _add_shape,
+def _push_pull(p):
+    _poly(p, (3, 18), (9, 14), (21, 14), (15, 18), closed=True)  # the face, seen at a slant
+    p.drawLine(QPointF(12, 15), QPointF(12, 3))
+    _poly(p, (9, 6), (12, 3), (15, 6))
+
+
+_DRAW = {"select": _select, "move": _move, "rotate": _rotate, "scale": _scale, "push_pull": _push_pull,
+         "add_shape": _add_shape,
          "add_plane": _add_plane, "boolean": _boolean, "split": _split, "mirror": _mirror, "array": _array,
          "measure": _measure}
 
@@ -165,7 +174,7 @@ class ToolRail(QWidget):
             self._group.addButton(button)
             layout.addWidget(button)
             self._buttons[tool.name] = button
-            if tool.name in ("scale", "array"):
+            if tool.name in ("push_pull", "array"):
                 layout.addSpacing(8)  # select and transform; making things; checking
         layout.addStretch(1)
 
