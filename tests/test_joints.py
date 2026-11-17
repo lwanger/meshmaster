@@ -87,6 +87,16 @@ def test_pegs_chosen_from_the_cut_when_not_given():
     assert (peg.bbox().max.y - peg.bbox().min.y) == pytest.approx(1.0 / 6, rel=1e-6)  # a sixth of the smaller side
 
 
+@pytest.mark.parametrize("kind", ["pegs", "dovetail"])
+def test_a_part_sized_block_in_millimeters_takes_the_default_joints(kind):
+    project, box, plane = box_project(size=(40.0, 20.0, 20.0))
+    project.unit = "millimeter"
+    project.split(plane, joints={"kind": kind})
+    low, high = parts(project)
+    assert high.volume > 8000 and low.volume < 8000
+    assert overlap(low, high) == pytest.approx(0.0, abs=1e-6)
+
+
 def test_a_dovetail_adds_a_tab_and_cuts_a_slot_that_leaves_room():
     project, box, plane = box_project()
     width, depth = 0.5, 0.2
