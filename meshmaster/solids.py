@@ -28,6 +28,18 @@ class Solid:
         self.mesh = mesh
         self.face_of_triangle = np.asarray(face_of_triangle, dtype=int)
         self._faces = None
+        self._edges = None
+
+    def edges(self):
+        if self._edges is None:
+            self._edges = list(self.part.edges())
+        return self._edges
+
+    def edge_points(self, index, samples=24):
+        """Points along an edge, to draw it: its two ends for a straight edge, `samples` along a curve."""
+        edge = self.edges()[index]
+        count = 2 if edge.geom_type == "line" else samples
+        return np.array([tuple(edge.point_at(t)) for t in np.linspace(0.0, 1.0, count)], dtype=float)
 
     def faces(self):
         if self._faces is None:

@@ -27,6 +27,8 @@ TOOLS = (
     Tool("scale", "Scale", "S", "Drag a handle; hold Ctrl to scale in steps. For an exact size, use the fields on the right.", "scale"),
     Tool("push_pull", "Push or pull", "P", "Click a face, then drag its arrow out or in; hold Ctrl for steps. "
          "For an exact distance, use the field on the right.", "push"),
+    Tool("chamfer", "Chamfer or fillet", "E", "Click an edge; Ctrl-click adds more. Then choose round or flat and "
+         "the size on the right."),
     Tool("add_shape", "Add shape", None, "Choose a shape and its size."),
     Tool("add_plane", "Add plane", None, "A plane across X, Y or Z, or parallel to a selected face or plane."),
     Tool("boolean", "Boolean", None, "Select two or more models to combine."),
@@ -142,7 +144,15 @@ def _push_pull(p):
     _poly(p, (9, 6), (12, 3), (15, 6))
 
 
+def _chamfer(p):
+    _poly(p, (4, 20), (4, 10), (10, 4), (20, 4))  # a corner of a block, its edge cut off
+    _poly(p, (4, 10), (10, 10), (10, 4))
+    p.drawLine(QPointF(10, 10), QPointF(20, 10))
+    p.drawLine(QPointF(10, 10), QPointF(10, 20))
+
+
 _DRAW = {"select": _select, "move": _move, "rotate": _rotate, "scale": _scale, "push_pull": _push_pull,
+         "chamfer": _chamfer,
          "add_shape": _add_shape,
          "add_plane": _add_plane, "boolean": _boolean, "split": _split, "mirror": _mirror, "array": _array,
          "measure": _measure}
@@ -174,7 +184,7 @@ class ToolRail(QWidget):
             self._group.addButton(button)
             layout.addWidget(button)
             self._buttons[tool.name] = button
-            if tool.name in ("push_pull", "array"):
+            if tool.name in ("chamfer", "array"):
                 layout.addSpacing(8)  # select and transform; making things; checking
         layout.addStretch(1)
 

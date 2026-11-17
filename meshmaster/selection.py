@@ -8,7 +8,7 @@ Models and planes are always listed in project order; a Boolean takes the first 
 Faces and vertices are listed in the order they were picked. Items are compared by identity: two models
 with equal geometry are still two models."""
 
-KINDS = ("model", "plane", "face", "vertex")
+KINDS = ("model", "plane", "face", "vertex", "edge")
 
 
 class Face:
@@ -68,6 +68,33 @@ class Vertex:
         return f"Vertex({getattr(self.model, 'name', self.model)!r}, {self.index})"
 
 
+class Edge:
+    """An edge of a model's solid (see solids.py): the model, the edge's index among the solid's edges, and the
+    mesh the solid belonged to when it was picked. If the model's mesh has changed since, the edge is gone."""
+
+    __slots__ = ("model", "index", "mesh")
+
+    def __init__(self, model, index, mesh):
+        self.model = model
+        self.index = int(index)
+        self.mesh = mesh
+
+    def _key(self):
+        return (id(self.model), self.index, id(self.mesh))
+
+    def __eq__(self, other):
+        return isinstance(other, Edge) and self._key() == other._key()
+
+    def __hash__(self):
+        return hash(self._key())
+
+    def is_current(self):
+        return self.model.mesh is self.mesh
+
+    def __repr__(self):
+        return f"Edge({getattr(self.model, 'name', self.model)!r}, {self.index})"
+
+
 class Selection:
     """The selection of one project. `owner` is the project: its `models` and `planes` give the order, and
     anything no longer in them drops out. `on_change` is called once after each change that changes something."""
@@ -78,6 +105,7 @@ class Selection:
         self._planes = []
         self._faces = []
         self._vertices = []
+        self._edges = []
         self.on_change = on_change
 
     # --- reading
@@ -100,11 +128,16 @@ class Selection:
     def vertices(self):
         return [v for v in self._vertices if self._has_model(v.model)]
 
+    @property
+    def edges(self):
+        return [e for e in self._edges if self._has_model(e.model) and e.is_current()]
+
     def items(self):
-        return [*self.models, *self.planes, *self.faces, *self.vertices]
+        return [*self.models, *self.planes, *self.faces, *self.vertices, *self.edges]
 
     def items_of(self, kind):
-        return {"model": self.models, "plane": self.planes, "face": self.faces, "vertex": self.vertices}[kind]
+        return {"model": self.models, "plane": self.planes, "face": self.faces, "vertex": self.vertices,
+                "edge": self.edges}[kind]
 
     def is_empty(self):
         return not self.items()
@@ -153,7 +186,7 @@ class Selection:
             items = [v if isinstance(v, Vertex) else Vertex(*v) for v in items]
         with self._reporting():
             self._set(kind, [])
-            target = {"model": self._models, "plane": self._planes, "face": self._faces, "vertex": self._vertices}[kind]
+            target = self._lists()[kind]
             for item in items:
                 if not any(_same(item, x) for x in target):
                     target.append(item)
@@ -164,15 +197,18 @@ class Selection:
         return any(model is m for m in self._owner.models)
 
     def _set(self, kind, items):
-        {"model": self._models, "plane": self._planes, "face": self._faces, "vertex": self._vertices}[kind][:] = items
+        self._lists()[kind][:] = items
+
+    def _lists(self):
+        return {"model": self._models, "plane": self._planes, "face": self._faces, "vertex": self._vertices,
+                "edge": self._edges}
 
     def _list_for(self, item):
-        return {"model": self._models, "plane": self._planes, "face": self._faces,
-                "vertex": self._vertices}[kind_of(item)]
+        return self._lists()[kind_of(item)]
 
     def _signature(self):
         return ([id(m) for m in self.models], [id(p) for p in self.planes],
-                [f._key() for f in self.faces], [v._key() for v in self.vertices])
+                [f._key() for f in self.faces], [v._key() for v in self.vertices], [e._key() for e in self.edges])
 
     def _reporting(self):
         return _Report(self)
@@ -197,12 +233,14 @@ def kind_of(item):
         return "face"
     if isinstance(item, Vertex):
         return "vertex"
+    if isinstance(item, Edge):
+        return "edge"
     from meshmaster.project import Plane  # here, not at the top: project imports this module
 
     return "plane" if isinstance(item, Plane) else "model"
 
 
 def _same(a, b):
-    if isinstance(a, (Face, Vertex)):
+    if isinstance(a, (Face, Vertex, Edge)):
         return a == b
     return a is b

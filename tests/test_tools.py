@@ -19,7 +19,7 @@ def window(make_window):
 
 
 def test_the_rail_offers_every_tool_in_order():
-    assert NAMES == ["select", "move", "rotate", "scale", "push_pull", "add_shape", "add_plane", "boolean", "split", "mirror",
+    assert NAMES == ["select", "move", "rotate", "scale", "push_pull", "chamfer", "add_shape", "add_plane", "boolean", "split", "mirror",
                      "array", "measure"]
 
 

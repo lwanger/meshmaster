@@ -47,7 +47,7 @@ from meshmaster.saved_views import ManageViewsDialog
 from meshmaster.gizmo import Gizmo
 from meshmaster.icons import action_icon
 from meshmaster.icon import TASKBAR_RETRY_MS, app_icon, claim_taskbar_entry, give_window_our_icon, icon_pixmap
-from meshmaster.shaping_panels import PushPullPanel
+from meshmaster.shaping_panels import ChamferFilletPanel, PushPullPanel
 from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_NAMES, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
 from meshmaster.preferences_dialog import PreferencesDialog
 from meshmaster.tools import BY_NAME, TOOLS, ToolPage, ToolRail, tool_icon
@@ -107,6 +107,7 @@ class MainWindow(QMainWindow):
         self.measure_hint.setMinimumWidth(self.measure_hint.fontMetrics().horizontalAdvance(MEASURE_WIDTH_SAMPLE))
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.push_pull_panel = PushPullPanel(self.project, on_change=self.refresh)
+        self.chamfer_panel = ChamferFilletPanel(self.project, on_change=self.refresh)
         self.select_panel = QLabel(BY_NAME["select"].hint)
         self.select_panel.setWordWrap(True)
         self.select_panel.setStyleSheet(theme.hint_style())
@@ -130,7 +131,7 @@ class MainWindow(QMainWindow):
         self.tool_stack = QStackedWidget()
         self._tool_pages = {}
         bodies = {"select": self.select_panel, "move": self.transform_panel, "rotate": self.transform_panel,
-                  "scale": self.transform_panel, "push_pull": self.push_pull_panel, "add_shape": self.shape_panel, "add_plane": self.plane_panel,
+                  "scale": self.transform_panel, "push_pull": self.push_pull_panel, "chamfer": self.chamfer_panel, "add_shape": self.shape_panel, "add_plane": self.plane_panel,
                   "boolean": self.boolean_panel, "split": self.split_panel, "mirror": self.mirror_panel,
                   "array": self.array_panel, "measure": self.measure_panel}
         made = {}
@@ -283,6 +284,8 @@ class MainWindow(QMainWindow):
         self.viewport.face_missed.connect(
             lambda: self.statusBar().showMessage("No face under the pointer. Click on the surface of a model.", 4000))
         self.viewport.vertex_picked.connect(self._on_viewport_vertex_pick)
+        self.viewport.edge_picked.connect(self._on_viewport_edge_pick)
+        self.viewport.edge_missed.connect(self._on_viewport_edge_missed)
         self.viewport.vertex_missed.connect(self._on_viewport_vertex_missed)
         view = self.menuBar().addMenu("View")
         self.reset_view_action = QAction("Fit everything", self, shortcut="Home",
@@ -626,6 +629,7 @@ class MainWindow(QMainWindow):
             self.transform_panel.set_mode(tool.handles)
         self.viewport.set_handles(tool.handles)
         self.viewport.click_picks_faces = name in ("measure", "push_pull")  # a click picks a face
+        self.viewport.click_picks_edges = name == "chamfer"  # a click picks an edge of a solid
         if name not in ("rotate", "scale"):
             self.viewport.waiting_for_pivot = False  # a pick for the pivot only happens on those pages
         self._update_status()
@@ -1161,6 +1165,15 @@ class MainWindow(QMainWindow):
         self.project.select_vertex(model, index, add=add)
         self.refresh()
 
+    def _on_viewport_edge_pick(self, model, index, add):
+        self.project.select_edge(model, index, add=add)
+        self.refresh()
+
+    def _on_viewport_edge_missed(self, add):
+        if not add:
+            self.project.selected.clear(kinds={"edge"})
+            self.refresh()
+
     def _on_viewport_vertex_missed(self, add):
         if not add:
             self.project.selected.clear(kinds={"vertex"})
@@ -1192,6 +1205,7 @@ class MainWindow(QMainWindow):
     def _refresh(self):
         self.viewport.show_face_selection(self.project.face_selection)
         self.viewport.show_vertex_selection(self.project.vertex_selection)
+        self.viewport.show_edge_selection(self.project.edge_selection)
         measurement = self.project.measurement()
         self.viewport.show_measurement(measurement, UNIT_SHORT.get(self.project.unit, ""))
         self.viewport.show_gizmo()
@@ -1209,6 +1223,7 @@ class MainWindow(QMainWindow):
             self.shape_panel.update_enabled()
             self.plane_panel.update_enabled()
             self.push_pull_panel.update_enabled()
+            self.chamfer_panel.update_enabled()
             self.array_panel.update_enabled()
             self._update_section_actions()
             self._sync_saved_views()

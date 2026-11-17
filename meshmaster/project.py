@@ -9,7 +9,7 @@ from meshmaster.faces import flat_face  # also imported from here by tests and s
 from meshmaster.files import FILE_FORMAT, ProjectFileError  # noqa: F401  (imported from here elsewhere)
 from meshmaster.measure import face_item, measure, plane_item
 from meshmaster.model import UNIT_TO_CM, Group, Model, Plane  # noqa: F401  (imported from here elsewhere)
-from meshmaster.selection import Face, Selection, Vertex
+from meshmaster.selection import Edge, Face, Selection, Vertex
 from meshmaster.shells import overlapping_shells
 
 # Booleans on more triangles than the boolean_warning_triangles setting are warned about before they start:
@@ -40,6 +40,12 @@ def _outward(model):
     if mesh.volume >= 0:
         return mesh
     return Mesh(mesh.vertices, mesh.triangles[:, [0, 2, 1]])
+
+
+def _kernel_words(error):
+    """The kernel's message, first line only: enough to say why, without its internals."""
+    text = str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__
+    return text[:200]
 
 
 class Project:
@@ -118,6 +124,11 @@ class Project:
     @property
     def vertex_selection(self):
         return self.selected.vertices
+
+    @property
+    def edge_selection(self):
+        """The selected edges of models' solids, in the order they were picked (see solids.py)."""
+        return self.selected.edges
 
     def select(self, models):
         """Select exactly these models; nothing else stays selected."""
@@ -519,6 +530,46 @@ class Project:
                           z if z is not None else 1.0], dtype=float)
         center = self._selection_center() if about is None else np.asarray(about, dtype=float)
         self._transform(geometry.scale_matrix(f, center))
+
+    def select_edge(self, model, index, add=False):
+        """Select edge `index` of the model's solid. Without `add` it replaces the selected edges; with `add` it
+        is added, or removed if it was selected."""
+        self._pick_one_kind(Edge(model, index, model.mesh), "edge", add)
+
+    def chamfer(self, length):
+        """Cut the selected edges flat, `length` back along both faces. One undo step."""
+        self._round_edges(lambda part, edges: part.chamfer(edges, length), length, "chamfer")
+
+    def fillet(self, radius):
+        """Round the selected edges to `radius`. One undo step; the round stays exact for later steps."""
+        self._round_edges(lambda part, edges: part.fillet(edges, radius), radius, "round")
+
+    def _round_edges(self, operation, size, word):
+        edges = self.edge_selection
+        if not edges:
+            raise ValueError(f"Select the edges to {word} first.")
+        if not size > 0:
+            raise ValueError("The size must be greater than zero.")
+        by_model = {}
+        for edge in edges:
+            by_model.setdefault(id(edge.model), (edge.model, []))[1].append(edge.index)
+        shaped = []
+        for model, indexes in by_model.values():
+            solid = solids.solid_of(model.mesh)
+            chosen = [solid.edges()[i] for i in indexes]
+            try:
+                result = operation(solid.part, chosen)
+            except (solids.ModelingError, solids.KernelError) as error:
+                raise ValueError(f"The edges of {model.name} cannot be given that size: {_kernel_words(error)}") \
+                    from error
+            if result is None or not result.is_valid():
+                raise ValueError(f"The edges of {model.name} cannot be given that size.")
+            shaped.append((model, solids.from_part(result)))
+        before = self._snapshot()
+        for model, solid in shaped:
+            model.mesh = solid.mesh
+        self.selected.replace([model for model, _ in shaped])
+        self._commit(before)
 
     def push_pull(self, face, distance):
         """Move a face of a model along its outward normal by `distance`: out (positive) or in; the faces

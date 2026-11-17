@@ -12,7 +12,7 @@ from vtkmodules.vtkCommonMath import vtkMatrix4x4
 from vtkmodules.vtkFiltersGeneral import vtkContourTriangulator
 from vtkmodules.vtkRenderingCore import vtkActor, vtkBillboardTextActor3D, vtkPolyDataMapper, vtkRenderer
 
-from meshmaster import geometry, settings, theme
+from meshmaster import geometry, settings, solids, theme
 from meshmaster.faces import flat_face
 from meshmaster.measure import face_item
 from meshmaster.model import SavedView
@@ -82,6 +82,14 @@ def _cap(data, origin, normal):
     return cap if cap.n_cells else None
 
 
+def _segment_gap(point, a, b):
+    """Distance on screen from a point to the segment a-b."""
+    along = b - a
+    length = float(np.dot(along, along))
+    t = 0.0 if length == 0 else min(1.0, max(0.0, float(np.dot(point - a, along)) / length))
+    return float(np.linalg.norm(point - (a + t * along)))
+
+
 def _handle_shapes(handle):
     """What is drawn for a handle: a list of (polydata, filled)."""
     points = np.asarray(handle.polyline, dtype=float)
@@ -132,6 +140,9 @@ class Viewport(QtInteractor):
     face_missed = Signal()  # a Shift-click that found no face
     vertex_picked = Signal(object, int, bool)  # (model, vertex index, Ctrl held), from a click in the Vertices filter
     vertex_missed = Signal(bool)  # a click in the Vertices filter with no corner near it (Ctrl held)
+    edge_picked = Signal(object, int, bool)  # (model, edge index in its solid, Ctrl held): Chamfer or fillet tool
+    edge_missed = Signal(bool)  # a click in the Chamfer or fillet tool with no edge near it (Ctrl held)
+    EDGE_PIXELS = 10  # how near the pointer an edge must be, on screen, to be picked
     pick_filter_changed = Signal(str)
     pivot_picked = Signal(object, str)  # (point, what it is), from a click while waiting_for_pivot
     # What a plain click picks. "any": the model or plane in front, and Shift-click picks a face, as always.
@@ -156,7 +167,12 @@ class Viewport(QtInteractor):
         self._gizmo_actors = []
         self._gizmo_drag = False
         self.click_picks_faces = False
-        self.waiting_for_pivot = False  # set while Picked point waits: the next click gives the pivot  # set by the Measure tool: a plain click picks a face, as Shift-click does
+        self.waiting_for_pivot = False  # set while Picked point waits: the next click gives the pivot
+        self.click_picks_edges = False  # set by the Chamfer or fillet tool: a click picks an edge of a solid
+        self._hover_edge = (None, None)
+        self._hover_edge_actor = None
+        self._edge_actor = None
+        self._edge_count = 0  # set by the Measure tool: a plain click picks a face, as Shift-click does
         # The handles' key hint, in the corner of the view. Shown only while a tool with handles is active;
         # while a key is held during a drag, it says what the drag is kept to.
         self._mode_bar = QWidget(self)
@@ -281,10 +297,85 @@ class Viewport(QtInteractor):
         return self._hover
 
     def _update_hover(self):
+        if self.click_picks_edges and self._hover_at is not None:
+            self._set_hover_edge(*self.pick_edge_at(*self._hover_at))
+            return
         if self.pick_filter != "vertices" or self._hover_at is None:
             self._set_hover(None, None)
             return
         self._set_hover(*self.pick_vertex_at(*self._hover_at))
+
+    # ---- edges of solids: the Chamfer or fillet tool -------------------------------
+
+    def pick_edge_at(self, x, y):
+        """The model and edge index (in its solid) nearest the pointer on screen, among the edges of the face
+        under the pointer, if within EDGE_PIXELS; else (None, None). Edges behind the model are never picked."""
+        model, triangle = self.pick_face_at(x, y)
+        if model is None or triangle < 0:
+            return None, None
+        try:
+            solid = solids.solid_of(model.mesh)
+        except ValueError:
+            return None, None
+        index_of = {edge: i for i, edge in enumerate(solid.edges())}
+        best, best_gap = None, self.EDGE_PIXELS
+        for edge in solid.face_at_triangle(triangle).edges():
+            index = index_of.get(edge)
+            if index is None:
+                continue
+            points = [np.asarray(self.to_display(p), dtype=float) for p in solid.edge_points(index)]
+            gap = min(_segment_gap(np.array([x, y], dtype=float), a, b) for a, b in zip(points, points[1:]))
+            if gap <= best_gap:
+                best, best_gap = index, gap
+        return (model, best) if best is not None else (None, None)
+
+    def hover_edge(self):
+        """The edge lit up under the pointer in the Chamfer or fillet tool: (model, index) or (None, None)."""
+        return self._hover_edge
+
+    def _set_hover_edge(self, model, index):
+        if (model, index) == self._hover_edge:
+            return
+        self._hover_edge = (model, index)
+        if self._hover_edge_actor is not None:
+            self._overlay.RemoveActor(self._hover_edge_actor)
+            self._hover_edge_actor = None
+        if model is not None:
+            points = solids.solid_of(model.mesh).edge_points(index)
+            self._hover_edge_actor = self._lines([points], theme.current.face_highlight, 4)
+        self.render()
+
+    def show_edge_selection(self, edges):
+        """Draw the selected edges thick, in the selection color."""
+        if self._edge_actor is not None:
+            self._overlay.RemoveActor(self._edge_actor)
+            self._edge_actor = None
+        self._edge_count = len(edges)
+        if edges:
+            lines = [solids.solid_of(e.model.mesh).edge_points(e.index) for e in edges]
+            self._edge_actor = self._lines(lines, theme.current.selected, 6)
+        self.render()
+
+    def edge_marker_count(self):
+        return self._edge_count
+
+    def _lines(self, polylines, color, width):
+        mesh = pv.PolyData()
+        for points in polylines:
+            mesh = mesh.merge(pv.lines_from_points(np.asarray(points, dtype=float))) if mesh.n_points else \
+                pv.lines_from_points(np.asarray(points, dtype=float))
+        actor = vtkActor()
+        mapper = vtkPolyDataMapper()
+        mapper.SetInputData(mesh)
+        mapper.ScalarVisibilityOff()
+        actor.SetMapper(mapper)
+        actor.GetProperty().SetColor(*_hex_to_rgb(color))
+        actor.GetProperty().SetLineWidth(width)
+        actor.GetProperty().SetLighting(False)
+        actor.PickableOff()
+        self._overlay.SetActiveCamera(self.renderer.GetActiveCamera())
+        self._overlay.AddActor(actor)
+        return actor
 
     def _set_hover(self, model, index):
         if (model, index) == self._hover:
@@ -365,7 +456,7 @@ class Viewport(QtInteractor):
         if not event.buttons() and self.gizmo is not None and self.gizmo.mode is not None:
             if self.gizmo.hover(event.position().x(), event.position().y()):
                 self.show_gizmo()
-        if self.pick_filter == "vertices" and not event.buttons():
+        if (self.pick_filter == "vertices" or self.click_picks_edges) and not event.buttons():
             self._hover_at = (event.position().x(), event.position().y())
             self._hover_timer.start()
         if self._pan_from is not None and event.buttons() & Qt.RightButton:
@@ -399,6 +490,13 @@ class Viewport(QtInteractor):
             found = self.pivot_at(x, y, ctrl=self._press_ctrl)
             if found is not None:
                 self.pivot_picked.emit(*found)
+            return
+        if self.click_picks_edges:
+            model, index = self.pick_edge_at(x, y)
+            if model is not None:
+                self.edge_picked.emit(model, index, ctrl)
+            else:
+                self.edge_missed.emit(ctrl)
             return
         shift = self._press_shift
         kind = self.pick_filter

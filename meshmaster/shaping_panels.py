@@ -1,5 +1,5 @@
-"""The pages of the shaping tools: Push or pull (and, to come, Chamfer and fillet, Split a face)."""
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton
+"""The pages of the shaping tools: Push or pull, and Chamfer or fillet."""
+from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QRadioButton
 
 from meshmaster import theme
 from meshmaster.operation_panels import _number, _Panel
@@ -63,6 +63,79 @@ class PushPullPanel(_Panel):
         try:
             distance = _number(self.distance)
             self.project.push_pull(face, distance)
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        self.status.setText("")
+        self._on_change()
+
+
+class ChamferFilletPanel(_Panel):
+    """Cut the selected edges flat (chamfer) or round them (fillet) to a size."""
+
+    def __init__(self, project, on_change, parent=None):
+        super().__init__("Chamfer or fillet", parent)
+        self.project = project
+        self._on_change = on_change
+        self.kind_buttons = {}
+        group = QButtonGroup(self)
+        kinds = QHBoxLayout()
+        for kind, label in (("fillet", "Round (fillet)"), ("chamfer", "Cut flat (chamfer)")):
+            button = QRadioButton(label)
+            group.addButton(button)
+            button.toggled.connect(lambda *_: self.update_enabled())
+            kinds.addWidget(button)
+            self.kind_buttons[kind] = button
+        kinds.addStretch(1)
+        self.kind_buttons["fillet"].setChecked(True)
+        self.layout_.addLayout(kinds)
+        self.size_label = QLabel("Radius")
+        self.size = FieldEdit("1")
+        self.size.setFixedWidth(70)
+        self.unit = QLabel("")
+        row = QHBoxLayout()
+        row.addWidget(self.size_label)
+        row.addWidget(self.size)
+        row.addWidget(self.unit)
+        row.addStretch(1)
+        self.layout_.addLayout(row)
+        self.hint = QLabel("")
+        self.hint.setWordWrap(True)
+        self.hint.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(self.hint)
+        self.layout_.addWidget(self.status)
+        self.button = self.primary = QPushButton("Round")
+        self.button.clicked.connect(self.apply)
+        self.size.textChanged.connect(lambda *_: self.update_enabled())
+        self.update_enabled()
+
+    def kind(self):
+        return "chamfer" if self.kind_buttons["chamfer"].isChecked() else "fillet"
+
+    def update_enabled(self):
+        chamfer = self.kind() == "chamfer"
+        self.size_label.setText("Setback" if chamfer else "Radius")
+        self.button.setText("Chamfer" if chamfer else "Round")
+        self.unit.setText(UNIT_SHORT.get(self.project.unit, ""))
+        count = len(self.project.edge_selection)
+        try:
+            size = float(self.size.text())
+        except ValueError:
+            size = None
+        self.button.setEnabled(count > 0 and size is not None and size > 0)
+        if not count:
+            self.hint.setText("Click an edge of a model; Ctrl-click adds more. Then choose round or flat and the "
+                              "size, and press the button.")
+        else:
+            what = "edge" if count == 1 else "edges"
+            how = (f"cut flat {size:g} back along both faces" if chamfer else f"rounded to a radius of {size:g}") \
+                if size else "given a size"
+            self.hint.setText(f"{count} {what} selected, to be {how}.")
+
+    def apply(self):
+        try:
+            size = _number(self.size)
+            (self.project.chamfer if self.kind() == "chamfer" else self.project.fillet)(size)
         except ValueError as error:
             self.status.setText(str(error))
             return
