@@ -1,6 +1,6 @@
 # MeshMaster
 
-A general tool for viewing and editing STL meshes: placing, combining, cutting and measuring them.
+A general tool for viewing and editing STL meshes: placing, combining, cutting, shaping and measuring them.
 
 ## Language
 
@@ -21,7 +21,7 @@ A flat reference surface stored in a **Project**, used to split and mirror **Mod
 _Avoid_: Cut plane, split plane
 
 **Face**:
-A flat face of a **Model**: the connected triangles that lie in one plane, picked as one. Picked to measure, or to place a **Plane** parallel to it.
+A face of a **Model**, picked as one: the connected triangles that lie in one plane, or, once the model has been shaped, a face of its **Solid** (a rounded edge is one face; half of a split face is a face). Picked to measure, to place a **Plane** parallel to it, or to push or pull.
 _Avoid_: Polygon, facet
 
 **Vertex**:
@@ -37,11 +37,11 @@ What a click in the 3D view picks: any (whatever is in front), only models, only
 _Avoid_: Selection mode, snap
 
 **Tool**:
-One way of working, of which exactly one is active: Select, Move, Rotate, Scale, Add shape, Add plane, Boolean, Split, Mirror, Array or Measure. The active tool decides what the right panel shows and whether **Handles** are drawn.
+One way of working, of which exactly one is active: Select, Move, Rotate, Scale, Push or pull, Add shape, Add plane, Boolean, Split, Mirror, Array or Measure. The active tool decides what the right panel shows and whether **Handles** are drawn.
 _Avoid_: Mode, command
 
 **Handle**:
-An on-screen control drawn on the **Selection** by the Move, Rotate and Scale **Tools**: an arrow, ring, arm or square to drag, or the center.
+An on-screen control drawn on the **Selection** by the Move, Rotate and Scale **Tools** (an arrow, ring, arm or square to drag, or the center), or on the one picked **Face** by Push or pull (an arrow along its outward normal).
 _Avoid_: Gizmo, widget, manipulator
 
 **Lock**:
@@ -49,16 +49,24 @@ The axis, or the plane across an axis, that a drag of a **Handle** is kept to. S
 _Avoid_: Constraint, snap
 
 **Shape**:
-A built-in model the app can make, sized by typed numbers. Shapes are ordinary **Models** once added. The set is box, sphere, cylinder, cone, and three- and four-sided pyramids.
+A built-in model the app can make, sized by typed numbers. Shapes are ordinary **Models** once added. The set is box, sphere, cylinder, cone, tube, torus, capsule, and three- and four-sided pyramids; round ones take a number of sides.
 _Avoid_: Primitive, preset
 
 **Array**:
-Copies of the selected **Models** laid out in a grid, set by a count and a gap along X, Y and Z. Each copy is a separate **Model**.
+Copies of the selected **Models**, laid out in a grid (a count and a gap along X, Y and Z) or around an axis (a count and a total angle, at a distance from the axis, optionally rising along it per copy: a helix). The count includes the original. Each copy is a separate **Model**.
 _Avoid_: Pattern, repeat
 
 **Boolean**:
 Combining two or more **Models** by union, intersection or difference (subtract). In a difference one model or **Group** is the base, which is kept with the others cut away from it; unless chosen, it is the first selected in **Project** order. The inputs are replaced by the result unless "keep originals" is checked.
 _Avoid_: Merge, combine
+
+**Solid**:
+The exact shape behind a **Model** while it is being shaped (pushing or pulling a face, splitting a face, chamfers and fillets). Made from the model's mesh the first time, and kept while the model is shaped, so a split face stays split and a rounded edge stays round. A move, a boolean or anything else that changes the mesh another way starts again from the mesh. Only a closed model made of a limited number of flat faces can be shaped.
+_Avoid_: Part, body, B-rep
+
+**Split**:
+Cutting **Models** with a **Plane**, keeping both pieces as separate models, or only the piece above or below the plane (trim). Above is the side the plane's normal points to.
+_Avoid_: Cut, slice
 
 **Units**:
 The length unit a **Project** works in: millimeter, centimeter or inch. Every **Model** in a **Project** shares it. Changing a project's units keeps every model's real size, so the numbers change.
