@@ -310,3 +310,59 @@ def test_the_run_button_is_in_the_row_of_buttons_where_it_is_seen_without_scroll
     type_script(panel, ADD_BOX)
     window.tool_primary("script").click()  # the footer button does the same
     assert len(window.project.models) == 1
+
+
+# ---- the editor helps with indenting
+
+def press(panel, *keys):
+    panel.editor.setFocus()
+    for key in keys:
+        QTest.keyClick(panel.editor, key)
+
+
+def test_enter_keeps_the_indent_of_the_line(window, panel):
+    type_script(panel, "if x:\n    a = 1")
+    panel.editor.moveCursor(panel.editor.textCursor().MoveOperation.End)
+    press(panel, Qt.Key_Return)
+    assert panel.editor.toPlainText() == "if x:\n    a = 1\n    "
+
+
+def test_enter_after_a_colon_indents_one_more_level(window, panel):
+    type_script(panel, "for i in range(3):")
+    panel.editor.moveCursor(panel.editor.textCursor().MoveOperation.End)
+    press(panel, Qt.Key_Return)
+    assert panel.editor.toPlainText() == "for i in range(3):\n    "
+    press(panel, Qt.Key_X, Qt.Key_Return)
+    assert panel.editor.toPlainText() == "for i in range(3):\n    x\n    "
+
+
+def test_a_colon_followed_by_a_comment_still_indents_but_a_comment_with_a_colon_does_not(window, panel):
+    type_script(panel, "if x:  # then")
+    panel.editor.moveCursor(panel.editor.textCursor().MoveOperation.End)
+    press(panel, Qt.Key_Return)
+    assert panel.editor.toPlainText().endswith("\n    ")
+    type_script(panel, "# note:")
+    panel.editor.moveCursor(panel.editor.textCursor().MoveOperation.End)
+    press(panel, Qt.Key_Return)
+    assert panel.editor.toPlainText() == "# note:\n"
+
+
+def test_backspace_on_an_indent_removes_one_level_and_tab_adds_one(window, panel):
+    type_script(panel, "if x:\n    ")
+    panel.editor.moveCursor(panel.editor.textCursor().MoveOperation.End)
+    press(panel, Qt.Key_Backspace)
+    assert panel.editor.toPlainText() == "if x:\n"
+    press(panel, Qt.Key_Tab)
+    assert panel.editor.toPlainText() == "if x:\n    "
+    press(panel, Qt.Key_A, Qt.Key_Tab)
+    assert panel.editor.toPlainText() == "if x:\n    a   "  # to the next multiple of four, never a tab character
+
+
+def test_a_script_made_with_the_auto_indent_runs(window, panel):
+    type_script(panel, "for i in range(3):")
+    panel.editor.moveCursor(panel.editor.textCursor().MoveOperation.End)
+    press(panel, Qt.Key_Return)
+    for ch in "project.add_shape('box')":
+        QTest.keyClick(panel.editor, ch)
+    panel.run_button.click()
+    assert len(window.project.models) == 3

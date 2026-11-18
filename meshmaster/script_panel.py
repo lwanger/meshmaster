@@ -10,6 +10,8 @@ from meshmaster.operation_panels import _Panel
 from meshmaster.project import error_line
 
 NEW = "(new script)"
+INDENT_WIDTH = 4
+INDENT = " " * INDENT_WIDTH
 STARTER = """# Python, run with `project` ready to use. Every length is in the project's unit.
 # For example:
 #   box = project.add_shape("box", size=(40, 20, 20))
@@ -34,10 +36,49 @@ class CodeEdit(QPlainTextEdit):
         return super().event(event)
 
     def keyPressEvent(self, event):
-        if event.key() == Qt.Key_Escape:
+        key, plain = event.key(), event.modifiers() in (Qt.NoModifier, Qt.KeypadModifier)
+        if key == Qt.Key_Escape:
             event.accept()
             return
+        if plain and key in (Qt.Key_Return, Qt.Key_Enter):
+            self._new_line()
+            return
+        if plain and key == Qt.Key_Tab:
+            self._tab()
+            return
+        if plain and key == Qt.Key_Backspace and self._in_indent():
+            self._back_one_level()
+            return
         super().keyPressEvent(event)
+
+    # ---- indenting: four spaces, kept from line to line, one more after a line that ends in a colon
+
+    def _before_cursor(self):
+        cursor = self.textCursor()
+        return cursor.block().text()[:cursor.positionInBlock()]
+
+    def _new_line(self):
+        line = self._before_cursor()
+        indent = line[:len(line) - len(line.lstrip(" \t"))]
+        code = line.split("#")[0].rstrip() if not line.lstrip().startswith("#") else ""
+        if code.endswith(":"):
+            indent += INDENT
+        self.textCursor().insertText("\n" + indent)
+        self.ensureCursorVisible()
+
+    def _tab(self):
+        column = len(self._before_cursor().expandtabs(4))
+        self.textCursor().insertText(" " * (INDENT_WIDTH - column % INDENT_WIDTH))
+
+    def _in_indent(self):
+        line = self._before_cursor()
+        return bool(line) and not line.strip() and not self.textCursor().hasSelection()
+
+    def _back_one_level(self):
+        cursor = self.textCursor()
+        remove = len(self._before_cursor()) % INDENT_WIDTH or INDENT_WIDTH
+        cursor.movePosition(QTextCursor.Left, QTextCursor.KeepAnchor, remove)
+        cursor.removeSelectedText()
 
 
 class ScriptPanel(_Panel):

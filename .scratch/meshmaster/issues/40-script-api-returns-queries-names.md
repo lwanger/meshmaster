@@ -23,6 +23,11 @@
 
 **Names or objects.** Any call that takes a model, plane or group accepts either the object or its name as text (`project.select(["Box 1"])`, `project.group(["left", "right"], name="halves")`). Names are what the person sees in the model list, so that is the natural handle; the object is what a call returns.
 
+**Acting on things without selecting them first.** Today every transform (`translate`, `rotate`, `scale`, `move_to`, `resize_to`, `mirror`, `array`, `duplicate`, `fillet`...) acts on the selection, as in the window, so a script has to `project.select([model])` first, and a model object has no `translate` of its own (it holds data, not calls). That is clumsy in a script and hides state. Proposal:
+- Every call that acts on the selection takes `on=` (a model, plane or group, or its name, or a list of them): `project.translate(x=10, on="Box 1")`. Without `on=` it acts on the selection, as now. The selection afterwards is what the call acted on or made, as in the window.
+- Models, planes and groups get **read-only facts** a script needs to decide things: `model.name`, `.size`, `.center`, `.bounds`, `.volume`, `.triangles`, `.hidden`; `plane.origin`, `.normal`; `group.members`. These are listed in the help ("What a model is").
+- No `model.translate(...)` for now: one way to do each thing (`project.translate(on=model)`) keeps the help and the docs short.
+
 **Naming what is added.** Every call that adds geometry takes `name=` (and `names=` where it makes several: `split`, `array`, `mirror`, `duplicate`). A taken name gets a number, as in the window.
 
 **Run one line.** In the Script tool, a one-line input under the code: type a call (`project.add_shape("box", name="base")`), press Enter, it runs as one undo step and the returned value is shown below it (the models' names, for a list of models). Up and Down recall earlier lines. Makes it quick to try a call before putting it in the script.
@@ -34,7 +39,7 @@
 
 ## To build
 - [ ] Returns and `name=` on every call that adds geometry, with tests; update the examples (the pegged split then groups and duplicates the halves by the returned list)
-- [ ] `models`, `planes`, `groups`, `find`, `get`; names accepted for objects in every call that takes one
+- [ ] `models`, `planes`, `groups`, `find`, `get`; names accepted for objects in every call that takes one; `on=` on the calls that act on the selection; the read-only facts on models, planes and groups
 - [ ] One-line input with history in the Script tool
 - [ ] Help: "About scripts" entry, "Returns" for every call, an example per call; `docs/scripts.md` in step
 
