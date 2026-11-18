@@ -367,6 +367,14 @@ class MainWindow(QMainWindow):
         self.single_triangle_action.toggled.connect(
             lambda checked: settings.update(single_triangle_picking=checked))
         tools.addAction(self.single_triangle_action)
+        scripts = self.menuBar().addMenu("Scripts")
+        self.run_script_menu = scripts.addMenu("Run script")
+        self.import_script_action = QAction("Import script...", self,
+                                            triggered=lambda c=False: self._import_script_dialog())
+        scripts.addAction(self.import_script_action)
+        self.export_script_menu = scripts.addMenu("Export script")
+        scripts.aboutToShow.connect(self.refresh_script_menus)
+        self.refresh_script_menus()
         help_menu = self.menuBar().addMenu("Help")
         self.command_search_action = QAction("Find a command…", self, shortcut="Ctrl+K",
                                              triggered=lambda c=False: self.open_command_search())
@@ -870,6 +878,46 @@ class MainWindow(QMainWindow):
             return
         self.boolean_panel.status.setText("")
         self.refresh()
+
+    def refresh_script_menus(self):
+        """List the project's scripts in the Run and Export menus."""
+        for menu, handler in ((self.run_script_menu, self.run_script), (self.export_script_menu, self.export_script)):
+            menu.clear()
+            for name in self.project.scripts:
+                menu.addAction(QAction(name, menu, triggered=lambda c=False, n=name, h=handler: h(n)))
+            menu.menuAction().setEnabled(bool(self.project.scripts))
+
+    def run_script(self, name):
+        """Run a stored script as one undo step. A script that fails changes nothing, and the window says why."""
+        try:
+            self.project.run_script(name)
+        except Exception as error:
+            QMessageBox.warning(self, "MeshMaster", f"The script {name!r} failed and changed nothing:\n\n"
+                                                    f"{type(error).__name__}: {error}")
+            return
+        self.refresh()
+
+    def _import_script_dialog(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Import script", "", "Python scripts (*.py);;All files (*)")
+        if not path:
+            return
+        try:
+            self.project.import_script(path)
+        except (OSError, UnicodeDecodeError) as error:
+            QMessageBox.warning(self, "MeshMaster", f"That script could not be read: {error}")
+            return
+        self.refresh_script_menus()
+
+    def export_script(self, name):
+        """Write a stored script as a standalone .py file; it opens this project's saved file when there is one."""
+        path, _ = QFileDialog.getSaveFileName(self, "Export script", f"{name.replace(' ', '_')}.py",
+                                              "Python scripts (*.py)")
+        if not path:
+            return
+        try:
+            self.project.export_script(name, path, project_path=self._path)
+        except OSError as error:
+            QMessageBox.warning(self, "MeshMaster", f"The script could not be written: {error}")
 
     def _report_boolean_error(self, error):
         QMessageBox.warning(self, "MeshMaster", str(error))

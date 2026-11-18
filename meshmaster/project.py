@@ -49,6 +49,10 @@ def _kernel_words(error):
     return text[:200]
 
 
+_HEADER_START = "# --- MeshMaster script header: opens the project (left off when the script is imported) ---"
+_HEADER_END = "# --- end of header ---"
+
+
 class Project:
     def __init__(self):
         self.unit = "centimeter"
@@ -86,13 +90,56 @@ class Project:
         return project
 
     def add_script(self, name, source):
+        """Keep a script in the project, by name. Saved with the project; not an undo step."""
         self.scripts[name] = source
+        self._display_change()
 
     def run_script(self, name):
-        exec(compile(self.scripts[name], name, "exec"), {"project": self})
+        """Run a stored script on this project, as one undo step: one undo takes back everything it did. A script
+        that fails changes nothing, and the error goes on up. The script is given `project`."""
+        if name not in self.scripts:
+            raise ValueError(f"There is no script named {name!r} in this project.")
+        before = self._snapshot()
+        steps = len(self._undo)
+        try:
+            exec(compile(self.scripts[name], name, "exec"), {"project": self})
+        except BaseException:
+            del self._undo[steps:]
+            self._restore(before)
+            self._notify("content")
+            raise
+        if len(self._undo) > steps:  # the steps the script made become one
+            del self._undo[steps:]
+            self._undo.append((before, self._snapshot()))
+            self._redo.clear()
+            self.dirty = True
+            self._notify("content")
 
-    def export_script(self, name, path):
-        Path(path).write_text(self.scripts[name])
+    def export_script(self, name, path, project_path=None):
+        """Write a stored script as a standalone .py file that runs with `python file.py`. It starts with a header
+        that opens the project saved at `project_path` (or starts a new project), and then has the script's calls."""
+        if name not in self.scripts:
+            raise ValueError(f"There is no script named {name!r} in this project.")
+        opens = f"Project.open({str(project_path)!r})" if project_path else "Project.new()"
+        header = (f"{_HEADER_START}\n# Run with:  python {Path(path).name}\n"
+                  f"from meshmaster.project import Project\n\nproject = {opens}\n{_HEADER_END}\n")
+        Path(path).write_text(header + self.scripts[name].lstrip("\n"))
+
+    def import_script(self, path, name=None):
+        """Keep the Python file at `path` as a script of this project, under `name` (the file's name by default,
+        with a number added when that is taken). A header written by export_script is left off, as the script is
+        given `project` when it runs. Returns the name."""
+        text = Path(path).read_text()
+        start, end = text.find(_HEADER_START), text.find(_HEADER_END)
+        if start == 0 and end > 0:
+            text = text[end + len(_HEADER_END):].lstrip("\n")
+        name = name or Path(path).stem
+        unique, n = name, 1
+        while unique in self.scripts:
+            n += 1
+            unique = f"{name} {n}"
+        self.add_script(unique, text)
+        return unique
 
     # The selection lives in self.selected. These names read and write one kind of it at a time.
 

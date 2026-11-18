@@ -73,6 +73,6 @@ def test_fit_bounds_puts_the_box_center_at_the_camera_focus(make_window):
     assert np.allclose(window.viewport.renderer.GetActiveCamera().GetFocalPoint(), [5, 5, 5])
 
 
-def test_the_menu_bar_reads_file_edit_add_view_tools_help(make_window):
+def test_the_menu_bar_reads_file_edit_add_view_tools_scripts_help(make_window):
     window = make(make_window)
-    assert [a.text() for a in window.menuBar().actions()] == ["File", "Edit", "Add", "View", "Tools", "Help"]
+    assert [a.text() for a in window.menuBar().actions()] == ["File", "Edit", "Add", "View", "Tools", "Scripts", "Help"]

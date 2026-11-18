@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** phase 1 built (2026-11-18); waiting for a check on victus
 
 **Decisions (from discussion):**
 - Scripts are stored in the project file (ticket 24 is decided: keep scripts, with export).
@@ -15,12 +15,12 @@
 - Editing a script inside the window is optional and left for later.
 
 **Phase 1 (this ticket):**
-- [ ] A Scripts menu with: Run script (runs a script stored in the project, by name), Import script (.py into the project), Export script (writes a standalone .py file).
-- [ ] A running script in the window is one undo step.
-- [ ] An exported script runs with `python script1.py` and produces the same models as running it in the window.
-- [ ] `docs/scripts.md` lists how to write, save, run and export a script, and every call a script can make, with its arguments.
-- [ ] A test checks that every call named in `docs/scripts.md` exists on `Project`.
-- [ ] Opening a project still never runs its scripts.
+- [x] A Scripts menu with: Run script (runs a script stored in the project, by name), Import script (.py into the project), Export script (writes a standalone .py file).
+- [x] A running script in the window is one undo step.
+- [x] An exported script runs with `python script1.py` and produces the same models as running it in the window.
+- [x] `docs/scripts.md` lists how to write, save, run and export a script, and every call a script can make, with its arguments.
+- [x] A test checks that every call named in `docs/scripts.md` exists on `Project`.
+- [x] Opening a project still never runs its scripts.
 
 **Phase 2 (later):**
 - [ ] Record: model-changing GUI steps are written into a script as they happen.

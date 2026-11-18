@@ -1,0 +1,324 @@
+# Scripts
+
+A script is a Python file that makes a series of changes to a project, with the same calls the window uses. Scripts are kept inside the project file, can be exported as standalone `.py` files, and run with `python script.py`.
+
+## Writing a script
+
+Inside the window a script is given a variable called `project`. Write calls on it:
+
+```python
+box = project.add_shape("box", size=(40, 20, 20))   # sizes are in the project's unit
+project.select([box])
+project.translate(x=10)
+hole = project.add_shape("cylinder", diameter=8, height=30)
+project.move_to(x=10, y=0, z=10)                     # through the middle of the box, poking out of both faces
+project.select([box, hole])
+project.boolean("difference")
+```
+
+- **Units.** Every length is in the project's unit (the `project.unit` setting: `"millimeter"`, `"centimeter"` or `"inch"`). Set it first with `project.set_unit("millimeter")`.
+- **Selection.** Most calls act on the selection: select, then call. Calls that make something new select it.
+- **Undo.** Each call is one undo step. A whole script run from the window is one step: Ctrl+Z takes back everything it did.
+- **Errors.** A call that cannot be done raises `ValueError` with a reason in plain words (for example "The face cannot be moved that far"). Nothing is changed by the failed call. A script that fails part way is undone entirely when run from the window.
+- **Angles** are in degrees. **Axes** are `"x"`, `"y"` or `"z"`.
+
+## Keeping, running and exporting
+
+In the window, the **Scripts** menu has:
+- **Run script**: choose one stored in the project. One undo step.
+- **Import script...**: keep a `.py` file in the project.
+- **Export script**: write a stored script as a standalone file.
+
+Opening a project never runs its scripts.
+
+An exported script begins with a short header that opens the project it was exported from (or starts a new one) and then has your calls:
+
+```python
+from meshmaster.project import Project
+
+project = Project.open('C:/work/hollow_box.meshmaster')
+...your calls...
+project.save('result.meshmaster')   # add this to keep the result
+```
+
+Run it with `python make_base.py`, or `uv run python make_base.py` from the project folder, in an environment where `meshmaster` is installed. There is no undo from the command line. Importing an exported script leaves the header off.
+
+From Python, without a window:
+
+```python
+from meshmaster.project import Project
+project = Project.new()           # or Project.open(path)
+project.add_script("make base", "project.add_shape('box')")
+project.run_script("make base")
+```
+
+## Calls
+
+Each heading is a call on `project`.
+
+## Project and files
+
+### new
+`Project.new()` : an empty project in the default unit.
+
+### open
+`Project.open(path)` : the project saved at `path`. Raises `ProjectFileError` when it cannot be read.
+
+### save
+`project.save(path)` : write the project (models, groups, planes, views, scripts, solids). Undo history is not saved.
+
+### set_unit
+`project.set_unit(unit)` : change the project's unit: `"millimeter"`, `"centimeter"` or `"inch"`.
+
+### load_stl
+`project.load_stl(path, unit)` : add the model in an STL file whose numbers are in `unit`.
+
+### read_stl
+`Project.read_stl(path)` : the mesh in an STL file as written, to pass to `add_stl_mesh`.
+
+### add_stl_mesh
+`project.add_stl_mesh(mesh, name, unit)` : add an already-read mesh whose numbers are in `unit`.
+
+### export_stl
+`project.export_stl(path, binary=True, unit=None)` : write the selected models (or all) as one STL.
+
+### export_selection_separately
+`project.export_selection_separately(folder, binary=True, keep_groups=True, unit=None)` : one STL per selected model.
+
+### export_files
+`project.export_files(keep_groups=True)` : what `export_selection_separately` would write, without writing it.
+
+## Stored scripts
+
+### add_script
+`project.add_script(name, source)` : keep a script in the project.
+
+### run_script
+`project.run_script(name)` : run a stored script as one undo step; a script that fails changes nothing.
+
+### export_script
+`project.export_script(name, path, project_path=None)` : write a stored script as a standalone `.py` file.
+
+### import_script
+`project.import_script(path, name=None)` : keep a `.py` file as a script; returns its name.
+
+## Making models
+
+### add_shape
+`project.add_shape(kind, **sizes)` : add and select a shape. Returns the model. Kinds and their sizes (all with defaults):
+- `"box"`: `size=(x, y, z)`
+- `"cylinder"`: `diameter`, `height`, `segments`
+- `"cone"`: `diameter`, `height`, `segments`
+- `"sphere"`: `diameter`, `segments`
+- `"tube"`: `outer_diameter`, `inner_diameter`, `height`, `segments`
+- `"torus"`: `ring_diameter` (across the ring, along the middle of the tube), `thickness`, `segments`
+- `"capsule"`: `diameter`, `length`, `segments`
+- `"pyramid"`: `sides`, `base`, `height`
+
+### duplicate
+`project.duplicate(models=None)` : copies of the models (the selection by default).
+
+### duplicate_selection
+`project.duplicate_selection()` : copies of the selected models and planes together.
+
+### delete
+`project.delete(models=None)` : delete models (the selection by default).
+
+### delete_selection
+`project.delete_selection()` : delete the selected models and planes.
+
+### rename_model
+`project.rename_model(model, name)`
+
+## Selecting
+
+### select
+`project.select(models)` : select exactly these models.
+
+### select_all
+`project.select_all()`
+
+### invert_selection
+`project.invert_selection()`
+
+### select_items
+`project.select_items(models=(), planes=())` : select exactly these models and planes.
+
+### select_planes
+`project.select_planes(planes)`
+
+### select_face
+`project.select_face(model, index, add=False)` : select the flat face that triangle `index` of the model belongs to.
+
+### select_vertex
+`project.select_vertex(model, index, add=False)`
+
+### select_edge
+`project.select_edge(model, index, add=False)` : select edge `index` of the model's exact solid.
+
+### selection
+`project.selection` : the selected models.
+
+### plane_selection
+`project.plane_selection` : the selected planes.
+
+### face_selection
+`project.face_selection` : the selected faces, each as (model, triangle indices).
+
+### edge_selection
+`project.edge_selection` : the selected edges.
+
+### vertex_selection
+`project.vertex_selection` : the selected corners.
+
+## Transforming the selection
+
+### translate
+`project.translate(x=0.0, y=0.0, z=0.0)` : move by a distance.
+
+### move_to
+`project.move_to(x=None, y=None, z=None)` : move so the middle of the selection's bounding box is at the given position, per axis.
+
+### center_on_origin
+`project.center_on_origin(x=True, y=True, z=True)`
+
+### rotate
+`project.rotate(axis="z", degrees=0.0, about=None)` : turn about an axis through `about` (the middle of the selection by default).
+
+### scale
+`project.scale(factor=None, x=None, y=None, z=None, about=None)` : scale by a factor, or per axis.
+
+### resize_to
+`project.resize_to(x=None, y=None, z=None, keep_proportions=True)` : scale so the bounding box measures the given size.
+
+### lay_flat
+`project.lay_flat(face=None, plane=None)` : turn a model so a face lies on the bottom or on a plane.
+
+### transform_by
+`project.transform_by(matrix)` : apply a 4 x 4 matrix.
+
+### mirror
+`project.mirror(axis=None, plane=None)` : add a mirrored copy of each selected model.
+
+### array
+`project.array(count=(1, 1, 1), gap=(0.0, 0.0, 0.0))` : a grid of copies; `count` per axis, `gap` between them.
+
+### array_around
+`project.array_around(axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle")` : copies turned about an axis (a ring, or a spiral with `rise`). `about` is `"middle"` or `"origin"`.
+
+### array_layout
+`project.array_layout(count=(1, 1, 1), gap=(0.0, 0.0, 0.0))` : where `array` would put its copies, changing nothing.
+
+### array_around_layout
+`project.array_around_layout(axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle")` : the same for `array_around`.
+
+## Combining and cutting
+
+### boolean
+`project.boolean(operation, keep_originals=False, base=None)` : `"union"`, `"difference"` or `"intersection"` of the selected models.
+
+### split
+`project.split(plane, models=None, keep="both", joints=None)` : cut models with a plane. `keep` is `"both"`, `"above"` or `"below"`. `joints` is `None`, `{"kind": "pegs", "count": 2, "diameter": ..., "length": ..., "clearance": ...}` or `{"kind": "dovetail", "width": ..., "depth": ..., "clearance": ...}`; missing values are chosen from the cut, and the default clearance is 0.2 mm.
+
+## Shaping (exact solids)
+
+### push_pull
+`project.push_pull(face, distance)` : move a face along its outward normal. Positive pulls out, negative pushes in. `face` is an item of `project.face_selection`.
+
+### chamfer
+`project.chamfer(length)` : cut the selected edges flat.
+
+### fillet
+`project.fillet(radius)` : round the selected edges.
+
+### split_face
+`project.split_face(model, a, b)` : divide a face along the line between two points on its outline.
+
+## Planes
+
+### add_plane
+`project.add_plane(axis, offset)` : a plane perpendicular to an axis. Returns the plane.
+
+### add_plane_at
+`project.add_plane_at(origin, normal)` : a plane through a point with a normal.
+
+### add_plane_on_face
+`project.add_plane_on_face(offset=0.0)` : a plane on the selected face.
+
+### add_plane_parallel
+`project.add_plane_parallel(offset=0.0)` : a plane parallel to the selected plane.
+
+### rename_plane
+`project.rename_plane(plane, name)`
+
+### duplicate_planes
+`project.duplicate_planes(planes=None)`
+
+### delete_planes
+`project.delete_planes(planes=None)`
+
+### set_plane_hidden
+`project.set_plane_hidden(plane, hidden)` : also `set_planes_hidden`.
+
+## Groups
+
+### group
+`project.group(models=None, name=None)`
+
+### group_of
+`project.group_of(model)` : the group a model is in, or `None`.
+
+### ungroup
+`project.ungroup(group)` : also `ungroup_models`.
+
+### move_to_group
+`project.move_to_group(model, group)`
+
+### remove_from_group
+`project.remove_from_group(model)`
+
+### rename_group
+`project.rename_group(group, name)`
+
+### delete_group
+`project.delete_group(group)`
+
+### duplicate_group
+`project.duplicate_group(group)`
+
+## Display
+
+### hide
+`project.hide(model)` : and `project.show(model)`. Not undo steps.
+
+### set_wireframe
+`project.set_wireframe(model, on)` : also `set_group_wireframe`.
+
+### set_section
+`project.set_section(plane, side)` : hide one side of a plane in the view (`"front"` or `"back"`).
+
+### toggle_section
+`project.toggle_section(plane)` : switch the section view on a plane on or off.
+
+### flip_section
+`project.flip_section(plane)` : show the other side.
+
+## Looking and checking
+
+### measurement
+`project.measurement()` : angle and distances between the two selected faces or planes.
+
+### is_watertight
+`project.is_watertight(model)` : whether the model's surface is closed.
+
+### polygon_count
+`project.polygon_count(model)` : the triangle count.
+
+### project_polygon_count
+`project.project_polygon_count()` : the triangle count of all models.
+
+### selection_extent
+`project.selection_extent()` : the middle and size of the selection.
+
+### undo
+`project.undo()` : and `project.redo()`, `project.can_undo()`.
