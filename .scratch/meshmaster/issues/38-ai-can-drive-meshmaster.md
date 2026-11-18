@@ -51,6 +51,10 @@ They answer different questions, and both stand on the same foundation, so the p
 - Create a model from a description ("a 40 x 20 x 20 mm box with a 10 mm hole through it, rounded corners") and save it as a project or STL.
 - Modify a model in an existing project ("make the walls 1 mm thicker", "split it in half with pegs"): open, change, save under a new name so the original is kept.
 - Check and repair ("is this closed? fix it"): describe, repair, report.
-- How the user reviews the result: the rendered picture, the saved file opened in the window, a short list of what changed.
-- What the agent does when the kernel refuses (the reasons are already plain text): retry smaller, or report.
+- How the user reviews the result: the rendered picture; the saved project opened in the desktop app to look at the real model; a short list of what changed.
+- When the shaping kernel refuses an operation (a fillet too big, a push through the whole model, joints on a cut that is too small), MeshMaster changes nothing and gives a plain-text reason. The agent's rule, which goes in the skill:
+  - Read the reason and try up to 3 different ways (a smaller value, another order of steps, a different method). Not the same call again.
+  - If none works, stop. Leave the project as it was before the failed step (or save nothing), and report what was asked, what was tried, and each reason given.
+  - Suggest a changed request that might work ("a 0.5 mm fillet instead of 1 mm", "fewer pegs"), for the user to approve and resubmit.
+  - Report any difference from the request, even on success ("used 0.5 mm because 1 mm was refused").
 - Whether the agent edits the user's file in place or always writes a copy (leaning: always a copy).
