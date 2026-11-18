@@ -369,6 +369,10 @@ class MainWindow(QMainWindow):
         tools.addAction(self.single_triangle_action)
         scripts = self.menuBar().addMenu("Scripts")
         self.run_script_menu = scripts.addMenu("Run script")
+        self.new_script_action = QAction("New script...", self, triggered=lambda c=False: self.edit_script(None))
+        scripts.addAction(self.new_script_action)
+        self.edit_script_menu = scripts.addMenu("Edit script")
+        self.delete_script_menu = scripts.addMenu("Delete script")
         self.import_script_action = QAction("Import script...", self,
                                             triggered=lambda c=False: self._import_script_dialog())
         scripts.addAction(self.import_script_action)
@@ -881,11 +885,36 @@ class MainWindow(QMainWindow):
 
     def refresh_script_menus(self):
         """List the project's scripts in the Run and Export menus."""
-        for menu, handler in ((self.run_script_menu, self.run_script), (self.export_script_menu, self.export_script)):
+        for menu, handler in ((self.run_script_menu, self.run_script), (self.export_script_menu, self.export_script),
+                              (self.edit_script_menu, self.edit_script),
+                              (self.delete_script_menu, self.delete_script)):
             menu.clear()
             for name in self.project.scripts:
                 menu.addAction(QAction(name, menu, triggered=lambda c=False, n=name, h=handler: h(n)))
             menu.menuAction().setEnabled(bool(self.project.scripts))
+
+    def edit_script(self, name):
+        """The editor for a script: a stored one, or (name None) a new one. Saving under another name renames."""
+        from meshmaster.script_dialog import STARTER, ScriptDialog
+
+        dialog = ScriptDialog(name or "", self.project.scripts[name] if name else STARTER, self)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        new_name, source = dialog.values()
+        if not new_name:
+            QMessageBox.warning(self, "MeshMaster", "Give the script a name.")
+            return
+        if name and new_name != name:
+            self.project.remove_script(name)
+        self.project.add_script(new_name, source)
+        self.refresh_script_menus()
+
+    def delete_script(self, name):
+        answer = QMessageBox.question(self, "Delete script", f"Delete the script {name!r} from this project?",
+                                      QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+        if answer == QMessageBox.Yes:
+            self.project.remove_script(name)
+            self.refresh_script_menus()
 
     def run_script(self, name):
         """Run a stored script as one undo step. A script that fails changes nothing, and the window says why."""

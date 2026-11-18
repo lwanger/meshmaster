@@ -26,7 +26,8 @@ project.boolean("difference")
 
 In the window, the **Scripts** menu has:
 - **Run script**: choose one stored in the project. One undo step.
-- **Import script...**: keep a `.py` file in the project.
+- **New script...**: write one in a small editor. **Edit script** changes a stored one (save it under another name to rename it), and **Delete script** removes one.
+- **Import script...**: keep a `.py` file in the project. The folder `examples/scripts` has some to try (a block with a hole, a spiral stair, a split with pegs).
 - **Export script**: write a stored script as a standalone file.
 
 Opening a project never runs its scripts.
@@ -92,6 +93,9 @@ Each heading is a call on `project`.
 
 ### add_script
 `project.add_script(name, source)` : keep a script in the project.
+
+### remove_script
+`project.remove_script(name)` : take a script out of the project.
 
 ### run_script
 `project.run_script(name)` : run a stored script as one undo step; a script that fails changes nothing.

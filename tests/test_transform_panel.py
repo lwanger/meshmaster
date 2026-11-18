@@ -183,3 +183,52 @@ def test_each_array_row_has_one_reset_button(window):
 
     assert [edit.text() for edit in panel.count] == ["1", "1", "1"]
     assert [edit.text() for edit in panel.gap] == ["0", "0", "0"]
+
+
+def test_quarter_turn_buttons_turn_the_selection_90_degrees_about_each_axis(window):
+    panel = window.transform_panel
+    box = window.project.models[0]
+    window.project.scale(x=4, y=1, z=1)  # a long box along X, so a turn shows
+    window.choose_tool("rotate")
+    assert sorted(panel.quarter_turns) == [("x", -90), ("x", 90), ("y", -90), ("y", 90), ("z", -90), ("z", 90)]
+    assert [b.text() for b in (panel.quarter_turns[("x", -90)], panel.quarter_turns[("z", 90)])] == ["X −90°", "Z +90°"]
+    panel.quarter_turns[("z", 90)].click()
+    assert np.allclose(extent(box), [1, 4, 1], atol=1e-5)  # now long along Y
+    panel.quarter_turns[("z", -90)].click()
+    assert np.allclose(extent(box), [4, 1, 1], atol=1e-5)
+    panel.quarter_turns[("y", 90)].click()
+    assert np.allclose(extent(box), [1, 1, 4], atol=1e-5)  # long along Z
+
+
+def test_each_quarter_turn_is_one_undo_step_and_leaves_the_typed_angle_alone(window):
+    panel = window.transform_panel
+    box = window.project.models[0]
+    window.choose_tool("rotate")
+    panel.rotate_degrees.setText("33")
+    before = box.mesh
+    panel.quarter_turns[("x", 90)].click()
+    assert panel.rotate_degrees.text() == "33" and box.mesh is not before
+    window.project.undo()
+    assert box.mesh is before
+
+
+def test_quarter_turns_are_off_with_nothing_selected_and_only_shown_for_rotate(window):
+    panel = window.transform_panel
+    window.show()
+    window.choose_tool("rotate")
+    assert all(b.isVisible() for b in panel.quarter_turns.values())
+    window.choose_tool("move")
+    assert not any(b.isVisible() for b in panel.quarter_turns.values())
+    window.choose_tool("rotate")
+    window.project.select([])
+    window.refresh()
+    assert not any(b.isEnabled() for b in panel.quarter_turns.values())
+
+
+def test_quarter_turns_turn_about_the_chosen_pivot(window):
+    panel = window.transform_panel
+    box = window.project.models[0]
+    window.choose_tool("rotate")
+    panel.pivot.set_picked((5, 0, 0), "a point")
+    panel.quarter_turns[("z", 90)].click()
+    assert np.allclose(center(box), [5, -5, 0.5], atol=1e-5)

@@ -66,6 +66,14 @@ class TransformPanel(QWidget):
         self.rotate_degrees = _field("0")
         self.rotate_reset = reset_button(lambda: self.rotate_degrees.setText("0"), "Reset rotation to 0")
 
+        self.quarter_turns = {}  # (axis, +90 or -90) -> button: a quarter turn in one click
+        for axis in "xyz":
+            for sign in (-90, 90):
+                button = QPushButton(f"{axis.upper()} {'+' if sign > 0 else '−'}90°")
+                button.setToolTip(f"Turn the selection {'+' if sign > 0 else '-'}90 degrees about the {axis.upper()} axis, "
+                                  "about the pivot")
+                button.clicked.connect(lambda _c=False, a=axis, d=sign: self.quarter_turn(a, d))
+                self.quarter_turns[(axis, sign)] = button
         self.scale_factor = _field("1")
         self.scale_uniform = QCheckBox("Uniform")
         self.scale_uniform.setChecked(True)
@@ -87,6 +95,12 @@ class TransformPanel(QWidget):
         layout.addWidget(self._hint("move", self.move_hint))
         layout.addLayout(self._row("rotate", "Rotate", "Turn by", [self.rotate_axis, self.rotate_degrees,
                                                                    QLabel("deg"), self.rotate_reset]))
+        quarter_row = QHBoxLayout()
+        for axis in "xyz":
+            for sign in (-90, 90):
+                quarter_row.addWidget(self._row_widget("rotate", self.quarter_turns[(axis, sign)]))
+        quarter_row.addStretch(1)
+        layout.addLayout(quarter_row)
         layout.addLayout(self._numbers_row("scale", "Size", self.size_fields))
         layout.addLayout(self._row("scale", "Scale", "Scale by", [self.scale_factor, self.scale_uniform,
                                                                   self.scale_reset]))
@@ -250,6 +264,18 @@ class TransformPanel(QWidget):
 
     # ---- the pivot -------------------------------------------------------------
 
+    def quarter_turn(self, axis, degrees):
+        """Turn the selection a quarter turn about an axis, about the pivot, as one undo step. The typed angle
+        is not used or changed."""
+        try:
+            self.project.rotate(axis, degrees, about=self._about())
+        except ValueError as error:
+            self.status.setText(str(error))
+            return
+        self.status.setText("")
+        self._on_change()
+        self.refresh_numbers(force=True)
+
     def _about(self):
         """The point to turn or scale about; None for the middle of the selection."""
         return None if self.pivot.is_middle() else self.pivot.point(self.project)
@@ -345,6 +371,8 @@ class TransformPanel(QWidget):
         self.apply_button.setEnabled((bool(self.project.selection) or planes) and can_scale)
         self.status.setText("" if can_scale else "Planes cannot be scaled. Select models only.")
         has_something = bool(self.project.selection) or planes
+        for button in self.quarter_turns.values():
+            button.setEnabled(has_something)
         for edit in self.position_fields:
             edit.setEnabled(has_something)
         for widget in [*self.size_fields, self.keep_proportions]:

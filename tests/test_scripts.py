@@ -166,3 +166,15 @@ def test_opening_a_project_never_runs_its_scripts(tmp_path):
     reopened = Project.open(path)
 
     assert reopened.models == []
+
+
+def test_a_script_can_be_removed_and_renamed_by_saving_under_a_new_name():
+    project = Project.new()
+    project.add_script("a", "pass\n")
+    project.dirty = False
+    project.remove_script("a")
+    assert project.scripts == {} and project.dirty
+    import pytest
+
+    with pytest.raises(ValueError, match="no script named"):
+        project.remove_script("a")

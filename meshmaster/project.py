@@ -94,6 +94,13 @@ class Project:
         self.scripts[name] = source
         self._display_change()
 
+    def remove_script(self, name):
+        """Take a script out of the project. Not an undo step."""
+        if name not in self.scripts:
+            raise ValueError(f"There is no script named {name!r} in this project.")
+        del self.scripts[name]
+        self._display_change()
+
     def run_script(self, name):
         """Run a stored script on this project, as one undo step: one undo takes back everything it did. A script
         that fails changes nothing, and the error goes on up. The script is given `project`."""
