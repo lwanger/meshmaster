@@ -4,7 +4,7 @@ import numpy as np
 import smlibpy
 from smlibpy import Mesh, export_stl, import_stl
 
-from meshmaster import faces, files, geometry, joints as joinery, naming, settings, shapes, solids
+from meshmaster import faces, files, geometry, joints as joinery, lookup, naming, settings, shapes, solids
 from meshmaster.booleans import combine
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.files import FILE_FORMAT, ProjectFileError  # noqa: F401  (imported from here elsewhere)
@@ -205,8 +205,10 @@ class Project:
         """The selected edges of models' solids, in the order they were picked (see solids.py)."""
         return self.selected.edges
 
-    def select(self, models):
-        """Select exactly these models; nothing else stays selected."""
+    def select(self, models=None):
+        """Select exactly these things and nothing else: a model, plane or group, or its name, or a list of them
+        (a group stands for all its members). Nothing (None or an empty list) selects nothing. Planes select as
+        planes, as a click on one does in the window."""
         self.selected.replace(models)
 
     def set_plane_hidden(self, plane, hidden):
@@ -379,6 +381,31 @@ class Project:
         plane = self.plane_selection[0]
         origin = np.asarray(plane.origin, dtype=float) + float(offset) * np.asarray(plane.normal, dtype=float)
         return self.add_plane_at(origin, plane.normal)  # the plane stays selected
+
+    def find(self, kind="model", name=None, group=None, selected=None):
+        """The models (kind="model", the default), planes ("plane") or groups ("group"), or all three ("all"),
+        as a list, narrowed by: `name` (exact, or a pattern with * such as "peg*"), `group` (only members of that
+        group, by object or name; for models) and `selected` (True: only the selected ones, False: only the
+        others)."""
+        import fnmatch
+
+        if kind not in ("model", "plane", "group", "all"):
+            raise ValueError(f"kind must be \"model\", \"plane\", \"group\" or \"all\", not {kind!r}")
+        pools = {"model": self.models, "plane": self.planes, "group": self.groups}
+        found = [i for k in (pools if kind == "all" else [kind]) for i in pools[k]]
+        if name is not None:
+            found = [i for i in found if fnmatch.fnmatchcase(i.name, name)]
+        if group is not None:
+            members = lookup.one(self, group, ("group",), "project.find").members
+            found = [i for i in found if any(i is m for m in members)]
+        if selected is not None:
+            chosen = [*self.selection, *self.plane_selection]
+            found = [i for i in found if any(i is c for c in chosen) == bool(selected)]
+        return found
+
+    def get(self, name):
+        """The one model, plane or group called `name`. Says so when there is none, or more than one."""
+        return lookup.by_name(self, name)
 
     def select_all(self):
         """Select every model. Planes and faces are deselected, as with any other change of selection."""
@@ -901,19 +928,21 @@ class Project:
         self._commit(before)
         return copies
 
-    def add_plane(self, axis, offset):
+    def add_plane(self, axis, offset, name=None):
         if axis not in ("x", "y", "z"):
             raise ValueError("A plane's axis must be x, y or z.")
-        return self._add(naming.named_plane(Plane(axis, offset), self.planes))
+        return self._add(naming.named_plane(Plane(axis, offset), self.planes), name)
 
-    def add_plane_at(self, origin, normal):
+    def add_plane_at(self, origin, normal, name=None):
         """Add a plane through a point with a normal, which need not be along an axis."""
         if not np.linalg.norm(np.asarray(normal, dtype=float)):
             raise ValueError("A plane needs a normal.")
-        return self._add(naming.named_plane(Plane.at(origin, normal), self.planes))
+        return self._add(naming.named_plane(Plane.at(origin, normal), self.planes), name)
 
-    def _add(self, plane):
+    def _add(self, plane, name=None):
         before = self._snapshot()
+        if name and name.strip():
+            plane.name = name.strip()
         self.planes.append(plane)
         self._commit(before)
         return plane
@@ -1160,7 +1189,7 @@ class Project:
         combined = Mesh(np.vstack(vertices) * factor, np.vstack(triangles))
         export_stl(combined, path, ascii=not binary)
 
-    def add_shape(self, kind, **sizes):
+    def add_shape(self, kind, name=None, **sizes):
         builders = {
             "box": lambda size=(1, 1, 1): shapes.box(size),
             "cylinder": lambda diameter=1, height=1, segments=None: shapes.cylinder(diameter, height, segments),
@@ -1178,7 +1207,8 @@ class Project:
         label = kind.capitalize()
         before = self._snapshot()
         model = Model(Mesh(vertices, triangles), load_unit=self.unit,
-                      name=f"{label} {naming.next_number(label, self.models)}")
+                      name=naming.unique_name(name.strip(), self.models) if name and name.strip()
+                      else f"{label} {naming.next_number(label, self.models)}")
         self.models.append(model)
         self.selection = [model]
         self._commit(before)
@@ -1377,3 +1407,6 @@ class Project:
             used.add(stem)
             files.append((stem, models))
         return files
+
+
+lookup.install(Project)  # calls that take models, planes or groups also take their names

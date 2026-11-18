@@ -112,7 +112,7 @@ Each heading is a call on `project`.
 ## Making models
 
 ### add_shape
-`project.add_shape(kind, **sizes)` : add and select a shape. Returns the model. Kinds and their sizes (all with defaults):
+`project.add_shape(kind, name=None, **sizes)` : add and select a shape. Returns the model. `name` names it (a number is added if the name is taken). Kinds and their sizes (all with defaults):
 - `"box"`: `size=(x, y, z)`
 - `"cylinder"`: `diameter`, `height`, `segments`
 - `"cone"`: `diameter`, `height`, `segments`
@@ -140,7 +140,13 @@ Each heading is a call on `project`.
 ## Selecting
 
 ### select
-`project.select(models)` : select exactly these models.
+`project.select(models=None)` : select exactly these. Takes one item, a list, or `None` (nothing). Items can be models, planes or groups, or their names (`"Block"`); a group selects its members.
+
+### find
+`project.find(kind="model", name=None, group=None, selected=None)` : a list of what matches. `kind` is `"model"`, `"plane"`, `"group"` or `"all"`; `name` may use patterns (`"peg*"`); `group` limits models to one group; `selected=True` keeps only the selected ones.
+
+### get
+`project.get(name)` : the one model, plane or group with this name. Raises an error that suggests close names if there is none, or if the name is not unique.
 
 ### select_all
 `project.select_all()`
@@ -244,10 +250,10 @@ Each heading is a call on `project`.
 ## Planes
 
 ### add_plane
-`project.add_plane(axis, offset)` : a plane perpendicular to an axis. Returns the plane.
+`project.add_plane(axis, offset, name=None)` : a plane perpendicular to an axis. Returns the plane.
 
 ### add_plane_at
-`project.add_plane_at(origin, normal)` : a plane through a point with a normal.
+`project.add_plane_at(origin, normal, name=None)` : a plane through a point with a normal.
 
 ### add_plane_on_face
 `project.add_plane_on_face(offset=0.0)` : a plane on the selected face.
