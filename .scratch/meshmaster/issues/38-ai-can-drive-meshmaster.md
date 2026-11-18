@@ -1,0 +1,47 @@
+# 38: An AI assistant can drive MeshMaster
+
+**What to build:** An AI assistant (Claude Code, the Claude desktop app, or another agent) can open a project, make the same changes a person can (shapes, Booleans, splits, push or pull, fillets, arrays), check its work, and save. It can work on a file by itself, or on the project open in the window while the user watches and can undo.
+
+**Blocked by:** 31 (scripts and `docs/scripts.md`: the calls an AI uses are the calls a script uses)
+
+**Status:** needs-triage (added 2026-11-18; not to start yet)
+
+## MCP server or skill?
+
+They answer different questions, and both stand on the same foundation, so the plan is layered.
+
+**A skill** is instructions (a SKILL.md, with examples) that teach an agent how to use MeshMaster through what it already has: a shell and Python. The agent writes a script against `Project`, runs it with `uv run python`, and checks the result.
+- For: nearly free to make once ticket 31 exists. Uses the whole Python API with no tool list to keep in step. Works today wherever the agent has a shell and the package (Claude Code, a desktop session with a linked computer).
+- Against: works on files, not on the open window, so the user does not see the change happen. Needs a shell, so it does not work in a plain chat.
+
+**An MCP server** gives the agent tools it calls directly. It can also reach the running window, so changes appear live and Ctrl+Z undoes them.
+- For: works in clients without a shell (the Claude desktop chat). Tool inputs are checked. Can drive the live window.
+- Against: a server to build, ship and keep in step with the API. Many small tools (one per operation) fill the agent's context and drift from the API.
+
+**Decision (proposed):** both, in this order, sharing one foundation:
+1. **Foundation (needs ticket 31):** `Project` is the stable public API, documented in `docs/scripts.md`. Add a headless picture: `meshmaster.render(project, view="iso", path=...)` writes a PNG off screen, so an agent can see what it made, not only read numbers. Add `project.describe()`: models, bounds, volume, closed or not, units, as plain data.
+2. **Skill first:** `skills/meshmaster/SKILL.md` in the repo. How to open, change, check (volume, closed, a rendered picture) and save; units; what the kernel refuses and why; a worked example (the spiral stair). Small, and it tests the foundation.
+3. **MCP server second:** `meshmaster-mcp`, local only (stdio), built with the Python MCP SDK. A few coarse tools instead of one per operation:
+   - `open(path)` / `new()` / `save(path)`
+   - `describe()`: the project as data
+   - `run(code)`: Python against `project`, one undo step; errors come back as text
+   - `render(view, models=None)`: a picture of the project
+   - `attach()`: work on the project open in the window instead of a file (the user sees each change; one Ctrl+Z undoes one `run`)
+
+   The vocabulary stays the Python API and `docs/scripts.md`, so the skill and the server teach the same calls.
+
+## Safety
+- `run` executes Python with the user's rights. That is acceptable for a local stdio server the user installs themselves; it is never exposed on a network port.
+- Attaching to the window is off by default, turned on from the menu each session. It listens on localhost only, with a token, and the window shows when an assistant is connected.
+- Opening a project never runs its scripts (as in ticket 31).
+
+## To build
+- [ ] `render()` off screen, and `Project.describe()`, with tests
+- [ ] `skills/meshmaster/SKILL.md` with a worked example; check it by having an agent build the spiral stair from a one-line request
+- [ ] `meshmaster-mcp` (stdio) with open, new, save, describe, run, render; tests through the MCP client library
+- [ ] Attach to the running window: menu toggle, localhost socket with a token, "assistant connected" in the status bar, each `run` one undo step
+- [ ] `docs/ai.md`: setting up the skill and the server in Claude Code and the Claude desktop app
+
+## Questions to settle
+- Is driving the live window wanted from the start, or are files enough for the first version?
+- Which clients matter most: Claude Code on victus, the Claude desktop app, or both?

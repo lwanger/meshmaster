@@ -1,6 +1,8 @@
-# Push or pull on round shapes
+# 37: Push or pull on round surfaces
 
-Status: deferred (16 November)
+**Blocked by:** None
+
+**Status:** needs-triage (added 2026-11-16; deferred)
 
 A sphere, cylinder side or torus is made of many small flat faces, so pushing or pulling one of them
 moves just that facet (as a block of its outline). Wanted instead: pick a face on a round surface and grow
