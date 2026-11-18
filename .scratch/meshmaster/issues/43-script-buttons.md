@@ -13,5 +13,7 @@
 - [ ] A shortcut key per pinned script, optional
 - [ ] Scripts that need the selection (they use `project.selection`) say so in a comment and the button is off when nothing is selected? Leaning: just run it and let the script report
 
+**Decision (2026-11-18):** the buttons live in **Preferences** and apply across projects. So a button's script cannot live only inside one project: scripts for buttons are kept as `.py` files in a folder in the user's settings folder (the same folder `--run` in ticket 41 can read by name), and Preferences lists them, with add, remove, order and a label for each button. A project's own stored scripts stay as they are, in the Scripts menu.
+
 **Questions:**
-- Per project, or user-wide scripts as well? User-wide ones need a place to live (a folder of `.py` files in the settings folder is the simplest, and goes with ticket 41's `--run`).
+- Can a button run a script stored in the current project, by name, too? Leaning: no; a button runs a file from the scripts folder, and Import/Export moves scripts between a project and that folder.
