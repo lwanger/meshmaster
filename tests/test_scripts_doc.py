@@ -4,16 +4,9 @@ import re
 from pathlib import Path
 
 from meshmaster.project import Project
+from meshmaster.script_help import NOT_FOR_SCRIPTS
 
 DOC = Path(__file__).resolve().parent.parent / "docs" / "scripts.md"
-
-# Public on Project, but for the window's own use, not for scripts.
-NOT_FOR_SCRIPTS = {
-    "subscribe", "pick", "shift_pick_plane", "plan_boolean", "finish_boolean", "transform_targets",
-    "add_view", "rename_view", "delete_view", "move_view", "next_view_name", "section_plane",
-    "pick_single_triangles",
-}
-
 
 def calls_in_doc():
     text = DOC.read_text()

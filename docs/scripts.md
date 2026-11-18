@@ -26,7 +26,7 @@ project.boolean("difference")
 
 In the window, the **Scripts** menu has:
 - **Run script**: choose one stored in the project. One undo step.
-- **New script...**: write one in a small editor. **Edit script** changes a stored one (save it under another name to rename it), and **Delete script** removes one.
+- **New script...** and **Edit script**: open the **Script** tool in the right panel (also on the tool rail). It has the code, **Save**, **Save as...**, **Run**, **Undo** and **Close**, and stays open while you work: run, look, undo, change, run again. A failed run says what went wrong and which line. Below the code is a list of every call: type to filter it, click one to see its parameters, double-click to put it in the code. **Delete script** removes a stored one.
 - **Import script...**: keep a `.py` file in the project. The folder `examples/scripts` has some to try (a block with a hole, a spiral stair, a split with pegs).
 - **Export script**: write a stored script as a standalone file.
 
@@ -96,6 +96,9 @@ Each heading is a call on `project`.
 
 ### remove_script
 `project.remove_script(name)` : take a script out of the project.
+
+### run_source
+`project.run_source(source)` : run Python source text as one undo step, without storing it. `meshmaster.project.error_line(error)` says which line of the source a failure came from.
 
 ### run_script
 `project.run_script(name)` : run a stored script as one undo step; a script that fails changes nothing.

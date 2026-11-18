@@ -1,0 +1,301 @@
+"""The Script tool: write, run, save and debug a script on the right of the window, with help for the calls."""
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QInputDialog, QMessageBox
+
+from meshmaster.project import Project
+
+ADD_BOX = "box = project.add_shape('box')\nproject.select([box])\nproject.translate(x=3.0)\n"
+
+
+@pytest.fixture
+def window(make_window):
+    window = make_window(Project.new())
+    window.resize(1200, 800)
+    window.show()
+    window.choose_tool("script")
+    return window
+
+
+@pytest.fixture
+def panel(window):
+    return window.script_panel
+
+
+def type_script(panel, text):
+    panel.editor.setPlainText(text)
+
+
+@pytest.fixture
+def names_asked(monkeypatch):
+    """Answer the 'name of the script' box; `answers` is what the person types, in order."""
+    answers = []
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: (answers.pop(0), True) if answers else ("", False))
+    return answers
+
+
+@pytest.fixture
+def choose(monkeypatch):
+    """Answer 'save, discard or cancel': set `choice["button"]` to the one pressed."""
+    choice = {"button": QMessageBox.Discard, "asked": 0}
+
+    def question(*args, **kwargs):
+        choice["asked"] += 1
+        return choice["button"]
+
+    monkeypatch.setattr(QMessageBox, "question", question)
+    return choice
+
+
+def test_the_tool_is_on_the_rail_and_its_page_has_run_as_the_main_button(window, panel):
+    assert window.tool_title() == "Script"
+    assert window.tool_primary("script").text() == "Run"
+    assert window.tool_cancel_button().text() == "Close"
+    assert {b.text() for b in (panel.save_button, panel.save_as_button, panel.undo_button)} == {"Save", "Save as...", "Undo"}
+
+
+def test_run_runs_what_is_in_the_editor_as_one_undo_step_without_saving_it(window, panel):
+    type_script(panel, ADD_BOX + "project.rotate('z', 45)\n")
+    panel.run_button.click()
+    assert len(window.project.models) == 1 and window.project.scripts == {}
+    window.project.undo()
+    assert window.project.models == []
+
+
+def test_run_can_be_done_again_after_undo_and_a_change(window, panel):
+    type_script(panel, ADD_BOX)
+    panel.run_button.click()
+    panel.undo_button.click()
+    assert window.project.models == []
+    type_script(panel, "project.add_shape('sphere')\n")
+    panel.run_button.click()
+    assert [m.name for m in window.project.models] == ["Sphere 1"] or len(window.project.models) == 1
+
+
+def test_undo_is_off_until_there_is_something_to_undo(window, panel):
+    assert not panel.undo_button.isEnabled()
+    type_script(panel, ADD_BOX)
+    panel.run_button.click()
+    assert panel.undo_button.isEnabled()
+    panel.undo_button.click()
+    assert not panel.undo_button.isEnabled()
+
+
+def test_an_error_says_what_and_which_line_and_puts_the_cursor_there(window, panel):
+    type_script(panel, "a = 1\nb = 2\nproject.nothing_like_this()\n")
+    panel.run_button.click()
+    assert "AttributeError" in panel.status.text() and "line 3" in panel.status.text()
+    assert panel.editor.textCursor().blockNumber() == 2
+    assert window.project.models == []
+
+
+def test_a_refusal_from_the_modeler_is_shown_in_words(window, panel):
+    type_script(panel, "box = project.add_shape('box')\nproject.select([box])\nproject.fillet(5)\n")
+    panel.run_button.click()
+    assert panel.status.text() and "line 3" in panel.status.text()
+    assert len(window.project.models) == 0  # the whole run was taken back
+
+
+def test_a_good_run_clears_the_old_error(window, panel):
+    type_script(panel, "boom()\n")
+    panel.run_button.click()
+    assert panel.status.text()
+    type_script(panel, ADD_BOX)
+    panel.run_button.click()
+    assert "line" not in panel.status.text() and "Error" not in panel.status.text()
+
+
+# ---- saving
+
+def test_save_on_a_new_script_asks_for_a_name_and_keeps_it(window, panel, names_asked):
+    type_script(panel, ADD_BOX)
+    names_asked.append("add a box")
+    panel.save_button.click()
+    assert window.project.scripts == {"add a box": ADD_BOX}
+    assert panel.current == "add a box" and not panel.is_changed()
+    assert panel.chooser.currentText() == "add a box"
+
+
+def test_save_without_a_name_given_keeps_nothing(window, panel, names_asked):
+    type_script(panel, ADD_BOX)
+    names_asked.append("   ")
+    panel.save_button.click()
+    assert window.project.scripts == {}
+    assert panel.status.text() and "name" in panel.status.text()
+
+
+def test_save_on_a_stored_script_replaces_it(window, panel):
+    window.project.add_script("one", "pass\n")
+    window.edit_script("one")
+    type_script(panel, "project.add_shape('cone')\n")
+    assert panel.is_changed()
+    panel.save_button.click()
+    assert window.project.scripts == {"one": "project.add_shape('cone')\n"} and not panel.is_changed()
+
+
+def test_save_as_keeps_the_old_one_and_continues_with_the_new_name(window, panel, names_asked):
+    window.project.add_script("one", "pass\n")
+    window.edit_script("one")
+    type_script(panel, ADD_BOX)
+    names_asked.append("two")
+    panel.save_as_button.click()
+    assert window.project.scripts == {"one": "pass\n", "two": ADD_BOX}
+    assert panel.current == "two"
+
+
+def test_save_as_over_another_script_asks_first(window, panel, names_asked, choose):
+    window.project.add_script("one", "pass\n")
+    window.project.add_script("two", "pass\n")
+    window.edit_script("one")
+    type_script(panel, ADD_BOX)
+    names_asked.append("two")
+    choose["button"] = QMessageBox.No
+    panel.save_as_button.click()
+    assert window.project.scripts["two"] == "pass\n" and choose["asked"] == 1
+
+
+def test_saving_makes_the_project_unsaved(window, panel, names_asked):
+    window.project.dirty = False
+    type_script(panel, ADD_BOX)
+    names_asked.append("x")
+    panel.save_button.click()
+    assert window.project.dirty
+
+
+# ---- choosing, and not losing work
+
+def test_the_chooser_lists_new_and_each_stored_script_and_opens_the_one_chosen(window, panel):
+    window.project.add_script("one", "# one\n")
+    window.project.add_script("two", "# two\n")
+    panel.refresh_chooser()
+    assert [panel.chooser.itemText(i) for i in range(panel.chooser.count())] == ["(new script)", "one", "two"]
+    panel.chooser.setCurrentText("two")
+    assert panel.current == "two" and panel.editor.toPlainText() == "# two\n"
+    panel.chooser.setCurrentIndex(0)
+    assert panel.current is None
+
+
+def test_changing_script_with_unsaved_changes_asks_and_can_stay(window, panel, choose):
+    window.project.add_script("one", "# one\n")
+    window.project.add_script("two", "# two\n")
+    panel.refresh_chooser()
+    panel.chooser.setCurrentText("one")
+    type_script(panel, "changed\n")
+    choose["button"] = QMessageBox.Cancel
+    panel.chooser.setCurrentText("two")
+    assert choose["asked"] == 1 and panel.current == "one" and panel.editor.toPlainText() == "changed\n"
+    assert panel.chooser.currentText() == "one"
+    choose["button"] = QMessageBox.Discard
+    panel.chooser.setCurrentText("two")
+    assert panel.current == "two" and panel.editor.toPlainText() == "# two\n"
+
+
+def test_leaving_the_tool_with_unsaved_changes_asks_and_saving_keeps_them(window, panel, choose):
+    window.project.add_script("one", "# one\n")
+    window.edit_script("one")
+    type_script(panel, "changed\n")
+    choose["button"] = QMessageBox.Save
+    window.tool_cancel_button().click()
+    assert window.active_tool() == "select" and window.project.scripts["one"] == "changed\n"
+
+
+def test_cancelling_the_question_keeps_the_tool_and_the_text(window, panel, choose):
+    type_script(panel, "keep me\n")
+    choose["button"] = QMessageBox.Cancel
+    window.choose_tool("move")
+    assert window.active_tool() == "script" and window.tool_rail.checked() == "script"
+    assert panel.editor.toPlainText() == "keep me\n"
+
+
+def test_discarding_leaves_without_saving(window, panel, choose):
+    type_script(panel, "gone\n")
+    choose["button"] = QMessageBox.Discard
+    window.choose_tool("move")
+    assert window.active_tool() == "move" and window.project.scripts == {}
+
+
+def test_nothing_is_asked_when_nothing_changed(window, panel, choose):
+    window.choose_tool("move")
+    assert choose["asked"] == 0 and window.active_tool() == "move"
+
+
+def test_the_tool_stays_up_while_the_project_changes_around_it(window, panel):
+    type_script(panel, ADD_BOX)
+    panel.run_button.click()
+    window.project.select([])
+    window.refresh()
+    assert window.active_tool() == "script" and panel.editor.toPlainText() == ADD_BOX
+
+
+# ---- the editor does not steal keys
+
+def test_typing_letters_and_enter_in_the_editor_does_not_switch_tools_or_apply(window, panel):
+    panel.editor.clear()
+    panel.editor.setFocus()
+    for key in (Qt.Key_G, Qt.Key_R, Qt.Key_Return, Qt.Key_S):
+        QTest.keyClick(panel.editor, key)
+    assert window.active_tool() == "script"
+    assert panel.editor.toPlainText() == "gr\ns" and len(window.project.models) == 0
+
+
+def test_escape_in_the_editor_does_not_leave_the_tool(window, panel):
+    panel.editor.setFocus()
+    QTest.keyClick(panel.editor, Qt.Key_Escape)
+    assert window.active_tool() == "script"
+
+
+def test_ctrl_z_in_the_editor_undoes_typing_not_the_project(window, panel):
+    type_script(panel, ADD_BOX)
+    panel.run_button.click()
+    panel.editor.setFocus()
+    panel.editor.clear()
+    panel.editor.insertPlainText("abc")
+    panel.editor.document().clearUndoRedoStacks()
+    panel.editor.insertPlainText("def")
+    QTest.keyClick(panel.editor, Qt.Key_Z, Qt.ControlModifier)
+    assert panel.editor.toPlainText() == "abc" and len(window.project.models) == 1
+
+
+# ---- the help list
+
+def test_the_help_list_shows_every_call_and_filters_as_you_type(window, panel):
+    from meshmaster import script_help
+
+    assert panel.help_list.count() == len(script_help.entries())
+    panel.help_filter.setText("fillet")
+    shown = [panel.help_list.item(i).text() for i in range(panel.help_list.count())]
+    assert any("fillet" in t for t in shown) and len(shown) < len(script_help.entries())
+    panel.help_filter.setText("")
+    assert panel.help_list.count() == len(script_help.entries())
+
+
+def test_choosing_a_call_shows_its_parameters_and_what_it_does(window, panel):
+    panel.help_filter.setText("array_around")
+    panel.help_list.setCurrentRow(0)
+    text = panel.help_detail.text()
+    assert "project.array_around(" in text and "axis" in text and "rise" in text and "turned about an axis" in text
+
+
+def test_double_clicking_a_call_puts_it_in_the_editor_where_the_cursor_is(window, panel):
+    type_script(panel, "x = 1\n")
+    cursor = panel.editor.textCursor()
+    cursor.movePosition(cursor.MoveOperation.End)
+    panel.editor.setTextCursor(cursor)
+    panel.help_filter.setText("fillet")
+    panel.help_list.setCurrentRow(0)
+    panel.insert_selected_call()
+    assert panel.editor.toPlainText() == "x = 1\nproject.fillet("
+
+
+def test_the_help_filter_does_not_switch_tools_when_typing(window, panel):
+    panel.help_filter.setFocus()
+    QTest.keyClicks(panel.help_filter, "gsrk")
+    assert window.active_tool() == "script"
+
+
+def test_a_new_project_resets_the_tool(window, panel):
+    window.project.add_script("one", "# one\n")
+    window.edit_script("one")
+    window.new_project()
+    assert panel.current is None

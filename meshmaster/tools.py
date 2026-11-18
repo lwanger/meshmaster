@@ -38,6 +38,8 @@ TOOLS = (
     Tool("mirror", "Mirror", None, "Select one plane and the models to mirror across it."),
     Tool("array", "Array", None, "Select the models to copy."),
     Tool("measure", "Measure", "M", "Click two faces or planes. Click a third to start again."),
+    Tool("script", "Script", None, "Write a script and run it: every run is one undo step. The calls are listed "
+         "below the code."),
 )
 BY_NAME = {tool.name: tool for tool in TOOLS}
 
@@ -160,11 +162,17 @@ def _split_face(p):
     p.drawEllipse(QRectF(14.5, 16.5, 3, 3))
 
 
+def _script(p):
+    p.drawPolyline(QPolygonF([QPointF(9, 7), QPointF(4, 12), QPointF(9, 17)]))  # < / >
+    p.drawPolyline(QPolygonF([QPointF(15, 7), QPointF(20, 12), QPointF(15, 17)]))
+    p.drawLine(QPointF(13.5, 5), QPointF(10.5, 19))
+
+
 _DRAW = {"select": _select, "move": _move, "rotate": _rotate, "scale": _scale, "push_pull": _push_pull,
          "chamfer": _chamfer, "split_face": _split_face,
          "add_shape": _add_shape,
          "add_plane": _add_plane, "boolean": _boolean, "split": _split, "mirror": _mirror, "array": _array,
-         "measure": _measure}
+         "measure": _measure, "script": _script}
 
 
 class ToolRail(QWidget):
@@ -193,7 +201,7 @@ class ToolRail(QWidget):
             self._group.addButton(button)
             layout.addWidget(button)
             self._buttons[tool.name] = button
-            if tool.name in ("split_face", "array"):
+            if tool.name in ("split_face", "array", "measure"):
                 layout.addSpacing(8)  # select and transform; making things; checking
         layout.addStretch(1)
 

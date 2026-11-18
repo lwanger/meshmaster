@@ -49,6 +49,21 @@ def _kernel_words(error):
     return text[:200]
 
 
+SOURCE_NAME = "<script>"
+
+
+def error_line(error):
+    """The line of the script an error was raised from (as run_source ran it), or None when it was not raised
+    from the script's own lines."""
+    line = None
+    tb = error.__traceback__
+    while tb is not None:
+        if tb.tb_frame.f_code.co_filename == SOURCE_NAME:
+            line = tb.tb_lineno
+        tb = tb.tb_next
+    return line
+
+
 _HEADER_START = "# --- MeshMaster script header: opens the project (left off when the script is imported) ---"
 _HEADER_END = "# --- end of header ---"
 
@@ -106,16 +121,21 @@ class Project:
         that fails changes nothing, and the error goes on up. The script is given `project`."""
         if name not in self.scripts:
             raise ValueError(f"There is no script named {name!r} in this project.")
+        self.run_source(self.scripts[name])
+
+    def run_source(self, source):
+        """Run Python source on this project (it is given `project`), as one undo step. Source that fails changes
+        nothing, and the error goes on up: error_line says which line of the source it was."""
         before = self._snapshot()
         steps = len(self._undo)
         try:
-            exec(compile(self.scripts[name], name, "exec"), {"project": self})
+            exec(compile(source, SOURCE_NAME, "exec"), {"project": self})
         except BaseException:
             del self._undo[steps:]
             self._restore(before)
             self._notify("content")
             raise
-        if len(self._undo) > steps:  # the steps the script made become one
+        if len(self._undo) > steps:  # the steps the source made become one
             del self._undo[steps:]
             self._undo.append((before, self._snapshot()))
             self._redo.clear()

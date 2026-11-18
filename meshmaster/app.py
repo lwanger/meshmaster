@@ -47,6 +47,7 @@ from meshmaster.saved_views import ManageViewsDialog
 from meshmaster.gizmo import Gizmo
 from meshmaster.icons import action_icon
 from meshmaster.icon import TASKBAR_RETRY_MS, app_icon, claim_taskbar_entry, give_window_our_icon, icon_pixmap
+from meshmaster.script_panel import ScriptPanel
 from meshmaster.shaping_panels import ChamferFilletPanel, PushPullPanel, SplitFacePanel
 from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_NAMES, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
 from meshmaster.preferences_dialog import PreferencesDialog
@@ -105,6 +106,7 @@ class MainWindow(QMainWindow):
         self.measure_hint.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         # Room for three-digit readings on all three distances, so the line does not clip when they grow.
         self.measure_hint.setMinimumWidth(self.measure_hint.fontMetrics().horizontalAdvance(MEASURE_WIDTH_SAMPLE))
+        self.script_panel = ScriptPanel(self.project, on_change=self.refresh)
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.array_panel.on_preview = self._show_array_preview
         self.push_pull_panel = PushPullPanel(self.project, on_change=self.refresh)
@@ -137,7 +139,7 @@ class MainWindow(QMainWindow):
                   "scale": self.transform_panel, "push_pull": self.push_pull_panel, "chamfer": self.chamfer_panel,
                   "split_face": self.split_face_panel, "add_shape": self.shape_panel, "add_plane": self.plane_panel,
                   "boolean": self.boolean_panel, "split": self.split_panel, "mirror": self.mirror_panel,
-                  "array": self.array_panel, "measure": self.measure_panel}
+                  "array": self.array_panel, "measure": self.measure_panel, "script": self.script_panel}
         made = {}
         for tool in TOOLS:
             body = bodies[tool.name]
@@ -637,11 +639,15 @@ class MainWindow(QMainWindow):
         """Make `name` the active tool: its rail button is checked, the right panel shows only its page, and the
         view shows its handles (Move, Rotate and Scale) or none."""
         tool = BY_NAME[name]
+        if self._tool == "script" and name != "script" and not self.script_panel.confirm_leave():
+            self.tool_rail.set_checked("script")  # the code has changes that were not saved: stay
+            return
         self._tool = name
         self.tool_rail.set_checked(name)
         page = self._tool_pages[name]
         page.title.setText(tool.label)
         page.cancel_button.setVisible(name != "select")
+        page.cancel_button.setText("Close" if name == "script" else "Cancel")
         self.tool_stack.setCurrentWidget(page)
         if tool.handles in ("move", "rotate", "scale"):
             self.transform_panel.set_mode(tool.handles)
@@ -734,6 +740,7 @@ class MainWindow(QMainWindow):
                 holder.project = new
         self._listen()
         self.model_list.reset()
+        self.script_panel.reset()
         self.refresh()
 
     def _listen(self):
@@ -894,20 +901,11 @@ class MainWindow(QMainWindow):
             menu.menuAction().setEnabled(bool(self.project.scripts))
 
     def edit_script(self, name):
-        """The editor for a script: a stored one, or (name None) a new one. Saving under another name renames."""
-        from meshmaster.script_dialog import STARTER, ScriptDialog
-
-        dialog = ScriptDialog(name or "", self.project.scripts[name] if name else STARTER, self)
-        if dialog.exec() != QDialog.Accepted:
-            return
-        new_name, source = dialog.values()
-        if not new_name:
-            QMessageBox.warning(self, "MeshMaster", "Give the script a name.")
-            return
-        if name and new_name != name:
-            self.project.remove_script(name)
-        self.project.add_script(new_name, source)
-        self.refresh_script_menus()
+        """Open the Script tool on a stored script, or (name None) on a new one."""
+        if self._tool == "script" and not self.script_panel.confirm_leave():
+            return  # the code being edited has unsaved changes, and the person chose to keep them
+        self.choose_tool("script")
+        self.script_panel.open_script(name)
 
     def delete_script(self, name):
         answer = QMessageBox.question(self, "Delete script", f"Delete the script {name!r} from this project?",
@@ -1331,6 +1329,7 @@ class MainWindow(QMainWindow):
             self.chamfer_panel.update_enabled()
             self.split_face_panel.update_enabled()
             self.array_panel.update_enabled()
+            self.script_panel.update_enabled()
             self._update_section_actions()
             self._sync_saved_views()
             self._update_status()

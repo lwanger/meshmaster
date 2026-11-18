@@ -1,0 +1,255 @@
+"""The Script tool: write, run, save and debug a script on the right of the window. It stays up while you work:
+run it, look at the result, undo, change the code, run again. A list of every call is below the code."""
+from PySide6.QtCore import QEvent, Qt
+from PySide6.QtGui import QFontDatabase, QKeySequence, QTextCursor
+from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMessageBox,
+                               QPlainTextEdit, QPushButton)
+
+from meshmaster import script_help, theme
+from meshmaster.operation_panels import _Panel
+from meshmaster.project import error_line
+
+NEW = "(new script)"
+STARTER = """# Python, run with `project` ready to use. Every length is in the project's unit.
+# For example:
+#   box = project.add_shape("box", size=(40, 20, 20))
+#   project.select([box])
+#   project.translate(x=10)
+# Every call is in the list below. A whole run is one undo step.
+"""
+
+
+class CodeEdit(QPlainTextEdit):
+    """The code. Typed letters and Enter go to the text, not to the tool keys; Esc does not leave the tool (the
+    Close button does); Ctrl+Z undoes typing, and the project's undo once there is no typing left to undo."""
+
+    def event(self, event):
+        if event.type() == QEvent.ShortcutOverride:
+            if event.key() == Qt.Key_Escape:
+                event.accept()
+                return True
+            if event.matches(QKeySequence.Undo) and not self.document().isUndoAvailable():
+                event.ignore()
+                return True
+        return super().event(event)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Escape:
+            event.accept()
+            return
+        super().keyPressEvent(event)
+
+
+class ScriptPanel(_Panel):
+    def __init__(self, project, on_change, parent=None):
+        super().__init__("Script", parent)
+        self.project = project
+        self._on_change = on_change
+        self.current = None  # the stored script being edited; None for a new one
+        self._loaded = STARTER  # the text as stored (or the starter), to tell whether it has been changed
+        self._populating = False
+
+        self.chooser = QComboBox()
+        self.chooser.currentIndexChanged.connect(self._chosen)
+        self.layout_.addWidget(self.chooser)
+
+        self.editor = CodeEdit()
+        self.editor.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
+        self.editor.setLineWrapMode(QPlainTextEdit.NoWrap)
+        self.editor.setTabStopDistance(4 * self.editor.fontMetrics().horizontalAdvance(" "))
+        self.editor.setMinimumHeight(230)
+        self.editor.setPlainText(STARTER)
+        self.layout_.addWidget(self.editor, 1)
+
+        row = QHBoxLayout()
+        self.save_button = QPushButton("Save")
+        self.save_as_button = QPushButton("Save as...")
+        self.undo_button = QPushButton("Undo")
+        self.save_button.setToolTip("Keep the script in the project")
+        self.save_as_button.setToolTip("Keep the script in the project under another name")
+        self.undo_button.setToolTip("Take back the last thing done to the project, such as a run")
+        for button in (self.save_button, self.save_as_button, self.undo_button):
+            row.addWidget(button)
+        row.addStretch(1)
+        self.layout_.addLayout(row)
+        self.save_button.clicked.connect(lambda _c=False: self.save())
+        self.save_as_button.clicked.connect(lambda _c=False: self.save_as())
+        self.undo_button.clicked.connect(lambda _c=False: self._undo())
+
+        self.note = QLabel("")
+        self.note.setWordWrap(True)
+        self.note.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(self.note)
+        self.layout_.addWidget(self.status)
+
+        self.layout_.addWidget(QLabel("Calls you can use (double-click to put one in the code)"))
+        self.help_filter = QLineEdit()
+        self.help_filter.setPlaceholderText("Type to filter, for example: fillet")
+        self.help_filter.setClearButtonEnabled(True)
+        self.help_list = QListWidget()
+        self.help_list.setMinimumHeight(130)
+        self.help_list.setMaximumHeight(170)
+        self.help_detail = QLabel("")
+        self.help_detail.setWordWrap(True)
+        self.help_detail.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.help_detail.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(self.help_filter)
+        self.layout_.addWidget(self.help_list)
+        self.layout_.addWidget(self.help_detail)
+        self._shown = []
+        self.help_filter.textChanged.connect(self._filter_help)
+        self.help_list.currentRowChanged.connect(self._show_help)
+        self.help_list.itemDoubleClicked.connect(lambda _item: self.insert_selected_call())
+        self._filter_help("")
+
+        self.run_button = self.primary = QPushButton("Run")
+        self.run_button.setToolTip("Run the code as one undo step (Enter does this when you are not typing)")
+        self.run_button.clicked.connect(lambda _c=False: self.run())
+        self.refresh_chooser()
+        self.update_enabled()
+
+    # ---- which script ----------------------------------------------------------
+
+    def refresh_chooser(self):
+        """List the project's scripts, with the one being edited chosen."""
+        self._populating = True
+        self.chooser.clear()
+        self.chooser.addItem(NEW)
+        for name in self.project.scripts:
+            self.chooser.addItem(name)
+        index = self.chooser.findText(self.current) if self.current is not None else 0
+        self.chooser.setCurrentIndex(max(index, 0))
+        self._populating = False
+
+    def _chosen(self, index):
+        if self._populating or index < 0:
+            return
+        name = None if index == 0 else self.chooser.itemText(index)
+        if name == self.current:
+            return
+        if not self.confirm_leave():
+            self.refresh_chooser()  # stay where we were
+            return
+        self.open_script(name)
+
+    def open_script(self, name=None):
+        """Edit a stored script, or (None) a new one. Whatever was in the editor is replaced."""
+        self.current = name if name in self.project.scripts else None
+        self._loaded = self.project.scripts[self.current] if self.current is not None else STARTER
+        self.editor.setPlainText(self._loaded)
+        self.editor.document().clearUndoRedoStacks()
+        self.status.setText("")
+        self.note.setText("")
+        self.refresh_chooser()
+        self.update_enabled()
+
+    def reset(self):
+        """A different project: start on a new script."""
+        self.current = None
+        self.open_script(None)
+
+    def is_changed(self):
+        return self.editor.toPlainText() != self._loaded
+
+    def confirm_leave(self):
+        """True when the editor can be left or replaced: nothing changed, or the person chose to save or discard."""
+        if not self.is_changed():
+            return True
+        what = f"the script {self.current!r}" if self.current is not None else "the new script"
+        answer = QMessageBox.question(self, "Script", f"Save changes to {what}?",
+                                      QMessageBox.Save | QMessageBox.Discard | QMessageBox.Cancel, QMessageBox.Save)
+        if answer == QMessageBox.Save:
+            return self.save()
+        return answer == QMessageBox.Discard
+
+    # ---- save ------------------------------------------------------------------
+
+    def save(self):
+        """Keep the script under its name (asking for one when it is new). True when it was kept."""
+        if self.current is None:
+            return self.save_as()
+        return self._keep(self.current)
+
+    def save_as(self):
+        name, ok = QInputDialog.getText(self, "Save script as", "Name of the script:", text=self.current or "")
+        if not ok:
+            return False
+        name = name.strip()
+        if not name:
+            self.status.setText("Give the script a name.")
+            return False
+        if name in self.project.scripts and name != self.current:
+            answer = QMessageBox.question(self, "Save script as", f"A script called {name!r} is already in this "
+                                          "project. Replace it?", QMessageBox.Yes | QMessageBox.No, QMessageBox.No)
+            if answer != QMessageBox.Yes:
+                return False
+        return self._keep(name)
+
+    def _keep(self, name):
+        text = self.editor.toPlainText()
+        self.project.add_script(name, text)
+        self.current, self._loaded = name, text
+        self.status.setText("")
+        self.note.setText(f"Saved as {name!r}.")
+        self.refresh_chooser()
+        return True
+
+    # ---- run and undo ----------------------------------------------------------
+
+    def run(self):
+        """Run the code in the editor, saved or not, as one undo step. A failure changes nothing and says why."""
+        try:
+            self.project.run_source(self.editor.toPlainText())
+        except Exception as error:
+            line = error_line(error)
+            self.note.setText("")
+            self.status.setText(f"{type(error).__name__}: {error}" + (f" (line {line})" if line else ""))
+            if line:
+                self._go_to_line(line)
+            self.update_enabled()
+            return
+        self.status.setText("")
+        self.note.setText("Done. Undo takes it back.")
+        self._on_change()
+        self.update_enabled()
+
+    def _go_to_line(self, line):
+        block = self.editor.document().findBlockByNumber(line - 1)
+        if block.isValid():
+            cursor = QTextCursor(block)
+            self.editor.setTextCursor(cursor)
+            self.editor.setFocus()
+
+    def _undo(self):
+        if self.project.can_undo():
+            self.project.undo()
+            self.note.setText("Undone.")
+            self._on_change()
+        self.update_enabled()
+
+    def update_enabled(self):
+        self.undo_button.setEnabled(self.project.can_undo())
+
+    # ---- the list of calls -------------------------------------------------------
+
+    def _filter_help(self, text):
+        self._shown = script_help.search(text)
+        self.help_list.clear()
+        for entry in self._shown:
+            self.help_list.addItem(entry.name)
+        self.help_detail.setText("" if self._shown else "No call matches.")
+
+    def _show_help(self, row):
+        if not 0 <= row < len(self._shown):
+            return
+        entry = self._shown[row]
+        parts = [entry.call, entry.summary, entry.detail]
+        self.help_detail.setText("\n\n".join(p for p in parts if p))
+
+    def insert_selected_call(self):
+        """Put the chosen call in the code, where the cursor is."""
+        row = self.help_list.currentRow()
+        if not 0 <= row < len(self._shown):
+            return
+        self.editor.insertPlainText(script_help.snippet(self._shown[row]))
+        self.editor.setFocus()

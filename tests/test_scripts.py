@@ -178,3 +178,23 @@ def test_a_script_can_be_removed_and_renamed_by_saving_under_a_new_name():
 
     with pytest.raises(ValueError, match="no script named"):
         project.remove_script("a")
+
+
+def test_source_can_be_run_without_being_stored_as_one_undo_step():
+    project = Project.new()
+    project.run_source(SCRIPT + "project.rotate('z', 45)\n")
+    assert len(project.models) == 1 and project.scripts == {}
+    project.undo()
+    assert project.models == [] and not project.can_undo()
+
+
+def test_an_error_in_source_says_which_line():
+    import pytest
+
+    from meshmaster.project import error_line
+
+    project = Project.new()
+    with pytest.raises(AttributeError) as caught:
+        project.run_source("x = 1\nproject.add_shape('box')\nproject.nothing_like_this()\n")
+    assert project.models == [] and error_line(caught.value) == 3
+    assert error_line(ValueError("raised somewhere else")) is None
