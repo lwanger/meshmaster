@@ -42,6 +42,15 @@ They answer different questions, and both stand on the same foundation, so the p
 - [ ] Attach to the running window: menu toggle, localhost socket with a token, "assistant connected" in the status bar, each `run` one undo step
 - [ ] `docs/ai.md`: setting up the skill and the server in Claude Code and the Claude desktop app
 
-## Questions to settle
-- Is driving the live window wanted from the start, or are files enough for the first version?
-- Which clients matter most: Claude Code on victus, the Claude desktop app, or both?
+## Decisions (2026-11-18)
+- First version works on files, not the live window. Attaching to the open window and the MCP server are later phases.
+- First client is Claude Code on victus (it has a shell and the package). The Claude desktop chat can wait.
+- So the first build is the skill plus the foundation (`render`, `describe`); the MCP server follows only if the skill proves too limited.
+
+## Scenarios to think through before building
+- Create a model from a description ("a 40 x 20 x 20 mm box with a 10 mm hole through it, rounded corners") and save it as a project or STL.
+- Modify a model in an existing project ("make the walls 1 mm thicker", "split it in half with pegs"): open, change, save under a new name so the original is kept.
+- Check and repair ("is this closed? fix it"): describe, repair, report.
+- How the user reviews the result: the rendered picture, the saved file opened in the window, a short list of what changed.
+- What the agent does when the kernel refuses (the reasons are already plain text): retry smaller, or report.
+- Whether the agent edits the user's file in place or always writes a copy (leaning: always a copy).
