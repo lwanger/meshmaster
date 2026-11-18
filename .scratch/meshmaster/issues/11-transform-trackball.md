@@ -4,7 +4,7 @@
 
 **Blocked by:** 07, 10
 
-**Status:** built; waiting for a check on victus
+**Status:** done (checked on victus over the step 3 to 5 rounds: move, rotate and scale handles, axis taps, snapping, the pivot and Esc to cancel all used and fixed there; closed 2026-11-18)
 
 - [x] Move, rotate, and scale work on the selection on screen (Move / Rotate / Scale buttons in the corner of the 3D view; drag a handle; one undo step per drag; tests/test_gizmo.py).
 - [x] Pressing X, Y, or Z constrains the operation to that axis (hold the key while dragging; tests/test_gizmo.py).
