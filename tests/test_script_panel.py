@@ -366,3 +366,34 @@ def test_a_script_made_with_the_auto_indent_runs(window, panel):
         QTest.keyClick(panel.editor, ch)
     panel.run_button.click()
     assert len(window.project.models) == 3
+
+
+# ---- line numbers beside the code, so "line 3" in an error can be found
+
+def test_line_numbers_are_shown_beside_the_code_and_widen_with_more_lines(window, panel):
+    type_script(panel, "a = 1\nb = 2\n")
+    narrow = panel.editor.line_number_width()
+    assert narrow > 0 and panel.editor.line_number_area.isVisible()
+    assert panel.editor.viewportMargins().left() == narrow
+    type_script(panel, "x\n" * 1200)
+    assert panel.editor.line_number_width() > narrow
+    assert panel.editor.viewportMargins().left() == panel.editor.line_number_width()
+
+
+def test_the_gutter_paints_the_numbers_of_the_visible_lines(window, panel):
+    from PySide6.QtGui import QImage
+
+    type_script(panel, "\n".join(f"line {i}" for i in range(1, 40)))
+    window.resize(1200, 800)
+    image = panel.editor.line_number_area.grab().toImage()
+    assert isinstance(image, QImage) and not image.isNull()
+    dark = sum(1 for x in range(0, image.width(), 2) for y in range(0, image.height(), 2)
+               if image.pixelColor(x, y) != image.pixelColor(0, 0))
+    assert dark > 20  # something is drawn: the digits
+
+
+def test_the_line_an_error_names_is_the_line_shown_with_that_number(window, panel):
+    type_script(panel, "a = 1\nb = 2\nproject.nothing_like_this()\n")
+    panel.run_button.click()
+    assert "line 3" in panel.status.text()
+    assert panel.editor.textCursor().blockNumber() + 1 == 3  # number 3 in the gutter

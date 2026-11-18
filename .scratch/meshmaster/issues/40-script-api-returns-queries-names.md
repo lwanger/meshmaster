@@ -28,6 +28,17 @@
 - Models, planes and groups get **read-only facts** a script needs to decide things: `model.name`, `.size`, `.center`, `.bounds`, `.volume`, `.triangles`, `.hidden`; `plane.origin`, `.normal`; `group.members`. These are listed in the help ("What a model is").
 - No `model.translate(...)` for now: one way to do each thing (`project.translate(on=model)`) keeps the help and the docs short.
 
+**Selecting.** `project.select(...)` should take what a person would try, not only a list of models:
+- one item or a list: `project.select(block)` and `project.select([block])` both work;
+- `None` or `[]` selects nothing (`project.select([])` works today; `None` is an error);
+- models, planes and groups, by object or by name, in one call: a group selects all its members, and planes select as planes (`project.select([block, "XY plane"])`), as a click does in the window;
+- an item that is not there says so ("There is no model, plane or group named 'Blok'. Did you mean 'Block'?").
+This is the pattern for all calls that take things: the same set of forms, one error message.
+
+**Types in the help.** Each parameter shows its type and meaning, for example `select(items: model | plane | group | name | list of these | None)`, `translate(x: number = 0, y: number = 0, z: number = 0, on: items = selection)`, `boolean(operation: "union" | "difference" | "intersection", ...)`, with what is returned (`-> list of models`). The type text is written once, beside each call, and used by the help list, the docs and the error messages when an argument is the wrong kind ("select expects a model, plane, group or name, not a number").
+
+**The view.** A script cannot move the camera today, because the camera belongs to the window, not the project. Proposal: `project.set_view(name)`, with the standard views (`"front"`, `"back"`, `"left"`, `"right"`, `"top"`, `"bottom"`, `"iso"`) and `"fit"` (frame everything), or a saved view's name. It records the request on the project (the same place the saved camera lives), and the window applies it when the run finishes. Without a window it does nothing and does not fail. `project.set_view("fit")` as the last line of a script then does what a person would do. Fit after run could also be a checkbox on the Script tool.
+
 **Naming what is added.** Every call that adds geometry takes `name=` (and `names=` where it makes several: `split`, `array`, `mirror`, `duplicate`). A taken name gets a number, as in the window.
 
 **Run one line.** In the Script tool, a one-line input under the code: type a call (`project.add_shape("box", name="base")`), press Enter, it runs as one undo step and the returned value is shown below it (the models' names, for a list of models). Up and Down recall earlier lines. Makes it quick to try a call before putting it in the script.
@@ -40,6 +51,9 @@
 ## To build
 - [ ] Returns and `name=` on every call that adds geometry, with tests; update the examples (the pegged split then groups and duplicates the halves by the returned list)
 - [ ] `models`, `planes`, `groups`, `find`, `get`; names accepted for objects in every call that takes one; `on=` on the calls that act on the selection; the read-only facts on models, planes and groups
+- [ ] `select` takes one item, a list, None, models, planes and groups, by object or name; one "nothing like that" message with a suggestion
+- [ ] Types of parameters and return values written beside each call; used by the help, docs and wrong-kind errors
+- [ ] `set_view` and fit after run
 - [ ] One-line input with history in the Script tool
 - [ ] Help: "About scripts" entry, "Returns" for every call, an example per call; `docs/scripts.md` in step
 

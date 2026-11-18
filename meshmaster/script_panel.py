@@ -1,9 +1,9 @@
 """The Script tool: write, run, save and debug a script on the right of the window. It stays up while you work:
 run it, look at the result, undo, change the code, run again. A list of every call is below the code."""
-from PySide6.QtCore import QEvent, Qt
-from PySide6.QtGui import QFontDatabase, QKeySequence, QTextCursor
+from PySide6.QtCore import QEvent, QRect, QSize, Qt
+from PySide6.QtGui import QColor, QFontDatabase, QKeySequence, QPainter, QTextCursor
 from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMessageBox,
-                               QPlainTextEdit, QPushButton)
+                               QPlainTextEdit, QPushButton, QWidget)
 
 from meshmaster import script_help, theme
 from meshmaster.operation_panels import _Panel
@@ -21,9 +21,69 @@ STARTER = """# Python, run with `project` ready to use. Every length is in the p
 """
 
 
+class _Gutter(QWidget):
+    """The strip of line numbers beside the code."""
+
+    def __init__(self, editor):
+        super().__init__(editor)
+        self._editor = editor
+
+    def sizeHint(self):
+        return QSize(self._editor.line_number_width(), 0)
+
+    def paintEvent(self, event):
+        self._editor.paint_line_numbers(event)
+
+
 class CodeEdit(QPlainTextEdit):
     """The code. Typed letters and Enter go to the text, not to the tool keys; Esc does not leave the tool (the
     Close button does); Ctrl+Z undoes typing, and the project's undo once there is no typing left to undo."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.line_number_area = _Gutter(self)
+        self.blockCountChanged.connect(lambda _n: self._update_margin())
+        self.updateRequest.connect(self._scroll_gutter)
+        self._update_margin()
+
+    def line_number_width(self):
+        digits = max(2, len(str(max(1, self.blockCount()))))
+        return 12 + self.fontMetrics().horizontalAdvance("9") * digits
+
+    def _update_margin(self):
+        self.setViewportMargins(self.line_number_width(), 0, 0, 0)
+
+    def _scroll_gutter(self, rect, dy):
+        if dy:
+            self.line_number_area.scroll(0, dy)
+        else:
+            self.line_number_area.update(0, rect.y(), self.line_number_area.width(), rect.height())
+        if rect.contains(self.viewport().rect()):
+            self._update_margin()
+
+    def setFont(self, font):
+        super().setFont(font)
+        self._update_margin()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        area = self.contentsRect()
+        self.line_number_area.setGeometry(QRect(area.left(), area.top(), self.line_number_width(), area.height()))
+
+    def paint_line_numbers(self, event):
+        painter = QPainter(self.line_number_area)
+        palette = self.palette()
+        painter.fillRect(event.rect(), palette.alternateBase().color())
+        painter.setPen(QColor(palette.placeholderText().color()))
+        block = self.firstVisibleBlock()
+        number = block.blockNumber()
+        top = round(self.blockBoundingGeometry(block).translated(self.contentOffset()).top())
+        height = self.fontMetrics().height()
+        while block.isValid() and top <= event.rect().bottom():
+            bottom = top + round(self.blockBoundingRect(block).height())
+            if block.isVisible() and bottom >= event.rect().top():
+                painter.drawText(0, top, self.line_number_area.width() - 6, height, Qt.AlignRight, str(number + 1))
+            block, top, number = block.next(), bottom, number + 1
 
     def event(self, event):
         if event.type() == QEvent.ShortcutOverride:
