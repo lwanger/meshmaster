@@ -57,6 +57,8 @@ def test_import_and_export_go_through_the_file_choosers(window, tmp_path, monkey
     monkeypatch.setattr(QFileDialog, "getOpenFileName", lambda *a, **k: (str(source), ""))
     window.import_script_action.trigger()
     assert "from_disk" in window.project.scripts
+    assert window.active_tool() == "script" and window.script_panel.current == "from_disk"  # opened to look at and run
+    assert "add_shape('sphere')" in window.script_panel.editor.toPlainText()
 
     target = tmp_path / "out.py"
     monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a, **k: (str(target), ""))

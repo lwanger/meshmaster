@@ -929,11 +929,12 @@ class MainWindow(QMainWindow):
         if not path:
             return
         try:
-            self.project.import_script(path)
+            name = self.project.import_script(path)
         except (OSError, UnicodeDecodeError) as error:
             QMessageBox.warning(self, "MeshMaster", f"That script could not be read: {error}")
             return
         self.refresh_script_menus()
+        self.edit_script(name)  # open it in the Script tool, ready to read and run
 
     def export_script(self, name):
         """Write a stored script as a standalone .py file; it opens this project's saved file when there is one."""

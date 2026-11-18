@@ -299,3 +299,14 @@ def test_a_new_project_resets_the_tool(window, panel):
     window.edit_script("one")
     window.new_project()
     assert panel.current is None
+
+
+def test_the_run_button_is_in_the_row_of_buttons_where_it_is_seen_without_scrolling(window, panel):
+    window.resize(1200, 700)
+    window.show()
+    assert panel.run_button.isVisible()
+    assert panel.run_button.parent() is panel and panel.run_button.text() == "Run"
+    assert panel.run_button.geometry().bottom() < panel.editor.geometry().bottom() + 120  # beside Save, not at the foot
+    type_script(panel, ADD_BOX)
+    window.tool_primary("script").click()  # the footer button does the same
+    assert len(window.project.models) == 1

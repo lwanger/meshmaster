@@ -62,6 +62,9 @@ class ScriptPanel(_Panel):
         self.layout_.addWidget(self.editor, 1)
 
         row = QHBoxLayout()
+        self.run_button = QPushButton("Run")  # here as well as at the foot of the page: the foot can be scrolled out of sight
+        self.run_button.setToolTip("Run the code as one undo step")
+        row.addWidget(self.run_button)
         self.save_button = QPushButton("Save")
         self.save_as_button = QPushButton("Save as...")
         self.undo_button = QPushButton("Undo")
@@ -102,8 +105,9 @@ class ScriptPanel(_Panel):
         self.help_list.itemDoubleClicked.connect(lambda _item: self.insert_selected_call())
         self._filter_help("")
 
-        self.run_button = self.primary = QPushButton("Run")
-        self.run_button.setToolTip("Run the code as one undo step (Enter does this when you are not typing)")
+        self.primary = QPushButton("Run")
+        self.primary.setToolTip("Run the code as one undo step (Enter does this when you are not typing)")
+        self.primary.clicked.connect(lambda _c=False: self.run())
         self.run_button.clicked.connect(lambda _c=False: self.run())
         self.refresh_chooser()
         self.update_enabled()
