@@ -50,13 +50,14 @@ that takes one thing needs the name to match exactly one.
 
 ## Selecting, or saying what to act on
 
-Most calls act on the **selection**: select, then call. Two ways to say it directly instead:
+Most calls act on the **selection**: select, then call. To say what to act on instead, give `on`: a model, plane or
+group, a name or pattern, or a list of them. It is the same word everywhere:
 
-- `items` is the first parameter of calls whose whole job is to act on things (`select`, `delete`, `duplicate`,
-  `set_appearance`, `group`, `ungroup`).
-- `on=` goes last on calls that take numbers or options first (`translate`, `rotate`, `scale`, `move_to`, `array`,
-  `mirror`, `boolean`, `split`, and others): `project.translate(x=5, on="peg*")`. The transforms put your selection
-  back afterward.
+- On calls that start with numbers or options it goes last, as a keyword (`translate`, `rotate`, `scale`, `move_to`,
+  `array`, `mirror`, `boolean`, `split`, and others): `project.translate(x=5, on="peg*")`. The transforms put your
+  selection back afterward.
+- On calls whose whole job is to act on things (`select`, `delete`, `duplicate`, `set_appearance`, `group`,
+  `ungroup`, `move_to_group`) it comes first, so you can leave the name off: `project.delete("peg*")`.
 
 ## What calls give back
 

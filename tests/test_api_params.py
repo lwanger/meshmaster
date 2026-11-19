@@ -63,3 +63,25 @@ def test_array_count_can_be_one_number_along_x():
     project = box()
     copies = project.array(count=3, gap=(1, 0, 0), on="a")
     assert len(copies) == 2
+
+
+def test_what_to_act_on_is_always_called_on():
+    for name in dir(Project):
+        if name.startswith("_"):
+            continue
+        member = inspect.getattr_static(Project, name)
+        if callable(member):
+            parameters = inspect.signature(getattr(Project, name)).parameters
+            assert "items" not in parameters, f"{name} still has an items parameter"
+    for name in ("select", "delete", "duplicate", "set_appearance", "group", "ungroup", "move_to_group"):
+        assert "on" in inspect.signature(getattr(Project, name)).parameters
+
+
+def test_the_verbs_take_on_by_keyword_or_first_and_the_transforms_take_it_last():
+    project = box()
+    project.add_shape("box", name="b")
+    project.select(on="b")
+    assert [m.name for m in project.selection] == ["b"]
+    project.set_appearance(on="b", visible=False)
+    assert not project.get("b").visible
+    project.translate(x=1, on="a")

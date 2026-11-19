@@ -357,20 +357,20 @@ class Project:
         """
         return self.selected.edges
 
-    def select(self, items: Optional[Items] = None) -> None:
+    def select(self, on: Optional[Items] = None) -> None:
         """Select exactly these things and nothing else.
 
         A group stands for all its members. Nothing (None or an empty list) selects nothing. Planes select as
         planes, as a click on one does in the window.
 
         Args:
-            items: a model, plane or group, or its name, or a list of them; None: nothing.
+            on: a model, plane or group, or its name, or a list of them; None: nothing.
 
         Example:
             project.select("Block")
             project.select(project.find(name="B*"))
         """
-        self.selected.replace([] if items is None else items)
+        self.selected.replace([] if on is None else on)
 
     @property
     def section_plane(self):
@@ -1915,11 +1915,11 @@ class Project:
                 found.append(m)
         return found
 
-    def delete(self, items: Optional[Items] = None) -> None:
+    def delete(self, on: Optional[Items] = None) -> None:
         """Delete models, planes and groups (a group's models go with it), as one undo step.
 
         Args:
-            items: a model, plane or group, a name or pattern, or a list of them; None: the selection.
+            on: a model, plane or group, a name or pattern, or a list of them; None: the selection.
 
         Raises:
             ValueError: when nothing is given and nothing is selected.
@@ -1927,7 +1927,7 @@ class Project:
         Example:
             project.delete("Block")
         """
-        models, planes, groups = self._split_items(items, "delete")
+        models, planes, groups = self._split_items(on, "delete")
         before = self._snapshot()
         if planes:
             self.planes = [p for p in self.planes if not any(p is t for t in planes)]
@@ -1937,13 +1937,13 @@ class Project:
             self._remove_models(doomed)
         self._commit(before)
 
-    def duplicate(self, items: Optional[Items] = None, name: Optional[str] = None) -> list[Union[Model, Plane, Group]]:
+    def duplicate(self, on: Optional[Items] = None, name: Optional[str] = None) -> list[Union[Model, Plane, Group]]:
         """Copy models, planes and groups, as one undo step.
 
         A group is copied with copies of its models. The copies of models and planes are selected.
 
         Args:
-            items: a model, plane or group, a name or pattern, or a list of them; None: the selection.
+            on: a model, plane or group, a name or pattern, or a list of them; None: the selection.
             name: the name of the copy, made unique; None: the original's name counted on. With several copies
                 of a kind, only groups, or else models, take the name.
 
@@ -1956,7 +1956,7 @@ class Project:
         Example:
             copies = project.duplicate("Block", name="spare")
         """
-        models, planes, groups = self._split_items(items, "duplicate")
+        models, planes, groups = self._split_items(on, "duplicate")
         loose = [m for m in models if not any(m is x for g in groups for x in g.members)]
         before = self._snapshot()
         wanted = name.strip() if name and name.strip() else None
@@ -1993,7 +1993,7 @@ class Project:
         self._commit(before)
         return made
 
-    def set_appearance(self, items: Optional[Items] = None, visible: Optional[bool] = None,
+    def set_appearance(self, on: Optional[Items] = None, visible: Optional[bool] = None,
                        wireframe: Optional[bool] = None) -> None:
         """Change how models, planes and groups are drawn in the 3D view.
 
@@ -2001,7 +2001,7 @@ class Project:
         project but is not an undo step. More settings can be added here in the same way.
 
         Args:
-            items: a model, plane or group, a name or pattern, or a list of them; None: the selection.
+            on: a model, plane or group, a name or pattern, or a list of them; None: the selection.
             visible: False to hide them, True to show them again.
             wireframe: True to draw models as wireframe (edges only), False for shaded. Planes have none.
 
@@ -2015,7 +2015,7 @@ class Project:
         """
         if visible is None and wireframe is None:
             raise ValueError("Say what to change: visible=True or False, or wireframe=True or False.")
-        models, planes, groups = self._split_items(items, "change")
+        models, planes, groups = self._split_items(on, "change")
         if planes and wireframe is not None:
             raise ValueError("A plane has no wireframe; give models or groups for wireframe.")
         for model in self._models_in(models, groups):
@@ -2052,13 +2052,13 @@ class Project:
         item.name = name
         self._commit(before)
 
-    def group(self, items: Optional[Items] = None, name: Optional[str] = None) -> Group:
+    def group(self, on: Optional[Items] = None, name: Optional[str] = None) -> Group:
         """Put models into a new group, taking them out of the groups they were in.
 
         A group given stands for its models. Groups left empty are removed. One undo step.
 
         Args:
-            items: models or groups, names or patterns, or a list of them; None: the selection.
+            on: models or groups, names or patterns, or a list of them; None: the selection.
             name: the name of the group, made unique; None: "Group 1", counted on.
 
         Returns:
@@ -2071,7 +2071,7 @@ class Project:
         Example:
             project.group(["Block", "peg"], name="assembly")
         """
-        models, planes, groups = self._split_items(items, "group")
+        models, planes, groups = self._split_items(on, "group")
         if planes:
             raise ValueError("Planes cannot be grouped; give models.")
         models = self._models_in(models, groups)
@@ -2087,19 +2087,19 @@ class Project:
         self._commit(before)
         return group
 
-    def ungroup(self, items: Optional[Items] = None) -> None:
+    def ungroup(self, on: Optional[Items] = None) -> None:
         """Take models out of their groups, or take groups apart.
 
         A group given is dissolved; a model given leaves its group. Groups left empty are removed. Nothing happens
         (and no undo step is made) when there is nothing to take apart.
 
         Args:
-            items: models or groups, names or patterns, or a list of them; None: the selection.
+            on: models or groups, names or patterns, or a list of them; None: the selection.
 
         Raises:
             ValueError: when nothing is given and nothing is selected.
         """
-        models, planes, groups = self._split_items(items, "ungroup")
+        models, planes, groups = self._split_items(on, "ungroup")
         grouped = [m for m in models if self.group_of(m) is not None]
         if not grouped and not any(any(g is x for x in self.groups) for g in groups):
             return  # nothing to take apart, so there is nothing to undo
@@ -2110,13 +2110,13 @@ class Project:
         self.groups = [g for g in self.groups if g.members]
         self._commit(before)
 
-    def move_to_group(self, items: Items, group: GroupOrName) -> None:
+    def move_to_group(self, on: Items, group: GroupOrName) -> None:
         """Put models into an existing group, taking them out of the groups they were in.
 
         Nothing happens (and no undo step is made) when they are all in it already.
 
         Args:
-            items: models or groups, names or patterns, or a list of them; None: the selection.
+            on: models or groups, names or patterns, or a list of them; None: the selection.
             group: the group, or its name.
 
         Raises:
@@ -2124,7 +2124,7 @@ class Project:
         """
         if not any(g is group for g in self.groups):
             raise ValueError("that group is not in the project")
-        models, planes, groups = self._split_items(items, "move")
+        models, planes, groups = self._split_items(on, "move")
         models = [m for m in self._models_in(models, groups) if not any(m is x for x in group.members)]
         if not models:
             return  # already there, so there is nothing to undo

@@ -23,10 +23,10 @@ PLANE, PLANES = ("one", ("plane",)), ("many", ("plane",))
 GROUP = ("one", ("group",))
 ANY = ("many", ORDER)  # models, planes and groups, or names or patterns; None stays None (the selection)
 RESOLVING = {
-    "select": {"items": ("items", ORDER)},
+    "select": {"on": ("items", ORDER)},
     "select_face": {"model": MODEL}, "select_vertex": {"model": MODEL}, "select_edge": {"model": MODEL},
-    "duplicate": {"items": ANY}, "delete": {"items": ANY}, "set_appearance": {"items": ANY}, "rename": {"item": ("one", ORDER)},
-    "group": {"items": ANY}, "ungroup": {"items": ANY}, "move_to_group": {"items": ANY, "group": GROUP},
+    "duplicate": {"on": ANY}, "delete": {"on": ANY}, "set_appearance": {"on": ANY}, "rename": {"item": ("one", ORDER)},
+    "group": {"on": ANY}, "ungroup": {"on": ANY}, "move_to_group": {"on": ANY, "group": GROUP},
     "split": {"plane": PLANE, "on": ("many", ("model", "group"))}, "mirror": {"plane": PLANE}, "split_face": {"model": MODEL},
     "boolean": {"base": ("one", ("model", "group"))},
     "is_watertight": {"model": MODEL}, "polygon_count": {"model": MODEL}, "group_of": {"model": MODEL},

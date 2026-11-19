@@ -65,8 +65,7 @@ Wherever a script takes a model, plane or group, a name string works. A string t
 
 ## Same words, same meaning
 
-- `on=` names what to act on, for calls that take numbers or options first: the transforms, `array`, `array_around`, `mirror`, `boolean`, `split`, `lay_flat`, `center_on_origin`, `export_stl`. Without it they act on the selection.
-- `items` is the first parameter of the calls whose whole job is to act on things (`select`, `delete`, `duplicate`, `set_appearance`, `group`, `ungroup`). Without it they act on the selection.
+- `on` names what to act on: a model, plane or group, a name or pattern, or a list of them; `None` means the selection. On the calls that start with numbers or options (the transforms, `array`, `array_around`, `mirror`, `boolean`, `split`, `lay_flat`, `center_on_origin`, `export_stl`) it goes last, as `on=`. On the calls whose whole job is to act on things (`select`, `delete`, `duplicate`, `set_appearance`, `group`, `ungroup`, `move_to_group`) it comes first, so `delete("peg*")` works; `delete(on="peg*")` means the same.
 - `about` is where a turn or scale, or an array's axis, is centered: `None` or `"middle"` (the middle of what is acted on), `"origin"` (0, 0, 0), or a point `(x, y, z)`.
 - `name` names what a call makes; a number is added when the name is taken.
 - `count` is how many in all, including the original. For `array` it is a number (along x) or `(x, y, z)`.
@@ -148,17 +147,17 @@ Each heading is a call on `project`.
 - `"pyramid"`: `sides`, `base`, `height`
 
 ### duplicate
-`project.duplicate(items=None, name=None)` : copies of models, planes or groups (the selection by default). A group is copied as a new group of copies. Returns everything made, as a list (a new group last among the models); the copies are selected. `name` names the copies (the new group, if groups were given).
+`project.duplicate(on=None, name=None)` : copies of models, planes or groups (the selection by default). A group is copied as a new group of copies. Returns everything made, as a list (a new group last among the models); the copies are selected. `name` names the copies (the new group, if groups were given).
 
 
 ### delete
-`project.delete(items=None)` : delete models, planes or groups (the selection by default). Deleting a group deletes its models.
+`project.delete(on=None)` : delete models, planes or groups (the selection by default). Deleting a group deletes its models.
 
 
 ## Selecting
 
 ### select
-`project.select(items=None)` : select exactly these. Takes one item, a list, or `None` (nothing). Items can be models, planes or groups, or their names or patterns; a group selects its models.
+`project.select(on=None)` : select exactly these. Takes one item, a list, or `None` (nothing). Items can be models, planes or groups, or their names or patterns; a group selects its models.
 
 
 ### find
@@ -289,24 +288,24 @@ Each heading is a call on `project`.
 ## Groups
 
 ### group
-`project.group(items=None, name=None)` : put models (the selection by default) in a new group. Returns the group.
+`project.group(on=None, name=None)` : put models (the selection by default) in a new group. Returns the group.
 
 
 ### group_of
 `project.group_of(model)` : the group a model is in, or `None`.
 
 ### ungroup
-`project.ungroup(items=None)` : dissolve groups, and take models out of the groups they are in. Models then belong to no group.
+`project.ungroup(on=None)` : dissolve groups, and take models out of the groups they are in. Models then belong to no group.
 
 
 ### move_to_group
-`project.move_to_group(items, group)` : put models into an existing group, out of the groups they were in.
+`project.move_to_group(on, group)` : put models into an existing group, out of the groups they were in.
 
 
 ## Display
 
 ### set_appearance
-`project.set_appearance(items=None, visible=None, wireframe=None)` : change how models, planes or groups are drawn. Only the settings given change: `visible=False` hides, `visible=True` shows, `wireframe=True` draws edges only (not for planes). Not an undo step. New drawing settings will be added here.
+`project.set_appearance(on=None, visible=None, wireframe=None)` : change how models, planes or groups are drawn. Only the settings given change: `visible=False` hides, `visible=True` shows, `wireframe=True` draws edges only (not for planes). Not an undo step. New drawing settings will be added here.
 
 ### set_section
 `project.set_section(plane, side)` : hide one side of a plane in the view (`"front"` or `"back"`).

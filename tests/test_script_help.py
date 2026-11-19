@@ -64,7 +64,7 @@ def test_an_entry_lists_parameter_types_and_says_what_the_call_returns():
 
 def test_a_call_taking_models_says_it_takes_a_model_a_list_or_a_name():
     kinds = {n: k for n, k, _ in by_name()["select"].params}
-    assert "model, plane or group" in kinds["items"] and "name" in kinds["items"]
+    assert "model, plane or group" in kinds["on"] and "name" in kinds["on"]
     assert "on" in {n for n, _, _ in by_name()["translate"].params}
 
 
