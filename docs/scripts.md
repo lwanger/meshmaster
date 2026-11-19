@@ -17,7 +17,9 @@ project.boolean("difference")
 ```
 
 - **Units.** Every length is in the project's unit (the `project.unit` setting: `"millimeter"`, `"centimeter"` or `"inch"`). Set it first with `project.set_unit("millimeter")`.
-- **Selection.** Most calls act on the selection: select, then call. Calls that make something new select it.
+- **Selection.** Most calls act on the selection: select, then call. Calls that make something new select it. Or skip selecting: give `on=` (see below).
+- **Returns.** Calls that make something give it back (a model, a plane, a group, or a list of the new models): keep it in a variable and pass it to the next call, for example `pieces = project.split(...)` then `project.group(pieces)`.
+- **Where `project` comes from.** The window gives every script the variable `project`. A script exported as a `.py` file starts with a header that makes it.
 - **Undo.** Each call is one undo step. A whole script run from the window is one step: Ctrl+Z takes back everything it did.
 - **Errors.** A call that cannot be done raises `ValueError` with a reason in plain words (for example "The face cannot be moved that far"). Nothing is changed by the failed call. A script that fails part way is undone entirely when run from the window.
 - **Angles** are in degrees. **Axes** are `"x"`, `"y"` or `"z"`.
@@ -26,7 +28,7 @@ project.boolean("difference")
 
 In the window, the **Scripts** menu has:
 - **Run script**: choose one stored in the project. One undo step.
-- **New script...** and **Edit script**: open the **Script** tool in the right panel (also on the tool rail). It has the code, **Save**, **Save as...**, **Run**, **Undo** and **Close**, and stays open while you work: run, look, undo, change, run again. A failed run says what went wrong and which line. Below the code is a list of every call: type to filter it, click one to see its parameters, double-click to put it in the code. **Delete script** removes a stored one.
+- **New script...** and **Edit script**: open the **Script** tool in the right panel (also on the tool rail). It has the code, **Save**, **Save as...**, **Run**, **Undo** and **Close**, and stays open while you work: run, look, undo, change, run again. A failed run says what went wrong and which line. Under the code is a box that runs one line (Enter; Up and Down bring back earlier lines), and shows the value of an expression such as `project.find()`. Below that is a list of every call: type to filter it, click one to see its parameters with their types, what it returns and an example, double-click to put it in the code. The first entry, **About scripts**, explains where `project` comes from, names, `on=`, return values and errors. **Delete script** removes a stored one.
 - **Import script...**: keep a `.py` file in the project. The folder `examples/scripts` has some to try (a block with a hole, a spiral stair, a split with pegs).
 - **Export script**: write a stored script as a standalone file.
 
@@ -63,7 +65,7 @@ Wherever a script takes a model, plane or group, a name string works. A string t
 
 ## Facts about models
 
-A model (from `add_shape`, `find` and so on) has read-only facts: `size` (x, y, z extents), `center`, `bounds` (low corner, high corner), `volume`, `triangle_count`, `name`. A plane has `origin` plus `normal`. A group has `members`, and the same `size`, `center`, `bounds`. Printing any of them shows its kind and name.
+A model (from `add_shape`, `find` and so on) has read-only facts: `name`, `size` (x, y, z extents), `center`, `bounds` (low corner, high corner), `volume`, `triangle_count`, `hidden` (`visible` is its opposite), `wireframe`. Whether it is selected is a question for the project: `project.is_selected(model)`. A plane has `origin` plus `normal`. A group has `members`, and the same `size`, `center`, `bounds`. Printing any of them shows its kind and name.
 
 ## Calls
 
@@ -108,6 +110,9 @@ Each heading is a call on `project`.
 
 ### remove_script
 `project.remove_script(name)` : take a script out of the project.
+
+### run_line
+`project.run_line(line)` : run one line as one undo step. An expression gives back its value as text; a statement gives back `None`. This is what the one-line box in the Script tool uses.
 
 ### run_source
 `project.run_source(source)` : run Python source text as one undo step, without storing it. `meshmaster.project.error_line(error)` says which line of the source a failure came from.
@@ -159,6 +164,9 @@ Each heading is a call on `project`.
 
 ### get
 `project.get(name)` : the one model, plane or group with this name. Raises an error that suggests close names if there is none, or if the name is not unique.
+
+### is_selected
+`project.is_selected(item)` : whether this model, plane or group (or its name) is selected. A group is selected when all its models are.
 
 ### select_all
 `project.select_all()`
@@ -329,6 +337,9 @@ Each heading is a call on `project`.
 `project.flip_section(plane)` : show the other side.
 
 ## Looking and checking
+
+### set_view
+`project.set_view(name)` : set the camera: `"top"`, `"bottom"`, `"front"`, `"back"`, `"left"`, `"right"`, `"fit"` (every shown model), `"fit selection"`, or the name of a saved view. Only what is on screen changes. It is shown when the script has run without an error.
 
 ### measurement
 `project.measurement()` : angle and distances between the two selected faces or planes.

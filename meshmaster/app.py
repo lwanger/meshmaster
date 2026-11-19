@@ -53,7 +53,7 @@ from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_NAMES, UNIT_SHORT, form
 from meshmaster.preferences_dialog import PreferencesDialog
 from meshmaster.tools import BY_NAME, TOOLS, ToolPage, ToolRail, tool_icon
 from meshmaster.transform_panel import TransformPanel
-from meshmaster.viewport import Viewport
+from meshmaster.viewport import STANDARD_VIEWS, Viewport
 
 
 class MainWindow(QMainWindow):
@@ -1305,6 +1305,21 @@ class MainWindow(QMainWindow):
         finally:
             self._refreshing = False
             self._refresh_due = False  # this refresh covers any notice waiting for one
+        self._show_requested_views()
+
+    def _show_requested_views(self):
+        """Show the views a script asked for with set_view, in order."""
+        for name in self.project.take_view_requests():
+            if name == "fit":
+                self._fit_everything()
+            elif name == "fit selection":
+                self._fit_selection()
+            elif name in STANDARD_VIEWS:
+                self.viewport.standard_view(name)
+            else:
+                view = next((v for v in self.project.views if v.name == name), None)
+                if view is not None:
+                    self.viewport.apply_camera_view(view)
 
     def _refresh(self):
         self.viewport.show_face_selection(self.project.face_selection)

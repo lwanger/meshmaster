@@ -6,7 +6,7 @@ import pytest
 from meshmaster.project import Project
 
 FOLDER = Path(__file__).resolve().parent.parent / "examples" / "scripts"
-EXPECTED_MODELS = {"box_with_hole": 1, "spiral_stair": 16, "pegged_split": 2}
+EXPECTED_MODELS = {"box_with_hole": 1, "spiral_stair": 16, "pegged_split": 4}
 
 
 def test_there_is_an_example_for_each_name_expected():

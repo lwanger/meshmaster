@@ -19,6 +19,10 @@ class Model:
         return self.mesh.vertices[self.mesh.triangles]
 
     @property
+    def visible(self):
+        return not self.hidden
+
+    @property
     def bounds(self):
         """The corners of the box around the model: (lowest x, y, z), (highest x, y, z)."""
         v = self.mesh.vertices

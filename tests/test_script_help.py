@@ -41,4 +41,48 @@ def test_searching_matches_names_and_summaries_without_regard_to_case():
 
 
 def test_nothing_in_the_list_is_missing_from_project():
-    assert all(hasattr(Project, e.name) for e in script_help.entries())
+    assert all(hasattr(Project, e.name) for e in script_help.entries() if e.name != "About scripts")
+
+
+# ---- types, returns, examples and the About entry
+
+def test_every_parameter_of_every_call_has_a_type_shown_in_its_help():
+    for entry in script_help.entries():
+        for name, kind, _default in entry.params:
+            assert kind and kind != "?", f"{entry.name}({name}) has no type"
+
+
+def test_an_entry_lists_parameter_types_and_says_what_the_call_returns():
+    entry = by_name()["array_around"]
+    kinds = {name: kind for name, kind, _ in entry.params}
+    assert kinds["axis"] == '"x", "y" or "z"' and kinds["count"] == "whole number" and "name" in kinds
+    assert "the new copies" in entry.returns
+    assert "Returns: the new copies" in script_help.describe(entry)
+    assert "axis: " in script_help.describe(entry) and "(default 'z')" in script_help.describe(entry)
+
+
+def test_a_call_taking_models_says_it_takes_a_model_a_list_or_a_name():
+    kinds = {n: k for n, k, _ in by_name()["select"].params}
+    assert "model, plane or group" in kinds["models"] and "name" in kinds["models"]
+    assert "on" in {n for n, _, _ in by_name()["translate"].params}
+
+
+def test_the_calls_people_start_with_have_an_example_that_runs():
+    from meshmaster.project import Project
+
+    for name in ("add_shape", "find", "select", "translate", "split", "boolean", "array_around", "set_view"):
+        example = by_name()[name].example
+        assert example, f"{name} has no example"
+        project = Project.new()
+        project.add_shape("box", name="Block")
+        project.add_plane("x", 0.0, name="cut")
+        project.run_source(example)
+
+
+def test_about_scripts_comes_first_and_explains_project_names_and_returns():
+    first = script_help.search("")[0]
+    assert first.name == "About scripts"
+    text = script_help.describe(first)
+    for word in ("project", "name", "Returns", "on=", "undo"):
+        assert word in text
+    assert script_help.snippet(first) == ""

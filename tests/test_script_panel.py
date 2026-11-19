@@ -397,3 +397,51 @@ def test_the_line_an_error_names_is_the_line_shown_with_that_number(window, pane
     panel.run_button.click()
     assert "line 3" in panel.status.text()
     assert panel.editor.textCursor().blockNumber() + 1 == 3  # number 3 in the gutter
+
+
+# ---- the one-line box
+
+def test_a_line_typed_in_the_box_runs_on_enter_and_shows_what_it_gave(window, panel):
+    panel.line_input.setText("project.add_shape('box', name='a')")
+    QTest.keyClick(panel.line_input, Qt.Key_Return)
+    assert [m.name for m in window.project.models] == ["a"]
+    assert "<Model 'a'>" in panel.note.text()
+    assert panel.line_input.text() == ""
+
+
+def test_a_bad_line_says_why_and_stays_in_the_box_to_fix(window, panel):
+    panel.line_input.setText("project.find(kind='x')")
+    QTest.keyClick(panel.line_input, Qt.Key_Return)
+    assert "kind" in panel.status.text()
+    assert panel.line_input.text() == "project.find(kind='x')"
+
+
+def test_up_and_down_walk_back_through_the_lines_run(window, panel):
+    for text in ("1 + 1", "2 + 2"):
+        panel.line_input.setText(text)
+        QTest.keyClick(panel.line_input, Qt.Key_Return)
+    QTest.keyClick(panel.line_input, Qt.Key_Up)
+    assert panel.line_input.text() == "2 + 2"
+    QTest.keyClick(panel.line_input, Qt.Key_Up)
+    assert panel.line_input.text() == "1 + 1"
+    QTest.keyClick(panel.line_input, Qt.Key_Down)
+    assert panel.line_input.text() == "2 + 2"
+    QTest.keyClick(panel.line_input, Qt.Key_Down)
+    assert panel.line_input.text() == ""
+
+
+def test_a_line_run_does_not_touch_the_editor_or_leave_the_tool(window, panel):
+    panel.editor.setPlainText("# mine")
+    panel.line_input.setText("project.add_shape('box')")
+    QTest.keyClick(panel.line_input, Qt.Key_Return)
+    assert panel.editor.toPlainText() == "# mine" and window.tool_title() == "Script"
+
+
+def test_enter_in_the_line_box_does_not_also_run_the_editor(window, panel):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+
+    event = QKeyEvent(QEvent.ShortcutOverride, Qt.Key_Return, Qt.NoModifier)
+    QApplication.sendEvent(panel.line_input, event)
+    assert event.isAccepted()

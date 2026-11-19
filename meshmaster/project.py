@@ -18,6 +18,9 @@ from meshmaster.shells import overlapping_shells
 LARGE_BOOLEAN_TRIANGLES = 100_000
 
 
+VIEW_NAMES = ("top", "bottom", "front", "back", "left", "right", "fit", "fit selection")
+
+
 class BooleanPlan:
     """Everything a boolean needs, checked up front. `base` and `cutters` are Meshes with outward surfaces."""
 
@@ -88,6 +91,8 @@ class Project:
         # id(model) -> (mesh before, mesh after, matrix) for each model's latest transform. The 3D view uses it
         # to move what it has drawn instead of working the drawing out again. Not part of undo or the file.
         self.last_moves = {}
+        self._view_requests = []  # views a script asked for, for the window to show (see set_view)
+        self._running = False  # a script is running (see run_source)
         self.last_skipped = []  # names of models the last split's plane did not cut
         self.dirty = False  # True once the project has changed since it was last saved or opened
         self._saved_top = None  # the newest undo step when the project was last saved (None: no steps)
@@ -128,21 +133,41 @@ class Project:
     def run_source(self, source):
         """Run Python source on this project (it is given `project`), as one undo step. Source that fails changes
         nothing, and the error goes on up: error_line says which line of the source it was."""
+        self._run(compile(source, SOURCE_NAME, "exec"))
+
+    def run_line(self, line):
+        """Run one line, as one undo step. An expression (project.find()) gives back its value as text; a
+        statement runs and gives back None. A line that fails changes nothing, and the error goes on up."""
+        try:
+            code = compile(line.strip(), SOURCE_NAME, "eval")
+        except SyntaxError:
+            self.run_source(line)
+            return None
+        return repr(self._run(code))
+
+    def _run(self, code):
         before = self._snapshot()
         steps = len(self._undo)
+        self._running = True
         try:
-            exec(compile(source, SOURCE_NAME, "exec"), {"project": self})
+            value = eval(code, {"project": self})
         except BaseException:
             del self._undo[steps:]
+            self._view_requests.clear()
             self._restore(before)
             self._notify("content")
             raise
+        finally:
+            self._running = False
+        if self._view_requests:
+            self._notify("view")
         if len(self._undo) > steps:  # the steps the source made become one
             del self._undo[steps:]
             self._undo.append((before, self._snapshot()))
             self._redo.clear()
             self.dirty = True
             self._notify("content")
+        return value
 
     def export_script(self, name, path, project_path=None):
         """Write a stored script as a standalone .py file that runs with `python file.py`. It starts with a header
@@ -1099,6 +1124,32 @@ class Project:
             return None
         low, high = joinery.join(low, high, origin, normal, joints, self.unit)
         return solids.from_part(low).mesh, solids.from_part(high).mesh
+
+    def is_selected(self, item):
+        """True when this model, plane or group (or its name) is selected; a group is selected when all of its
+        models are."""
+        item = lookup.one(self, item, lookup.ORDER, "project.is_selected")
+        if isinstance(item, Group):
+            return bool(item.members) and all(any(m is s for s in self.selection) for m in item.members)
+        return any(item is s for s in [*self.selection, *self.plane_selection])
+
+    def set_view(self, name):
+        """Set the camera: "top", "bottom", "front", "back", "left" or "right" turn it to look from there (zoom
+        and pan stay); "fit" brings every shown model into view, "fit selection" the selected ones; or the name
+        of a saved view. Only what is on screen changes, not the project. Shown once a script has run
+        successfully."""
+        if name not in VIEW_NAMES and not any(v.name == name for v in self.views):
+            saved = ", ".join(repr(v.name) for v in self.views)
+            raise ValueError(f"There is no view {name!r}. Use one of {', '.join(VIEW_NAMES)}"
+                             + (f", or a saved view: {saved}" if saved else "") + ".")
+        self._view_requests.append(name)
+        if not self._running:
+            self._notify("view")
+
+    def take_view_requests(self):
+        """The views asked for since the last call, oldest first (the window shows them)."""
+        asked, self._view_requests = self._view_requests, []
+        return asked
 
     def is_watertight(self, model):
         return faces.is_closed(model.mesh)

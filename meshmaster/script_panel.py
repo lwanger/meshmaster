@@ -141,6 +141,37 @@ class CodeEdit(QPlainTextEdit):
         cursor.removeSelectedText()
 
 
+class LineHistory(QLineEdit):
+    """A one-line box that remembers what was run: Up goes back through the lines, Down forward."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._history = []
+        self._at = 0
+
+    def remember(self, line):
+        if line and (not self._history or self._history[-1] != line):
+            self._history.append(line)
+        self._at = len(self._history)
+
+    def event(self, event):
+        # Enter belongs to this box while typing in it, not to the window's "apply the tool" shortcut.
+        if event.type() == QEvent.ShortcutOverride and event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape):
+            event.accept()
+            return True
+        return super().event(event)
+
+    def keyPressEvent(self, event):
+        if event.key() == Qt.Key_Up and self._history:
+            self._at = max(0, self._at - 1)
+            self.setText(self._history[self._at])
+        elif event.key() == Qt.Key_Down and self._history:
+            self._at = min(len(self._history), self._at + 1)
+            self.setText(self._history[self._at] if self._at < len(self._history) else "")
+        else:
+            super().keyPressEvent(event)
+
+
 class ScriptPanel(_Panel):
     def __init__(self, project, on_change, parent=None):
         super().__init__("Script", parent)
@@ -179,6 +210,13 @@ class ScriptPanel(_Panel):
         self.save_button.clicked.connect(lambda _c=False: self.save())
         self.save_as_button.clicked.connect(lambda _c=False: self.save_as())
         self.undo_button.clicked.connect(lambda _c=False: self._undo())
+
+        self.line_input = LineHistory()
+        self.line_input.setPlaceholderText("Run one line, e.g. project.find()   (Enter; Up and Down for earlier lines)")
+        self.line_input.setToolTip("Type one line of code and press Enter. A value, such as project.find(), is shown "
+                                   "below. Each line is one undo step.")
+        self.line_input.returnPressed.connect(self.run_line)
+        self.layout_.addWidget(self.line_input)
 
         self.note = QLabel("")
         self.note.setWordWrap(True)
@@ -318,6 +356,27 @@ class ScriptPanel(_Panel):
         self._on_change()
         self.update_enabled()
 
+    def run_line(self):
+        """Run the line in the box under the editor. What an expression gives shows below; an error says why and
+        leaves the line to fix."""
+        line = self.line_input.text().strip()
+        if not line:
+            return
+        try:
+            value = self.project.run_line(line)
+        except Exception as error:
+            self.note.setText("")
+            self.status.setText(f"{type(error).__name__}: {error}")
+            self.update_enabled()
+            return
+        self.line_input.remember(line)
+        self.line_input.clear()
+        self.status.setText("")
+        shown = value if value is None or len(value) <= 400 else value[:400] + "..."
+        self.note.setText(f"{shown}" if value is not None else "Done. Undo takes it back.")
+        self._on_change()
+        self.update_enabled()
+
     def _go_to_line(self, line):
         block = self.editor.document().findBlockByNumber(line - 1)
         if block.isValid():
@@ -348,8 +407,7 @@ class ScriptPanel(_Panel):
         if not 0 <= row < len(self._shown):
             return
         entry = self._shown[row]
-        parts = [entry.call, entry.summary, entry.detail]
-        self.help_detail.setText("\n\n".join(p for p in parts if p))
+        self.help_detail.setText(script_help.describe(entry))
 
     def insert_selected_call(self):
         """Put the chosen call in the code, where the cursor is."""
