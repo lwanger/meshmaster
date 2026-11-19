@@ -2,8 +2,8 @@
 run it, look at the result, undo, change the code, run again. A list of every call is below the code."""
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFontDatabase, QKeySequence, QPainter, QTextCursor
-from PySide6.QtWidgets import (QComboBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget, QMessageBox,
-                               QPlainTextEdit, QPushButton, QWidget)
+from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+                               QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QWidget)
 
 from meshmaster import script_help, theme
 from meshmaster.operation_panels import _Panel
@@ -141,7 +141,18 @@ class CodeEdit(QPlainTextEdit):
         cursor.removeSelectedText()
 
 
-class LineHistory(QLineEdit):
+class EnterField(QLineEdit):
+    """A one-line box whose Enter and Esc stay in it, instead of going to the window's shortcuts (which would
+    run the tool or leave it)."""
+
+    def event(self, event):
+        if event.type() == QEvent.ShortcutOverride and event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape):
+            event.accept()
+            return True
+        return super().event(event)
+
+
+class LineHistory(EnterField):
     """A one-line box that remembers what was run: Up goes back through the lines, Down forward."""
 
     def __init__(self, parent=None):
@@ -153,13 +164,6 @@ class LineHistory(QLineEdit):
         if line and (not self._history or self._history[-1] != line):
             self._history.append(line)
         self._at = len(self._history)
-
-    def event(self, event):
-        # Enter belongs to this box while typing in it, not to the window's "apply the tool" shortcut.
-        if event.type() == QEvent.ShortcutOverride and event.key() in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Escape):
-            event.accept()
-            return True
-        return super().event(event)
 
     def keyPressEvent(self, event):
         if event.key() == Qt.Key_Up and self._history:
@@ -225,7 +229,7 @@ class ScriptPanel(_Panel):
         self.layout_.addWidget(self.status)
 
         self.layout_.addWidget(QLabel("Calls you can use (double-click to put one in the code)"))
-        self.help_filter = QLineEdit()
+        self.help_filter = EnterField()
         self.help_filter.setPlaceholderText("Type to filter, for example: fillet")
         self.help_filter.setClearButtonEnabled(True)
         self.help_list = QListWidget()
@@ -237,16 +241,19 @@ class ScriptPanel(_Panel):
         self.help_detail.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(self.help_filter)
         self.layout_.addWidget(self.help_list)
-        self.layout_.addWidget(self.help_detail)
+        self.help_scroll = QScrollArea()
+        self.help_scroll.setWidgetResizable(True)
+        self.help_scroll.setFrameShape(QFrame.NoFrame)
+        self.help_scroll.setMinimumHeight(90)
+        self.help_scroll.setMaximumHeight(200)
+        self.help_scroll.setWidget(self.help_detail)
+        self.layout_.addWidget(self.help_scroll)
         self._shown = []
         self.help_filter.textChanged.connect(self._filter_help)
         self.help_list.currentRowChanged.connect(self._show_help)
         self.help_list.itemDoubleClicked.connect(lambda _item: self.insert_selected_call())
         self._filter_help("")
 
-        self.primary = QPushButton("Run")
-        self.primary.setToolTip("Run the code as one undo step (Enter does this when you are not typing)")
-        self.primary.clicked.connect(lambda _c=False: self.run())
         self.run_button.clicked.connect(lambda _c=False: self.run())
         self.refresh_chooser()
         self.update_enabled()
@@ -352,9 +359,14 @@ class ScriptPanel(_Panel):
             self.update_enabled()
             return
         self.status.setText("")
-        self.note.setText("Done. Undo takes it back.")
+        self.note.setText(self._printed("Done. Undo takes it back."))
         self._on_change()
         self.update_enabled()
+
+    def _printed(self, otherwise):
+        """What the last run printed (the end of it, if long), or `otherwise` when it printed nothing."""
+        out = self.project.last_output.rstrip("\n")
+        return (out if len(out) <= 600 else "..." + out[-600:]) if out else otherwise
 
     def run_line(self):
         """Run the line in the box under the editor. What an expression gives shows below; an error says why and
@@ -373,7 +385,7 @@ class ScriptPanel(_Panel):
         self.line_input.clear()
         self.status.setText("")
         shown = value if value is None or len(value) <= 400 else value[:400] + "..."
-        self.note.setText(f"{shown}" if value is not None else "Done. Undo takes it back.")
+        self.note.setText(self._printed(shown if shown is not None else "Done. Undo takes it back."))
         self._on_change()
         self.update_enabled()
 

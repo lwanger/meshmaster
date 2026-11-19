@@ -50,7 +50,7 @@ def choose(monkeypatch):
 
 def test_the_tool_is_on_the_rail_and_its_page_has_run_as_the_main_button(window, panel):
     assert window.tool_title() == "Script"
-    assert window.tool_primary("script").text() == "Run"
+    assert window.tool_primary("script") is None  # the Run button is beside Save, not also at the foot
     assert window.tool_cancel_button().text() == "Close"
     assert {b.text() for b in (panel.save_button, panel.save_as_button, panel.undo_button)} == {"Save", "Save as...", "Undo"}
 
@@ -308,7 +308,7 @@ def test_the_run_button_is_in_the_row_of_buttons_where_it_is_seen_without_scroll
     assert panel.run_button.parent() is panel and panel.run_button.text() == "Run"
     assert panel.run_button.geometry().bottom() < panel.editor.geometry().bottom() + 120  # beside Save, not at the foot
     type_script(panel, ADD_BOX)
-    window.tool_primary("script").click()  # the footer button does the same
+    panel.run_button.click()
     assert len(window.project.models) == 1
 
 
@@ -445,3 +445,44 @@ def test_enter_in_the_line_box_does_not_also_run_the_editor(window, panel):
     event = QKeyEvent(QEvent.ShortcutOverride, Qt.Key_Return, Qt.NoModifier)
     QApplication.sendEvent(panel.line_input, event)
     assert event.isAccepted()
+
+
+def test_the_help_text_scrolls_so_the_close_button_stays_in_view(window, panel):
+    from PySide6.QtWidgets import QScrollArea
+
+    area = panel.help_detail.parent()
+    while area is not None and not isinstance(area, QScrollArea):
+        area = area.parent()
+    assert area is panel.help_scroll and panel.help_scroll.maximumHeight() <= 220
+    panel.help_filter.setText("About")
+    panel.help_list.setCurrentRow(0)
+    assert "project" in panel.help_detail.text()
+
+
+def test_enter_in_the_filter_stays_in_the_filter(window, panel):
+    from PySide6.QtCore import QEvent
+    from PySide6.QtGui import QKeyEvent
+    from PySide6.QtWidgets import QApplication
+
+    event = QKeyEvent(QEvent.ShortcutOverride, Qt.Key_Return, Qt.NoModifier)
+    QApplication.sendEvent(panel.help_filter, event)
+    assert event.isAccepted()
+    panel.help_filter.setText("project")
+    QTest.keyClick(panel.help_filter, Qt.Key_Return)
+    assert window.project.models == [] and window.project.can_undo() is False
+
+
+def test_what_a_line_prints_is_shown_and_variables_live_on_between_lines(window, panel):
+    panel.line_input.setText("foo = project.add_shape('box', name='a')")
+    QTest.keyClick(panel.line_input, Qt.Key_Return)
+    panel.line_input.setText("print(foo.name)")
+    QTest.keyClick(panel.line_input, Qt.Key_Return)
+    assert "a" in panel.note.text() and "Error" not in panel.status.text() and panel.status.text() == ""
+
+
+def test_variables_from_the_editor_run_can_be_asked_about_afterwards(window, panel):
+    type_script(panel, "middle = project.add_plane('x', 0, name='cut')")
+    panel.run_button.click()
+    panel.line_input.setText("print(middle.name)")
+    QTest.keyClick(panel.line_input, Qt.Key_Return)
+    assert "cut" in panel.note.text()

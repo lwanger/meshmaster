@@ -57,8 +57,9 @@ def test_an_entry_lists_parameter_types_and_says_what_the_call_returns():
     kinds = {name: kind for name, kind, _ in entry.params}
     assert kinds["axis"] == '"x", "y" or "z"' and kinds["count"] == "whole number" and "name" in kinds
     assert "the new copies" in entry.returns
-    assert "Returns: the new copies" in script_help.describe(entry)
-    assert "axis: " in script_help.describe(entry) and "(default 'z')" in script_help.describe(entry)
+    text = script_help.describe(entry)
+    assert "Returns:\n    the new copies" in text
+    assert 'axis ("x", "y" or "z"), default \'z\'' in text and "Args:" in text
 
 
 def test_a_call_taking_models_says_it_takes_a_model_a_list_or_a_name():
@@ -86,3 +87,33 @@ def test_about_scripts_comes_first_and_explains_project_names_and_returns():
     for word in ("project", "name", "Returns", "on=", "undo"):
         assert word in text
     assert script_help.snippet(first) == ""
+
+
+def test_a_google_style_docstring_gives_the_descriptions_and_the_returns():
+    doc = """Make a thing.
+
+    More about it.
+
+    Args:
+        size: how big, in the project unit.
+        name: what to call it;
+            a number is added if taken.
+
+    Returns:
+        the new model.
+
+    Raises:
+        ValueError: if the size is zero.
+    """
+    parts = script_help.parse_docstring(doc)
+    assert parts["summary"] == "Make a thing."
+    assert parts["args"] == {"size": "how big, in the project unit.", "name": "what to call it; a number is added if taken."}
+    assert parts["returns"] == "the new model." and parts["raises"] == ["ValueError: if the size is zero."]
+    assert "More about it." in parts["body"]
+
+
+def test_describe_uses_the_docstring_sections_when_a_call_has_them(monkeypatch):
+    entry = script_help.Entry("x", "project.x(size)", "Make a thing.", "", (("size", "number", ""),), "the new model",
+                              args={"size": "how big"}, raises=("ValueError: if zero.",))
+    text = script_help.describe(entry)
+    assert "size (number): how big" in text and "Raises:\n    ValueError: if zero." in text

@@ -95,3 +95,54 @@ def test_a_line_is_one_undo_step_and_a_failure_changes_nothing():
     with pytest.raises(NameError):
         project.run_line("project.add_shape('box'); nope")
     assert project.models == []
+
+
+# ---- a script run keeps its variables, like a REPL
+
+def test_variables_from_a_run_can_be_used_by_later_lines():
+    project = Project.new()
+    project.run_source("box = project.add_shape('box', name='a')")
+    assert project.run_line("box.name") == "'a'"
+    project.run_line("foo = project.find('all')[0]")
+    assert project.run_line("foo.name") == "'a'"
+    assert project.run_line("foo = 3") is None and project.run_line("foo") == "3"
+
+
+def test_a_new_run_of_the_editor_starts_from_nothing_so_a_script_stands_on_its_own():
+    project = Project.new()
+    project.run_source("x = 1")
+    project.run_source("y = 2")
+    assert project.run_line("'x' in dir()") == "False" or project.run_line("y") == "2"
+    with pytest.raises(NameError):
+        project.run_line("x")
+
+
+def test_print_output_is_kept_for_the_window_to_show():
+    project = Project.new()
+    assert project.run_line("print('hi')") is None
+    assert project.last_output == "hi\n"
+    project.run_source("print('a')\nprint('b')")
+    assert project.last_output == "a\nb\n"
+    project.run_line("1 + 1")
+    assert project.last_output == ""
+
+
+def test_a_name_taken_by_a_group_or_plane_gets_a_number_so_a_script_can_run_again():
+    project = Project.new()
+    box = project.add_shape("box", name="a")
+    first = project.group([box], name="halves")
+    p1 = project.add_plane("x", 0, name="middle")
+    p2 = project.add_plane("x", 1, name="middle")
+    p3 = project.add_plane_at((0, 0, 0), (0, 0, 1), name="middle")
+    other = project.add_shape("box", name="b")
+    second = project.group([other], name="halves")
+    assert (first.name, second.name) == ("halves", "halves 2")
+    assert [p1.name, p2.name, p3.name] == ["middle", "middle 2", "middle 3"]
+
+
+def test_the_project_prints_readably():
+    project = Project.new()
+    project.add_shape("box")
+    project.add_plane("x", 0)
+    assert repr(project) == "<Project: 1 model, 1 plane, 0 groups, 0 scripts>"
+    assert str(project) == repr(project)

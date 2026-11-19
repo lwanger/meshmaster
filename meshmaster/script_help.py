@@ -101,6 +101,8 @@ class Entry:
     params: tuple = ()  # (name, type, default as text or "") for each parameter
     returns: str = ""
     example: str = ""
+    args: dict = None  # {parameter: its description}, from the docstring's Args: section
+    raises: tuple = ()  # "ValueError: when" lines, from the docstring's Raises: section
 
 
 def _doc_summaries():
@@ -140,10 +142,17 @@ def entries():
             call, doc = f"project.{name}", None
         first = _paragraph(doc).split(". ")[0].rstrip(".") if doc else ""
         summary = (summaries.get(name) or first).replace("`", "")  # the doc is Markdown; the list is plain text
-        full = _paragraph(doc)
+        parsed = parse_docstring(doc)
+        sectioned = bool(parsed["args"] or parsed["returns"])  # a docstring already in the Google layout
+        full = parsed["body"] if sectioned else _paragraph(doc)
+        if sectioned and parsed["summary"] and name not in summaries:
+            summary = parsed["summary"].rstrip(".")
         made.append(Entry(name, call, summary, full if full and full != summary else "",
-                          _params(name, raw), RETURNS.get(name, "nothing") if not isinstance(raw, property)
-                          else RETURNS.get(name, ""), EXAMPLES.get(name, "")))
+                          _params(name, raw),
+                          parsed["returns"] or (RETURNS.get(name, "nothing") if not isinstance(raw, property)
+                                                else RETURNS.get(name, "")),
+                          parsed["example"] or EXAMPLES.get(name, ""),
+                          parsed["args"] or None, tuple(parsed["raises"])))
     return [Entry("About scripts", "", "how scripts work: project, names, returns, facts, errors", ABOUT)] + made
 
 
@@ -188,19 +197,68 @@ def _from_default(default):
     return "?"
 
 
+def parse_docstring(doc):
+    """The parts of a Google-style docstring: {"summary": first line, "body": the text before any section,
+    "args": {parameter: description}, "returns": text, "raises": ["Type: when"]}. A docstring with no sections
+    is all summary and body."""
+    lines = inspect.cleandoc(doc or "").splitlines()
+    sections, current, plain = {}, None, []
+    for line in lines:
+        head = re.fullmatch(r"(Args|Returns|Raises|Example|Examples):\s*", line)
+        if head:
+            current = head.group(1)
+            sections[current] = []
+        elif current is None:
+            plain.append(line)
+        else:
+            sections[current].append(line)
+
+    def entries_of(block):
+        """Items at one indent (4 spaces); deeper lines continue the item above."""
+        found = []
+        for line in block:
+            if re.match(r" {4}\S", line):
+                found.append([line.strip()])
+            elif line.strip() and found:
+                found[-1].append(line.strip())
+        return [" ".join(parts) for parts in found]
+
+    args = {}
+    for item in entries_of(sections.get("Args", [])):
+        key, _, text = item.partition(":")
+        args[key.split("(")[0].strip()] = text.strip()
+    returns = " ".join(l.strip() for l in sections.get("Returns", []) if l.strip())
+    text = "\n".join(plain).strip()
+    summary, _, body = text.partition("\n")
+    return {"summary": summary.strip(), "body": " ".join(body.split()), "args": args, "returns": returns,
+            "raises": entries_of(sections.get("Raises", [])),
+            "example": "\n".join(l[4:] if l.startswith("    ") else l for l in
+                                sections.get("Example", sections.get("Examples", []))).strip()}
+
+
+def _block(lines):
+    return "\n".join("    " + line for line in lines)
+
+
 def describe(entry):
-    """The whole help for an entry as plain text: the call, what it does, each parameter's type and default,
-    what it returns, and an example."""
+    """The whole help for an entry as plain text, in the Google docstring layout: the call, what it does, Args
+    (each with its type, default and description), Returns, Raises and an Example."""
     parts = [entry.call, entry.summary]
-    if entry.params:
-        parts.append("\n".join(f"{name}: {kind}" + (f" (default {default})" if default else "")
-                              for name, kind, default in entry.params))
-    if entry.returns:
-        parts.append(f"Returns: {entry.returns}")
     if entry.detail:
         parts.append(entry.detail)
+    if entry.params:
+        described = entry.args or {}
+        lines = []
+        for name, kind, default in entry.params:
+            line = f"{name} ({kind})" + (f", default {default}" if default else "")
+            lines.append(line + (f": {described[name.lstrip('*')]}" if name.lstrip("*") in described else ""))
+        parts.append("Args:\n" + _block(lines))
+    if entry.returns:
+        parts.append("Returns:\n" + _block([entry.returns]))
+    if entry.raises:
+        parts.append("Raises:\n" + _block(entry.raises))
     if entry.example:
-        parts.append("Example:\n" + entry.example)
+        parts.append("Example:\n" + _block(entry.example.splitlines()))
     return "\n\n".join(p for p in parts if p)
 
 

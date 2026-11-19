@@ -1,3 +1,5 @@
+import contextlib
+import io
 from pathlib import Path
 
 import numpy as np
@@ -93,10 +95,20 @@ class Project:
         self.last_moves = {}
         self._view_requests = []  # views a script asked for, for the window to show (see set_view)
         self._running = False  # a script is running (see run_source)
+        self.namespace = None  # the variables the last run left, for run_line to use (see run_source)
+        self.last_output = ""  # what the last run or line printed
         self.last_skipped = []  # names of models the last split's plane did not cut
         self.dirty = False  # True once the project has changed since it was last saved or opened
         self._saved_top = None  # the newest undo step when the project was last saved (None: no steps)
         self._display_changed = False  # hide, show or wireframe since the last save: not undo steps
+
+    def __repr__(self):
+        def count(n, word):
+            return f"{n} {word}{'' if n == 1 else 's'}"
+        return (f"<Project: {count(len(self.models), 'model')}, {count(len(self.planes), 'plane')}, "
+                f"{count(len(self.groups), 'group')}, {count(len(self.scripts), 'script')}>")
+
+    __str__ = __repr__
 
     @classmethod
     def new(cls):
@@ -132,26 +144,38 @@ class Project:
 
     def run_source(self, source):
         """Run Python source on this project (it is given `project`), as one undo step. Source that fails changes
-        nothing, and the error goes on up: error_line says which line of the source it was."""
-        self._run(compile(source, SOURCE_NAME, "exec"))
+        nothing, and the error goes on up: error_line says which line of the source it was. The run starts with
+        no variables of its own, so a script stands on its own; the ones it makes stay afterward for run_line to
+        use, and what it prints is kept in last_output."""
+        namespace = {"project": self}
+        self._run(compile(source, SOURCE_NAME, "exec"), namespace)
+        self.namespace = namespace
 
     def run_line(self, line):
         """Run one line, as one undo step. An expression (project.find()) gives back its value as text; a
-        statement runs and gives back None. A line that fails changes nothing, and the error goes on up."""
+        statement runs and gives back None. A line that fails changes nothing, and the error goes on up. The
+        line can use, and make, variables that stay from line to line and from the last run_source."""
+        if self.namespace is None:
+            self.namespace = {"project": self}
         try:
             code = compile(line.strip(), SOURCE_NAME, "eval")
         except SyntaxError:
-            self.run_source(line)
+            self._run(compile(line, SOURCE_NAME, "exec"), self.namespace)
             return None
-        return repr(self._run(code))
+        value = self._run(code, self.namespace)
+        return None if value is None else repr(value)
 
-    def _run(self, code):
+    def _run(self, code, namespace):
         before = self._snapshot()
         steps = len(self._undo)
         self._running = True
+        self.last_output = ""
+        printed = io.StringIO()
         try:
-            value = eval(code, {"project": self})
+            with contextlib.redirect_stdout(printed):
+                value = eval(code, namespace)
         except BaseException:
+            self.last_output = printed.getvalue()
             del self._undo[steps:]
             self._view_requests.clear()
             self._restore(before)
@@ -159,6 +183,7 @@ class Project:
             raise
         finally:
             self._running = False
+        self.last_output = printed.getvalue()
         if self._view_requests:
             self._notify("view")
         if len(self._undo) > steps:  # the steps the source made become one
@@ -978,7 +1003,7 @@ class Project:
     def _add(self, plane, name=None):
         before = self._snapshot()
         if name and name.strip():
-            plane.name = name.strip()
+            plane.name = naming.unique_name(name.strip(), self.planes)
         self.planes.append(plane)
         self._commit(before)
         return plane
@@ -1303,7 +1328,8 @@ class Project:
             if old is not None:
                 old.members = [m for m in old.members if m is not model]
         self.groups = [g for g in self.groups if g.members]
-        group = Group(name or f"Group {naming.next_number('Group', self.groups)}", models)
+        group = Group(naming.unique_name(name.strip(), self.groups) if name and name.strip()
+                      else f"Group {naming.next_number('Group', self.groups)}", models)
         self.groups.append(group)
         self._commit(before)
         return group

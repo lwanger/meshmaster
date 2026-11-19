@@ -81,7 +81,7 @@ def test_every_tool_page_has_cancel_and_one_button_named_for_its_job(window):
     for name in NAMES:
         window.choose_tool(name)
         primary = window.tool_primary(name)
-        if name in ("select", "measure"):
+        if name in ("select", "measure", "script"):
             assert primary is None
         else:
             assert primary.isVisible() and primary.text()
