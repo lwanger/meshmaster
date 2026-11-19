@@ -1,16 +1,20 @@
 import contextlib
 import io
+import re
 from pathlib import Path
+from typing import Literal, Optional, Sequence, Union
 
 import numpy as np
 import smlibpy
 from smlibpy import Mesh, export_stl, import_stl
 
+from meshmaster.api_types import (About, Axis, Count3, Direction, GroupOrName, Item, Items, ModelOrName, Models, Path as FilePath,
+                                  PlaneOrName, Point)
 from meshmaster import faces, files, geometry, joints as joinery, lookup, naming, settings, shapes, solids
 from meshmaster.booleans import combine
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.files import FILE_FORMAT, ProjectFileError  # noqa: F401  (imported from here elsewhere)
-from meshmaster.measure import face_item, measure, plane_item
+from meshmaster.measure import Measurement, face_item, measure, plane_item
 from meshmaster.model import UNIT_TO_CM, Group, Model, Plane  # noqa: F401  (imported from here elsewhere)
 from meshmaster.selection import Edge, Face, Selection, Vertex
 from meshmaster.shells import overlapping_shells
@@ -19,6 +23,7 @@ from meshmaster.shells import overlapping_shells
 # they can take a long time. This is the setting's built-in value, kept as a name for code that refers to it.
 LARGE_BOOLEAN_TRIANGLES = 100_000
 
+UnitName = Literal["millimeter", "centimeter", "inch"]
 
 VIEW_NAMES = ("top", "bottom", "front", "back", "left", "right", "fit", "fit selection")
 
@@ -111,50 +116,103 @@ class Project:
     __str__ = __repr__
 
     @classmethod
-    def new(cls):
+    def new(cls) -> "Project":
+        """Make a new, empty project in the default unit from the settings.
+
+        Returns:
+            The new project.
+        """
         project = cls()
         project.unit = settings.get().default_unit
         return project
 
     @classmethod
-    def open(cls, path):
-        """The project saved at `path`. Raises ProjectFileError, with a message for the person, when it cannot."""
+    def open(cls, path: FilePath) -> "Project":
+        """Open the project saved at `path`.
+
+        Args:
+            path: the project file.
+
+        Returns:
+            The opened project, with no unsaved changes.
+
+        Raises:
+            ProjectFileError: when the file cannot be read as a project; the message says why, for the person.
+        """
         project = files.read(path, cls())
         project.dirty = False
         return project
 
-    def add_script(self, name, source):
-        """Keep a script in the project, by name. Saved with the project; not an undo step."""
+    def add_script(self, name: str, source: str) -> None:
+        """Keep a script in the project, by name.
+
+        The script is saved with the project. This is not an undo step. A script already stored under the same name
+        is replaced.
+
+        Args:
+            name: the name to keep the script under.
+            source: the Python code of the script.
+        """
         self.scripts[name] = source
         self._display_change()
 
-    def remove_script(self, name):
-        """Take a script out of the project. Not an undo step."""
+    def remove_script(self, name: str) -> None:
+        """Take a script out of the project. This is not an undo step.
+
+        Args:
+            name: the name of a stored script.
+
+        Raises:
+            ValueError: when the project has no script by that name.
+        """
         if name not in self.scripts:
             raise ValueError(f"There is no script named {name!r} in this project.")
         del self.scripts[name]
         self._display_change()
 
-    def run_script(self, name):
-        """Run a stored script on this project, as one undo step: one undo takes back everything it did. A script
-        that fails changes nothing, and the error goes on up. The script is given `project`."""
+    def run_script(self, name: str) -> None:
+        """Run a stored script on this project, as one undo step.
+
+        One undo takes back everything the script did. A script that fails changes nothing, and the error goes on
+        up. The script is given `project`.
+
+        Args:
+            name: the name of a stored script.
+
+        Raises:
+            ValueError: when the project has no script by that name.
+        """
         if name not in self.scripts:
             raise ValueError(f"There is no script named {name!r} in this project.")
         self.run_source(self.scripts[name])
 
-    def run_source(self, source):
-        """Run Python source on this project (it is given `project`), as one undo step. Source that fails changes
-        nothing, and the error goes on up: error_line says which line of the source it was. The run starts with
-        no variables of its own, so a script stands on its own; the ones it makes stay afterward for run_line to
-        use, and what it prints is kept in last_output."""
+    def run_source(self, source: str) -> None:
+        """Run Python source on this project (it is given `project`), as one undo step.
+
+        Source that fails changes nothing, and the error goes on up: error_line says which line of the source it
+        was. The run starts with no variables of its own, so a script stands on its own; the ones it makes stay
+        afterward for run_line to use, and what it prints is kept in last_output.
+
+        Args:
+            source: the Python code to run.
+        """
         namespace = {"project": self}
         self._run(compile(source, SOURCE_NAME, "exec"), namespace)
         self.namespace = namespace
 
-    def run_line(self, line):
-        """Run one line, as one undo step. An expression (project.find()) gives back its value as text; a
-        statement runs and gives back None. A line that fails changes nothing, and the error goes on up. The
-        line can use, and make, variables that stay from line to line and from the last run_source."""
+    def run_line(self, line: str) -> Optional[str]:
+        """Run one line of Python, as one undo step.
+
+        An expression (project.find()) gives back its value as text; a statement runs and gives back None. A line
+        that fails changes nothing, and the error goes on up. The line can use, and make, variables that stay from
+        line to line and from the last run_source.
+
+        Args:
+            line: one line of Python code.
+
+        Returns:
+            The value of an expression as text (its repr), or None for a statement or an expression that is None.
+        """
         if self.namespace is None:
             self.namespace = {"project": self}
         try:
@@ -194,9 +252,20 @@ class Project:
             self._notify("content")
         return value
 
-    def export_script(self, name, path, project_path=None):
-        """Write a stored script as a standalone .py file that runs with `python file.py`. It starts with a header
-        that opens the project saved at `project_path` (or starts a new project), and then has the script's calls."""
+    def export_script(self, name: str, path: FilePath, project_path: Optional[FilePath] = None) -> None:
+        """Write a stored script as a standalone .py file that runs with `python file.py`.
+
+        The file starts with a header that opens the project saved at `project_path` (or starts a new project),
+        and then has the script's calls.
+
+        Args:
+            name: the name of a stored script.
+            path: the .py file to write.
+            project_path: the saved project the file should open, or None to start a new project.
+
+        Raises:
+            ValueError: when the project has no script by that name.
+        """
         if name not in self.scripts:
             raise ValueError(f"There is no script named {name!r} in this project.")
         opens = f"Project.open({str(project_path)!r})" if project_path else "Project.new()"
@@ -204,10 +273,19 @@ class Project:
                   f"from meshmaster.project import Project\n\nproject = {opens}\n{_HEADER_END}\n")
         Path(path).write_text(header + self.scripts[name].lstrip("\n"))
 
-    def import_script(self, path, name=None):
-        """Keep the Python file at `path` as a script of this project, under `name` (the file's name by default,
-        with a number added when that is taken). A header written by export_script is left off, as the script is
-        given `project` when it runs. Returns the name."""
+    def import_script(self, path: FilePath, name: Optional[str] = None) -> str:
+        """Keep the Python file at `path` as a script of this project.
+
+        A header written by export_script is left off, as the script is given `project` when it runs.
+
+        Args:
+            path: the Python file to read.
+            name: the name to keep it under; None: the file's name, without .py. A number is added when the name
+                is taken.
+
+        Returns:
+            The name the script was kept under.
+        """
         text = Path(path).read_text()
         start, end = text.find(_HEADER_START), text.find(_HEADER_END)
         if start == 0 and end > 0:
@@ -223,8 +301,12 @@ class Project:
     # The selection lives in self.selected. These names read and write one kind of it at a time.
 
     @property
-    def selection(self):
-        """The selected models, in project order."""
+    def selection(self) -> list[Model]:
+        """The selected models, in project order.
+
+        Returns:
+            The selected models, as a list. Assigning a list of models selects exactly those.
+        """
         return self.selected.models
 
     @selection.setter
@@ -232,7 +314,12 @@ class Project:
         self.selected.set_kind("model", models)
 
     @property
-    def plane_selection(self):
+    def plane_selection(self) -> list[Plane]:
+        """The selected planes.
+
+        Returns:
+            The selected planes, as a list. Assigning a list of planes selects exactly those.
+        """
         return self.selected.planes
 
     @plane_selection.setter
@@ -240,8 +327,12 @@ class Project:
         self.selected.set_kind("plane", planes)
 
     @property
-    def face_selection(self):
-        """The selected faces, each unpacking as (model, triangle indices), in the order they were picked."""
+    def face_selection(self) -> list[Face]:
+        """The selected faces, in the order they were picked.
+
+        Returns:
+            The selected faces, as a list; each unpacks as (model, triangle indices).
+        """
         return self.selected.faces
 
     @face_selection.setter
@@ -249,18 +340,36 @@ class Project:
         self.selected.set_kind("face", faces)
 
     @property
-    def vertex_selection(self):
+    def vertex_selection(self) -> list[Vertex]:
+        """The selected corners (vertices) of models.
+
+        Returns:
+            The selected vertices, as a list.
+        """
         return self.selected.vertices
 
     @property
-    def edge_selection(self):
-        """The selected edges of models' solids, in the order they were picked (see solids.py)."""
+    def edge_selection(self) -> list[Edge]:
+        """The selected edges of models' solids, in the order they were picked.
+
+        Returns:
+            The selected edges, as a list (see solids.py).
+        """
         return self.selected.edges
 
-    def select(self, items=None):
-        """Select exactly these things and nothing else: a model, plane or group, or its name, or a list of them
-        (a group stands for all its members). Nothing (None or an empty list) selects nothing. Planes select as
-        planes, as a click on one does in the window."""
+    def select(self, items: Optional[Items] = None) -> None:
+        """Select exactly these things and nothing else.
+
+        A group stands for all its members. Nothing (None or an empty list) selects nothing. Planes select as
+        planes, as a click on one does in the window.
+
+        Args:
+            items: a model, plane or group, or its name, or a list of them; None: nothing.
+
+        Example:
+            project.select("Block")
+            project.select(project.find(name="B*"))
+        """
         self.selected.replace([] if items is None else items)
 
     @property
@@ -268,10 +377,21 @@ class Project:
         """The plane that is the section view, or None. At most one plane is."""
         return next((p for p in self.planes if p.section != "off"), None)
 
-    def set_section(self, plane, side):
-        """Hide one side of `plane` in the 3D view ("front": where its normal points, "back": the other side)
-        or turn the section off ("off"). Any other plane that was the section is turned off. Display state, like
-        hiding: nothing is cut and it is not an undo step."""
+    def set_section(self, plane: PlaneOrName, side: Literal["front", "back", "off"]) -> None:
+        """Hide one side of a plane in the 3D view, or turn the section view off.
+
+        Any other plane that was the section is turned off. This is display state, like hiding: nothing is cut and
+        it is not an undo step.
+
+        Args:
+            plane: the plane, or its name.
+            side: "front" hides where the plane's normal points, "back" hides the other side, "off" turns the
+                section off.
+
+        Raises:
+            ValueError: when `side` is not "front", "back" or "off".
+            ValueError: when the plane is not in the project.
+        """
         if side not in ("off", "front", "back"):
             raise ValueError("A section side is off, front or back.")
         if not any(plane is p for p in self.planes):
@@ -284,13 +404,26 @@ class Project:
         plane.section = side
         self._display_change()
 
-    def toggle_section(self, plane):
-        """Switch the section view on this plane on or off. On, it keeps the side its normal points to (above an
-        XY plane) and hides the other; Flip section side swaps them."""
+    def toggle_section(self, plane: PlaneOrName) -> None:
+        """Switch the section view on this plane on or off.
+
+        On, it keeps the side its normal points to (above an XY plane) and hides the other; flip_section swaps
+        them.
+
+        Args:
+            plane: the plane, or its name.
+        """
         self.set_section(plane, "off" if plane.section != "off" else "back")
 
-    def flip_section(self, plane):
-        """Hide the other side of a plane that is the section view."""
+    def flip_section(self, plane: PlaneOrName) -> None:
+        """Hide the other side of a plane that is the section view.
+
+        Args:
+            plane: the plane, or its name.
+
+        Raises:
+            ValueError: when the plane is not the section view.
+        """
         if plane.section == "off":
             raise ValueError("The plane is not the section view.")
         self.set_section(plane, "back" if plane.section == "front" else "front")
@@ -327,12 +460,18 @@ class Project:
             self.views.insert(new_index, self.views.pop(index))
             self._display_change()
 
-    def select_face(self, model, index, add=False):
+    def select_face(self, model: ModelOrName, index: int, add: bool = False) -> None:
         """Select the flat face that triangle `index` of a model belongs to.
 
-        Without `add` the face replaces the selection, unless it is the only face already selected,
-        in which case it is deselected. With `add` (Ctrl+Shift) the face is added, or removed if it
-        is already selected. A face is a list of (model, triangle indices)."""
+        Without `add` the face replaces the selected faces, unless it is the only face already selected, in which
+        case it is deselected. With `add` the face is added, or removed if it is already selected. A face is
+        (model, triangle indices).
+
+        Args:
+            model: the model, or its name.
+            index: the number of a triangle of the model's mesh; the face is the flat face it belongs to.
+            add: True to add to (or remove from) the selected faces instead of replacing them.
+        """
         solid = None if self.pick_single_triangles else solids.known(model.mesh)
         if solid is not None:  # a shaped model: its faces are the solid's (half of a split face is a face)
             region = solid.triangles_of(int(solid.face_of_triangle[index]))
@@ -340,8 +479,16 @@ class Project:
             region = flat_face(model.mesh, index, single=self.pick_single_triangles)
         self._pick_one_kind(Face(model, region), "face", add)
 
-    def select_vertex(self, model, index, add=False):
-        """Select a corner of a model, with the same rules as a face: other kinds stay selected."""
+    def select_vertex(self, model: ModelOrName, index: int, add: bool = False) -> None:
+        """Select a corner (vertex) of a model, with the same rules as a face.
+
+        Other kinds of selection stay selected.
+
+        Args:
+            model: the model, or its name.
+            index: the number of the vertex in the model's mesh.
+            add: True to add to (or remove from) the selected vertices instead of replacing them.
+        """
         self._pick_one_kind(Vertex(model, index), "vertex", add)
 
     def _pick_one_kind(self, item, kind, add):
@@ -363,9 +510,14 @@ class Project:
         else:
             self.selected.replace([plane], kinds={"plane"})
 
-    def measurement(self):
-        """Angle and distances between the two selected items (faces or planes), or None unless exactly
-        two are selected. Worked out from the selection each time; it is not saved with the project."""
+    def measurement(self) -> Optional[Measurement]:
+        """Angle and distances between the two selected items (faces or planes).
+
+        Worked out from the selection each time; it is not saved with the project.
+
+        Returns:
+            The measurement between the two selected faces or planes, or None unless exactly two are selected.
+        """
         if len(self.face_selection) + len(self.plane_selection) != 2:
             return None
         # Meshes are replaced, never edited, so the mesh itself identifies the geometry that was measured.
@@ -379,9 +531,18 @@ class Project:
         self._measured = (what, meshes, measure(*items))
         return self._measured[2]
 
-    def add_plane_on_face(self, offset=0.0):
-        """A plane through the center of the one selected face, parallel to it, facing the same way.
-        The offset moves it along the face normal (positive is the way the face faces)."""
+    def add_plane_on_face(self, offset: float = 0.0) -> Plane:
+        """Add a plane through the center of the one selected face, parallel to it, facing the same way.
+
+        Args:
+            offset: how far to move it along the face normal; positive is the way the face faces.
+
+        Returns:
+            The new plane.
+
+        Raises:
+            ValueError: when exactly one face is not selected.
+        """
         if len(self.face_selection) != 1:
             raise ValueError("Select one face first.")
         model, region = self.face_selection[0]
@@ -392,19 +553,46 @@ class Project:
         origin = np.unique(corners.reshape(-1, 3), axis=0).mean(axis=0) + float(offset) * normal
         return self.add_plane_at(origin, normal)  # the face stays selected, so another offset can follow
 
-    def add_plane_parallel(self, offset=0.0):
-        """A plane parallel to the one selected plane, moved along its normal by the offset."""
+    def add_plane_parallel(self, offset: float = 0.0) -> Plane:
+        """Add a plane parallel to the one selected plane, moved along its normal.
+
+        Args:
+            offset: how far to move it along the selected plane's normal.
+
+        Returns:
+            The new plane.
+
+        Raises:
+            ValueError: when exactly one plane is not selected.
+        """
         if len(self.plane_selection) != 1:
             raise ValueError("Select one plane first.")
         plane = self.plane_selection[0]
         origin = np.asarray(plane.origin, dtype=float) + float(offset) * np.asarray(plane.normal, dtype=float)
         return self.add_plane_at(origin, plane.normal)  # the plane stays selected
 
-    def find(self, kind="model", name=None, group=None, selected=None):
-        """The models (kind="model", the default), planes ("plane") or groups ("group"), or all three ("all"),
-        as a list, narrowed by: `name` (exact; a wildcard pattern such as "peg*"; or, if it has regexp characters, a regular expression; or a compiled re.compile), `group` (only members of that
-        group, by object or name; for models) and `selected` (True: only the selected ones, False: only the
-        others)."""
+    def find(self, kind: Literal["model", "plane", "group", "all"] = "model",
+             name: Optional[Union[str, re.Pattern]] = None, group: Optional[GroupOrName] = None,
+             selected: Optional[bool] = None) -> list[Union[Model, Plane, Group]]:
+        """List the models, planes or groups of the project, narrowed by name, group or selection.
+
+        Args:
+            kind: "model", "plane", "group", or "all" for all three.
+            name: only those with this name: exact; a wildcard pattern such as "peg*"; if it has regexp characters,
+                a regular expression; or a compiled re.compile. None: any name.
+            group: only members of this group (for models), the group or its name. None: any.
+            selected: True for only the selected ones, False for only the others, None for both.
+
+        Returns:
+            A list of what matches, in project order.
+
+        Raises:
+            ValueError: when `kind` is not one of the four.
+
+        Example:
+            pegs = project.find(name="peg*")
+            selected = project.find(kind="model", selected=True)
+        """
         if kind not in ("model", "plane", "group", "all"):
             raise ValueError(f"kind must be \"model\", \"plane\", \"group\" or \"all\", not {kind!r}")
         pools = {"model": self.models, "plane": self.planes, "group": self.groups}
@@ -420,21 +608,49 @@ class Project:
             found = [i for i in found if any(i is c for c in chosen) == bool(selected)]
         return found
 
-    def get(self, name):
-        """The one model, plane or group called `name`. Says so when there is none, or more than one."""
+    def get(self, name: str) -> Union[Model, Plane, Group]:
+        """Get the one model, plane or group called `name`.
+
+        Args:
+            name: the name, or a pattern that fits exactly one.
+
+        Returns:
+            The one match.
+
+        Raises:
+            ValueError: when there is no match, or more than one.
+        """
         return lookup.by_name(self, name)
 
-    def select_all(self):
-        """Select every model. Planes and faces are deselected, as with any other change of selection."""
+    def select_all(self) -> None:
+        """Select every model.
+
+        Planes and faces are deselected, as with any other change of selection.
+        """
         self.select(self.models)
 
-    def invert_selection(self):
+    def invert_selection(self) -> None:
+        """Select the models that are not selected, and deselect the ones that are.
+        """
         self.select([m for m in self.models if not any(m is x for x in self.selection)])
 
-    def can_undo(self):
+    def can_undo(self) -> bool:
+        """Say whether there is a step to undo.
+
+        Returns:
+            True when undo has something to take back.
+        """
         return bool(self._undo)
 
-    def group_of(self, model):
+    def group_of(self, model: ModelOrName) -> Optional[Group]:
+        """Find the group a model is in.
+
+        Args:
+            model: the model, or its name.
+
+        Returns:
+            The first group the model is a member of, or None when it is in none.
+        """
         return next((g for g in self.groups if any(m is model for m in g.members)), None)
 
     def _targets(self):
@@ -541,17 +757,31 @@ class Project:
             plane.normal = normal / np.linalg.norm(normal)
         self._commit(before)
 
-    def transform_by(self, matrix):
+    def transform_by(self, matrix: Sequence[Sequence[float]]) -> None:
         """Move, turn or scale the selection by a 4 x 4 matrix, as one undo step.
-        The on-screen controls call this once, when a drag is released."""
+
+        Args:
+            matrix: a 4 x 4 transformation matrix (see geometry.py), as a list of four rows of four numbers.
+
+        Raises:
+            ValueError: when no model or plane is selected.
+        """
         self._transform(np.asarray(matrix, dtype=float))
 
     def transform_targets(self):
         """The models a transform acts on: the selection, widened to whole groups when that is switched on."""
         return self._targets()
 
-    def selection_extent(self):
-        """The middle and the size along X, Y and Z of the selected models and planes together."""
+    def selection_extent(self) -> tuple[np.ndarray, np.ndarray]:
+        """The middle and the size along X, Y and Z of the selected models and planes together.
+
+        Returns:
+            (center, size): two arrays of three numbers, the middle of the bounding box and its size, in the
+            project's unit.
+
+        Raises:
+            ValueError: when nothing is selected.
+        """
         points = [m.mesh.vertices for m in self._targets()]
         points += [np.asarray(p.origin, dtype=float)[None, :] for p in self.plane_selection]
         if not points:
@@ -559,12 +789,34 @@ class Project:
         pts = np.vstack(points)
         return (pts.max(axis=0) + pts.min(axis=0)) / 2, pts.max(axis=0) - pts.min(axis=0)
 
-    def boolean(self, operation, keep_originals=False, base=None, name=None):
-        """Combine the selection. For difference, the base is kept and every other selected model is cut away.
+    def boolean(self, operation: Literal["union", "difference", "intersection"], keep_originals: bool = False,
+                base: Optional[Union[Model, Group, str]] = None, name: Optional[str] = None) -> Model:
+        """Combine the selected models into one new model.
 
-        With no base given, the first selected model in project order is the base. Runs in this thread;
-        the window runs the same plan in a worker process instead (see booleans.BooleanWorker). Returns the new
-        model; `name` names it.
+        For a difference, the base is kept and every other selected model is cut away. With no base given, the
+        first selected model in project order is the base. The new model is selected.
+
+        Args:
+            operation: "union", "difference" or "intersection".
+            keep_originals: True to keep the models that were combined; False replaces them with the result.
+            base: for a difference, the model (or group, or its name) that is kept; it must be selected.
+                None: the first selected model.
+            name: the name of the new model; None: "Union 1", "Subtraction 1" or "Intersection 1", counted on.
+
+        Returns:
+            The new model.
+
+        Raises:
+            ValueError: when fewer than two models are selected.
+            ValueError: when `base` is a model that is not selected, or a group with a member that is not.
+            ValueError: when a selected model is made of parts that cut through each other.
+            ValueError: when `operation` is not "union", "difference" or "intersection".
+            ValueError: when the result is empty (for example, an intersection of models that do not overlap).
+
+        Example:
+            ball = project.add_shape("sphere", diameter=1, name="ball")
+            project.select(["Block", ball])
+            project.boolean("union", name="blob")
         """
         plan = self.plan_boolean(operation, keep_originals=keep_originals, base=base, name=name)
         result = combine(operation, plan.base, plan.cutters)
@@ -627,7 +879,22 @@ class Project:
         self._commit(before)
         return new
 
-    def translate(self, x=0.0, y=0.0, z=0.0):
+    def translate(self, x: float = 0.0, y: float = 0.0, z: float = 0.0) -> None:
+        """Move the selected models and planes by a distance along each axis, as one undo step.
+
+        Models in a group move with their whole group while transform_groups is on.
+
+        Args:
+            x: distance along x, in the project's unit.
+            y: distance along y.
+            z: distance along z.
+
+        Raises:
+            ValueError: when no model or plane is selected.
+
+        Example:
+            project.translate(x=5, on="Block")
+        """
         self._transform(geometry.move_matrix([x, y, z]))
 
     @staticmethod
@@ -644,14 +911,47 @@ class Project:
             raise ValueError('about must be a point (x, y, z), "middle" or "origin".')
         return point
 
-    def rotate(self, axis="z", degrees=0.0, about=None):
-        """Turn the selection about an axis through `about` (the middle of the selection if not given)."""
+    def rotate(self, axis: Axis = "z", degrees: float = 0.0, about: About = None) -> None:
+        """Turn the selected models and planes about an axis, as one undo step.
+
+        Args:
+            axis: "x", "y" or "z"; the axis runs through `about`.
+            degrees: the angle, counterclockwise seen from the axis's tip.
+            about: the point the axis goes through: None or "middle" is the middle of the selection, "origin" is
+                (0, 0, 0), or a point (x, y, z).
+
+        Raises:
+            ValueError: when nothing is selected, or `about` is not a point, "middle" or "origin".
+
+        Example:
+            project.rotate("z", 90)
+        """
         unit = {"x": [1, 0, 0], "y": [0, 1, 0], "z": [0, 0, 1]}[axis]
         center = self._about_point(about, self._selection_center())
         self._transform(geometry.rotate_matrix(unit, degrees, center))
 
-    def scale(self, factor=None, x=None, y=None, z=None, about=None):
-        """Scale the selected models, leaving `about` where it is (the middle of the selection if not given)."""
+    def scale(self, factor: Optional[float] = None, x: Optional[float] = None, y: Optional[float] = None,
+              z: Optional[float] = None, about: About = None) -> None:
+        """Scale the selected models, leaving `about` where it is, as one undo step.
+
+        Give `factor` to scale all three directions alike, or `x`, `y` and `z` to scale each on its own.
+
+        Args:
+            factor: one factor for all three axes; None: use x, y and z.
+            x: the factor along x when `factor` is None; None leaves x as it is.
+            y: the factor along y when `factor` is None; None leaves y as it is.
+            z: the factor along z when `factor` is None; None leaves z as it is.
+            about: the point that stays put: None or "middle" is the middle of the selection, "origin" is
+                (0, 0, 0), or a point (x, y, z).
+
+        Raises:
+            ValueError: when a plane is selected (planes can only be moved or rotated).
+            ValueError: when nothing is selected, or `about` is not a point, "middle" or "origin".
+
+        Example:
+            project.scale(2)
+            project.scale(x=2, z=0.5)
+        """
         if self.plane_selection:
             raise ValueError("Planes can only be moved or rotated.")
         if factor is not None:
@@ -663,17 +963,48 @@ class Project:
         center = self._about_point(about, self._selection_center())
         self._transform(geometry.scale_matrix(f, center))
 
-    def select_edge(self, model, index, add=False):
-        """Select edge `index` of the model's solid. Without `add` it replaces the selected edges; with `add` it
-        is added, or removed if it was selected."""
+    def select_edge(self, model: ModelOrName, index: int, add: bool = False) -> None:
+        """Select an edge of a model's solid, with the same rules as a face.
+
+        Without `add` it replaces the selected edges; with `add` it is added, or removed if it was selected.
+
+        Args:
+            model: the model, or its name.
+            index: the number of the edge in the model's solid.
+            add: True to add to (or remove from) the selected edges instead of replacing them.
+        """
         self._pick_one_kind(Edge(model, index, model.mesh), "edge", add)
 
-    def chamfer(self, length):
-        """Cut the selected edges flat, `length` back along both faces. One undo step."""
+    def chamfer(self, length: float) -> None:
+        """Cut the selected edges flat, as one undo step.
+
+        Args:
+            length: how far back along both faces the cut starts, in the project's unit; greater than zero.
+
+        Raises:
+            ValueError: when no edges are selected.
+            ValueError: when `length` is not greater than zero.
+            ValueError: when the edges cannot be cut that size (the message says why).
+
+        Example:
+            project.chamfer(0.2)
+        """
         self._round_edges(lambda part, edges: part.chamfer(edges, length), length, "chamfer")
 
-    def fillet(self, radius):
-        """Round the selected edges to `radius`. One undo step; the round stays exact for later steps."""
+    def fillet(self, radius: float) -> None:
+        """Round the selected edges, as one undo step; the round stays exact for later steps.
+
+        Args:
+            radius: the radius of the round, in the project's unit; greater than zero.
+
+        Raises:
+            ValueError: when no edges are selected.
+            ValueError: when `radius` is not greater than zero.
+            ValueError: when the edges cannot be given that size (the message says why).
+
+        Example:
+            project.fillet(0.5)
+        """
         self._round_edges(lambda part, edges: part.fillet(edges, radius), radius, "round")
 
     def _round_edges(self, operation, size, word):
@@ -707,9 +1038,21 @@ class Project:
         self.selected.replace([model for model, _ in shaped])
         self._commit(before)
 
-    def split_face(self, model, a, b):
-        """Divide a face of the model's solid along the line from point `a` to point `b`, both on the outline of
-        the same face. The shape does not change; each side becomes a face of its own. One undo step."""
+    def split_face(self, model: ModelOrName, a: Point, b: Point) -> None:
+        """Divide a face of a model's solid along the line from point `a` to point `b`.
+
+        Both points must be on the outline of the same face. The shape does not change; each side becomes a face
+        of its own. One undo step; the model is selected afterward.
+
+        Args:
+            model: the model, or its name.
+            a: where the line starts, a point (x, y, z) on the face's outline.
+            b: where the line ends, a point (x, y, z) on the same face's outline.
+
+        Raises:
+            ValueError: when the points are not on the outline of the same face, or are the same point.
+            ValueError: when the line does not divide the face, or the face cannot be split there.
+        """
         solid = solids.solid_of(model.mesh)
         a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
         size = float(np.max(np.ptp(np.asarray(model.mesh.vertices, dtype=float), axis=0))) or 1.0
@@ -731,10 +1074,21 @@ class Project:
         self.selected.replace([model])
         self._commit(before)
 
-    def push_pull(self, face, distance):
-        """Move a face of a model along its outward normal by `distance`: out (positive) or in; the faces
-        around it follow. Works on the model's exact solid (see solids.py). One undo step; the moved face stays
-        selected."""
+    def push_pull(self, face: Optional[Face], distance: float) -> None:
+        """Move a face of a model along its outward normal; the faces around it follow.
+
+        Works on the model's exact solid (see solids.py). One undo step; the moved face stays selected.
+
+        Args:
+            face: the face to move, for example project.face_selection[0].
+            distance: how far to move it, in the project's unit: positive pulls it out, negative pushes it in.
+
+        Raises:
+            ValueError: when `face` is None.
+
+        Example:
+            project.push_pull(project.face_selection[0], 2)
+        """
         if face is None:
             raise ValueError("Select one face to push or pull.")
         model = face.model
@@ -750,10 +1104,23 @@ class Project:
         self.selected.replace([Face(model, shaped.triangles_of(moved))], kinds={"face"})
         self._commit(before)
 
-    def move_to(self, x=None, y=None, z=None):
-        """Move the selection (models, and planes by their origin) so the middle of its bounding box is at the
-        given coordinates. An axis given as None stays where it is. One undo step; nothing happens (and no undo
-        step is made) when no axis is given or the middle is already there."""
+    def move_to(self, x: Optional[float] = None, y: Optional[float] = None, z: Optional[float] = None) -> None:
+        """Move the selection so the middle of its bounding box is at the given coordinates.
+
+        Models and planes (by their origin) move. One undo step; nothing happens (and no undo step is made) when
+        no axis is given or the middle is already there.
+
+        Args:
+            x: where the middle should be along x, in the project's unit; None leaves x where it is.
+            y: where the middle should be along y; None leaves y where it is.
+            z: where the middle should be along z; None leaves z where it is.
+
+        Raises:
+            ValueError: when nothing is selected, or a position is not a finite number.
+
+        Example:
+            project.move_to(x=0, y=0)
+        """
         if not self.selection and not self.plane_selection:
             raise ValueError("Select something to move.")
         wanted = [x, y, z]
@@ -765,14 +1132,27 @@ class Project:
             return
         self._transform(geometry.move_matrix(delta))
 
-    def resize_to(self, x=None, y=None, z=None, keep_proportions=True):
-        """Scale the selected models about the middle of their bounding box so the box measures the given size
-        along each given axis. One undo step.
+    def resize_to(self, x: Optional[float] = None, y: Optional[float] = None, z: Optional[float] = None,
+                  keep_proportions: bool = True) -> None:
+        """Scale the selected models so their bounding box measures the given size, as one undo step.
 
-        With keep_proportions (the default) exactly one axis may be given and all three axes are scaled by the
-        same factor; giving several is a ValueError. Without it each given axis is scaled on its own and the
-        others are left alone. A size must be greater than zero; an axis the selection has no thickness along
-        cannot be resized, and planes cannot be resized."""
+        The scaling is about the middle of the box. With `keep_proportions` exactly one axis may be given and all
+        three axes are scaled by the same factor. Without it each given axis is scaled on its own and the others
+        are left alone.
+
+        Args:
+            x: the size along x, in the project's unit; greater than zero. None: not given.
+            y: the size along y; None: not given.
+            z: the size along z; None: not given.
+            keep_proportions: True to scale all axes by the same factor (give one size only); False to scale each
+                given axis on its own.
+
+        Raises:
+            ValueError: when nothing is selected, or a plane is selected (planes cannot be resized).
+            ValueError: when no size is given, or a size is not greater than zero.
+            ValueError: when several sizes are given with `keep_proportions`.
+            ValueError: when the selection has no size along a given axis.
+        """
         if not self.selection and not self.plane_selection:
             raise ValueError("Select something to resize.")
         if self.plane_selection:
@@ -795,17 +1175,34 @@ class Project:
             factors[:] = factors["xyz".index(next(iter(given)))]
         self._transform(geometry.scale_matrix(factors, self._selection_center()))
 
-    def center_on_origin(self, x=True, y=True, z=True):
-        """Move the selection so the middle of its bounding box is at 0 on each axis that is True."""
+    def center_on_origin(self, x: bool = True, y: bool = True, z: bool = True) -> None:
+        """Move the selection so the middle of its bounding box is at 0 on each chosen axis.
+
+        Args:
+            x: True to center along x.
+            y: True to center along y.
+            z: True to center along z.
+
+        Raises:
+            ValueError: when nothing is selected.
+        """
         self.move_to(*(0.0 if on else None for on in (x, y, z)))
 
-    def lay_flat(self, face=None, plane=None):
-        """Turn the model of a face (its whole group when grouped and transform_groups is on) so the face
-        lies on a plane, then move it onto the plane. The face's outward normal ends up opposite the plane's
-        normal, so the model is on the side the plane's normal points to.
+    def lay_flat(self, face: Optional[Face] = None, plane: Optional[PlaneOrName] = None) -> None:
+        """Turn a model so a face lies on a plane, then move it onto the plane.
 
-        `face` defaults to the one selected face; `plane` to the one selected plane, or else Z = 0 (normal +Z,
-        the model above). One undo step. The model is selected afterward."""
+        The model of the face turns (its whole group when it is grouped and transform_groups is on). The face's
+        outward normal ends up opposite the plane's normal, so the model is on the side the plane's normal points
+        to. One undo step; the model is selected afterward.
+
+        Args:
+            face: the face to lay flat; None: the one selected face.
+            plane: the plane to lay it on, or its name; None: the one selected plane, or else Z = 0 (normal +Z,
+                the model above).
+
+        Raises:
+            ValueError: when `face` is None and exactly one face is not selected.
+        """
         if face is None:
             if len(self.face_selection) != 1:
                 raise ValueError("Select one face to lay flat.")
@@ -841,10 +1238,21 @@ class Project:
         self.select([model])
         self._commit(before)
 
-    def array_layout(self, count=(1, 1, 1), gap=(0.0, 0.0, 0.0)):
-        """Where a grid array of the selection would put its copies, changing nothing: {"copies": a 4x4 matrix
-        per copy (each moves every selected model), "original": None, "axis_point": None, "axis_direction":
-        None}. See array."""
+    def array_layout(self, count: Count3 = (1, 1, 1), gap: Union[float, Sequence[float]] = (0.0, 0.0, 0.0)) -> dict:
+        """Work out where a grid array of the selection would put its copies, changing nothing.
+
+        Args:
+            count: copies in a row along x as one whole number, or (x, y, z) numbers of positions in each
+                direction, the original included.
+            gap: the space between neighbors, in the project's unit; one number or (x, y, z) for each direction.
+
+        Returns:
+            A dict: "copies" is a 4 x 4 matrix per copy (each moves every selected model); "original",
+            "axis_point" and "axis_direction" are None. See array.
+
+        Raises:
+            ValueError: when nothing is selected, or a count is less than 1.
+        """
         if not self.selection:
             raise ValueError("nothing selected to array")
         count = (int(count), 1, 1) if isinstance(count, (int, float)) else tuple(int(c) for c in count)
@@ -856,7 +1264,28 @@ class Project:
                   for i in range(count[0]) for j in range(count[1]) for k in range(count[2]) if (i, j, k) != (0, 0, 0)]
         return {"copies": copies, "original": None, "axis_point": None, "axis_direction": None}
 
-    def array(self, count=(1, 1, 1), gap=(0.0, 0.0, 0.0), name=None):
+    def array(self, count: Count3 = (1, 1, 1), gap: Union[float, Sequence[float]] = (0.0, 0.0, 0.0),
+              name: Optional[str] = None) -> list[Model]:
+        """Make a grid of copies of the selected models, as one undo step.
+
+        The copies are spaced by the size of the selection plus the gap. The originals and the copies are
+        selected. A copy of a grouped model joins the same group.
+
+        Args:
+            count: positions along x as one whole number, or (x, y, z) numbers of positions in each direction,
+                the original included.
+            gap: the space between neighbors, in the project's unit; one number or (x, y, z) for each direction.
+            name: the name of the copies, made unique; None: the source's name counted on ("Sphere 3").
+
+        Returns:
+            The new copies, as a list (not the originals).
+
+        Raises:
+            ValueError: when nothing is selected, or a count is less than 1.
+
+        Example:
+            copies = project.array(count=(3, 2, 1), gap=0.5)
+        """
         layout = self.array_layout(count, gap)
         before = self._snapshot()
         originals = list(self.selection)
@@ -883,11 +1312,28 @@ class Project:
             return naming.unique_name(name.strip(), self.models + made)
         return naming.array_name(model.name, self.models + made)
 
-    def array_around_layout(self, axis="z", count=2, angle=360.0, radius=None, rise=0.0, about=None):
-        """Where array_around would put everything, changing nothing: {"copies": a 4x4 matrix per copy, taking
-        the selected models from where they are now to where that copy goes; "original": the matrix the
-        originals are moved by first (a distance from the axis was given), or None; "axis_point" and
-        "axis_direction": the axis}. The arguments and errors are those of array_around."""
+    def array_around_layout(self, axis: Axis = "z", count: int = 2, angle: float = 360.0,
+                            radius: Optional[float] = None, rise: float = 0.0, about: About = None) -> dict:
+        """Work out where array_around would put everything, changing nothing.
+
+        Args:
+            axis: "x", "y" or "z".
+            count: total positions, the original included; at least 2.
+            angle: total angle in degrees.
+            radius: distance from the axis to the middle of the selection, in the project's unit; None or 0 leaves
+                it where it is.
+            rise: how far each copy is moved further along the axis than the one before.
+            about: where the axis goes through: None or "middle", "origin", or a point (x, y, z).
+
+        Returns:
+            A dict: "copies" is a 4 x 4 matrix per copy, taking the selected models from where they are now to
+            where that copy goes; "original" is the matrix the originals are moved by first (when a radius was
+            given), or None; "axis_point" and "axis_direction" are the axis.
+
+        Raises:
+            ValueError: when `axis` is not x, y or z, or `about` is not valid.
+            ValueError: when nothing is selected, or `count` is less than 2.
+        """
         if axis not in ("x", "y", "z"):
             raise ValueError("The axis must be x, y or z.")
         self._about_point(about, np.zeros(3))  # checks it
@@ -921,21 +1367,40 @@ class Project:
         return {"copies": copies, "original": first if np.any(shift) else None, "axis_point": point,
                 "axis_direction": unit}
 
-    def array_around(self, axis="z", count=2, angle=360.0, radius=None, rise=0.0, about=None, name=None):
-        """Copies of the selected models turned about an axis (x, y or z), as one undo step.
+    def array_around(self, axis: Axis = "z", count: int = 2, angle: float = 360.0, radius: Optional[float] = None,
+                     rise: float = 0.0, about: About = None, name: Optional[str] = None) -> list[Model]:
+        """Make copies of the selected models turned about an axis, as one undo step.
 
-        `count` is the total number of positions including the original, as in the grid array, so it makes
-        count - 1 new models (at least 1). With a total `angle` of 360 the copies are 360 / count apart (the last
-        stops short of the first); with any other angle the first is at 0 and the last at `angle`, the rest evenly
-        between. Degrees are counterclockwise seen from the axis's tip. The axis runs through the middle of the
-        selection (`about="middle"`) or the origin (`about="origin"`). `radius` is the distance from the axis to the
-        middle of the selection: None or 0 leaves the models where they are; otherwise the selection (the original
-        too) is first moved straight toward or away from the axis until its middle is that far from it. The axis stays where it
-        was, so with about="middle" it passes through the middle the selection had before the move. A middle
-        exactly on the axis is moved along +X for a Z axis, +Y for an X axis and +Z for a Y axis.
-        `rise` moves each copy further along the axis than the one before, so a ring becomes a helix.
-        The new copies, not the originals, become the selection. Returns them. array_around_layout says where
-        everything would go without doing it."""
+        `count` is the total number of positions including the original, so it makes count - 1 new models. With a
+        total angle of 360 the copies are 360 / count apart (the last stops short of the first); with any other
+        angle the first is at 0 and the last at `angle`, the rest evenly between. The axis runs through `about`.
+        With a radius, the selection (the original too) is first moved straight toward or away from the axis until
+        its middle is that far from it; a middle exactly on the axis is moved along +X for a Z axis, +Y for an X
+        axis and +Z for a Y axis. The new copies, not the originals, become the selection. array_around_layout says
+        where everything would go without doing it.
+
+        Args:
+            axis: "x", "y" or "z".
+            count: total positions, the original included; at least 2.
+            angle: total angle in degrees, counterclockwise seen from the axis's tip.
+            radius: distance from the axis to the middle of the selection, in the project's unit; None or 0 leaves
+                the models where they are.
+            rise: how far each copy is moved further along the axis than the one before, so a ring becomes a helix.
+            about: where the axis goes through: None or "middle" (the middle the selection had before any move),
+                "origin", or a point (x, y, z).
+            name: the name of the copies, made unique; None: the source's name counted on.
+
+        Returns:
+            The new copies, as a list (not the originals).
+
+        Raises:
+            ValueError: when `axis` is not x, y or z, or `about` is not valid.
+            ValueError: when nothing is selected, or `count` is less than 2.
+
+        Example:
+            project.select("Block")
+            copies = project.array_around("z", count=4, radius=3, name="spoke")
+        """
         layout = self.array_around_layout(axis, count, angle, radius, rise, about)
         originals = list(self.selection)
         sources = [(model, model.mesh) for model in originals]  # where the copies are worked out from
@@ -960,13 +1425,38 @@ class Project:
         self._commit(before)
         return copies
 
-    def add_plane(self, axis, offset, name=None):
+    def add_plane(self, axis: Axis, offset: float, name: Optional[str] = None) -> Plane:
+        """Add a plane across an axis.
+
+        Args:
+            axis: "x", "y" or "z": the plane is perpendicular to this axis.
+            offset: where the plane crosses the axis, in the project's unit.
+            name: the name of the plane, made unique; None: a name from the axis and offset.
+
+        Returns:
+            The new plane.
+
+        Raises:
+            ValueError: when `axis` is not x, y or z.
+        """
         if axis not in ("x", "y", "z"):
             raise ValueError("A plane's axis must be x, y or z.")
         return self._add(naming.named_plane(Plane(axis, offset), self.planes), name)
 
-    def add_plane_at(self, origin, normal, name=None):
-        """Add a plane through a point with a normal, which need not be along an axis."""
+    def add_plane_at(self, origin: Point, normal: Direction, name: Optional[str] = None) -> Plane:
+        """Add a plane through a point with a normal, which need not be along an axis.
+
+        Args:
+            origin: a point (x, y, z) on the plane, in the project's unit.
+            normal: the direction (x, y, z) the plane faces; need not be of length 1.
+            name: the name of the plane, made unique; None: a name chosen from the plane.
+
+        Returns:
+            The new plane.
+
+        Raises:
+            ValueError: when `normal` is (0, 0, 0).
+        """
         if not np.linalg.norm(np.asarray(normal, dtype=float)):
             raise ValueError("A plane needs a normal.")
         return self._add(naming.named_plane(Plane.at(origin, normal), self.planes), name)
@@ -979,11 +1469,28 @@ class Project:
         self._commit(before)
         return plane
 
-    def mirror(self, axis=None, plane=None, name=None):
-        """Add a mirrored copy of each selected model and select the copies. The originals stay where they are.
+    def mirror(self, axis: Optional[Axis] = None, plane: Optional[PlaneOrName] = None, name: Optional[str] = None) -> list[Model]:
+        """Add a mirrored copy of each selected model and select the copies.
 
-        The mirror is across the plane given, or else across the axis (x, y or z) through the center of the
-        selection. Each copy joins the groups its original is in."""
+        The originals stay where they are. The mirror is across the plane given, or else across the axis through
+        the center of the selection. Each copy joins the groups its original is in.
+
+        Args:
+            axis: "x", "y" or "z": mirror across the plane through the middle of the selection perpendicular to
+                this axis. Used when `plane` is None.
+            plane: mirror across this plane, or its name.
+            name: the name of the copies, made unique; None: "<name> mirror".
+
+        Returns:
+            The mirrored copies, as a list.
+
+        Raises:
+            ValueError: when nothing is selected.
+            ValueError: when neither a plane nor an axis (x, y or z) is given.
+
+        Example:
+            project.mirror("x")
+        """
         if not self.selection:
             raise ValueError("nothing selected to mirror")
         if plane is not None:
@@ -1019,17 +1526,39 @@ class Project:
         self._commit(before)
         return self.selection
 
-    def split(self, plane, on=None, keep="both", joints=None):
-        """Cut each target model with the plane. With keep="both" each becomes two closed halves, named "<name> low"
-        and "<name> high". With keep="above" (the side the plane's normal points to) or "below" only that piece is
-        kept: it replaces the model and keeps its name. The pieces are selected. A model the plane misses is left
-        as it is; the names of those are left in `last_skipped`. Returns the new pieces.
+    def split(self, plane: PlaneOrName, on: Optional[Models] = None, keep: Literal["both", "above", "below"] = "both",
+              joints: Optional[dict] = None) -> list[Model]:
+        """Cut models with a plane. Without `on`, the selected models are cut.
 
-        `joints` (only with keep="both") adds joints so the pieces line up when put back together, made on the exact
-        solids (see meshmaster.joints): {"kind": "pegs", "count", "diameter", "length", "clearance"} or
-        {"kind": "dovetail", "width", "depth", "clearance"}, in the project unit; a missing value is chosen from the
-        cut. Pegs and the dovetail tab are on the piece above the plane. If the joints do not fit, a ValueError says
-        why and nothing is changed."""
+        With keep="both" each becomes two closed halves, named "<name> low" and "<name> high". With keep="above"
+        (the side the plane's normal points to) or "below" only that piece is kept: it replaces the model and
+        keeps its name. The pieces are selected. A model the plane misses is left as it is; the names of those
+        are left in `last_skipped`.
+
+        `joints` (only with keep="both") adds joints so the pieces line up when put back together, made on the
+        exact solids (see meshmaster.joints): {"kind": "pegs", "count", "diameter", "length", "clearance"} or
+        {"kind": "dovetail", "width", "depth", "clearance"}, in the project's unit; a missing value is chosen from
+        the cut. Pegs and the dovetail tab are on the piece above the plane.
+
+        Args:
+            plane: the plane to cut with, or its name.
+            keep: "both" keeps both halves, "above" the part on the side the plane's normal points to, "below" the
+                other part.
+            joints: None for no joints, or a dict as above.
+
+        Returns:
+            The new pieces, as a list (models the plane missed are named in project.last_skipped).
+
+        Raises:
+            ValueError: when `keep` is not "both", "above" or "below", or joints are given with another `keep`.
+            ValueError: when there is nothing to split, or a model is not closed (watertight).
+            ValueError: when the plane does not cut any of the models, or a cut leaves an open surface.
+            ValueError: when the joints do not fit; nothing is changed.
+
+        Example:
+            pieces = project.split("cut", on="Block")
+            project.group(pieces, name="halves")
+        """
         if joints is not None:
             if keep != "both":
                 raise ValueError("Joints need both pieces: keep both pieces, or choose no joints.")
@@ -1112,19 +1641,39 @@ class Project:
         low, high = joinery.join(low, high, origin, normal, joints, self.unit)
         return solids.from_part(low).mesh, solids.from_part(high).mesh
 
-    def is_selected(self, item):
-        """True when this model, plane or group (or its name) is selected; a group is selected when all of its
-        models are."""
+    def is_selected(self, item: Item) -> bool:
+        """Say whether a model, plane or group is selected.
+
+        A group is selected when all of its models are.
+
+        Args:
+            item: the model, plane or group, or its name.
+
+        Returns:
+            True or False.
+        """
         item = lookup.one(self, item, lookup.ORDER, "project.is_selected")
         if isinstance(item, Group):
             return bool(item.members) and all(any(m is s for s in self.selection) for m in item.members)
         return any(item is s for s in [*self.selection, *self.plane_selection])
 
-    def set_view(self, name):
-        """Set the camera: "top", "bottom", "front", "back", "left" or "right" turn it to look from there (zoom
-        and pan stay); "fit" brings every shown model into view, "fit selection" the selected ones; or the name
-        of a saved view. Only what is on screen changes, not the project. Shown once a script has run
-        successfully."""
+    def set_view(self, name: str) -> None:
+        """Set the camera of the 3D view.
+
+        Only what is on screen changes, not the project. It is shown once a script has run successfully.
+
+        Args:
+            name: "top", "bottom", "front", "back", "left" or "right" to look from there (zoom and pan stay);
+                "fit" to bring every shown model into view; "fit selection" for the selected ones; or the name of
+                a saved view.
+
+        Raises:
+            ValueError: when there is no such view.
+
+        Example:
+            project.set_view("front")
+            project.set_view("fit")
+        """
         if name not in VIEW_NAMES and not any(v.name == name for v in self.views):
             saved = ", ".join(repr(v.name) for v in self.views)
             raise ValueError(f"There is no view {name!r}. Use one of {', '.join(VIEW_NAMES)}"
@@ -1138,16 +1687,39 @@ class Project:
         asked, self._view_requests = self._view_requests, []
         return asked
 
-    def is_watertight(self, model):
+    def is_watertight(self, model: ModelOrName) -> bool:
+        """Say whether a model's surface is closed (it has no holes).
+
+        Args:
+            model: the model, or its name.
+
+        Returns:
+            True when the surface is closed, False when it has open edges.
+        """
         return faces.is_closed(model.mesh)
 
-    def polygon_count(self, model):
+    def polygon_count(self, model: ModelOrName) -> int:
+        """Count the triangles of a model.
+
+        Args:
+            model: the model, or its name.
+
+        Returns:
+            The number of triangles.
+        """
         return len(model.mesh.triangles)
 
-    def project_polygon_count(self):
+    def project_polygon_count(self) -> int:
+        """Count the triangles of all the models in the project.
+
+        Returns:
+            The number of triangles.
+        """
         return sum(self.polygon_count(m) for m in self.models)
 
-    def undo(self):
+    def undo(self) -> None:
+        """Take back the last step. Does nothing when there is none.
+        """
         if not self._undo:
             return
         step = self._undo.pop()
@@ -1155,7 +1727,9 @@ class Project:
         self._redo.append(step)
         self._mark_after_history()
 
-    def redo(self):
+    def redo(self) -> None:
+        """Do again the step that undo took back. Does nothing when there is none.
+        """
         if not self._redo:
             return
         step = self._redo.pop()
@@ -1175,15 +1749,31 @@ class Project:
         self._display_changed = True
         self._notify("display")
 
-    def save(self, path):
-        """Write the current models, groups, names, units and selection. Undo history is not saved."""
+    def save(self, path: FilePath) -> None:
+        """Write the project to a file: its models, groups, planes, names, unit and selection.
+
+        Undo history is not saved.
+
+        Args:
+            path: the file to write.
+        """
         files.write(path, self)
         self.dirty = False
         self._saved_top = self._undo[-1] if self._undo else None
         self._display_changed = False
         self._notify("saved")
 
-    def set_unit(self, unit):
+    def set_unit(self, unit: UnitName) -> None:
+        """Change the project's unit, scaling every model and plane so each keeps its real size.
+
+        One undo step.
+
+        Args:
+            unit: "millimeter", "centimeter" or "inch".
+
+        Raises:
+            ValueError: when the unit is not one of those.
+        """
         if unit not in UNIT_TO_CM:
             raise ValueError(f"unknown unit: {unit}")
         factor = UNIT_TO_CM[self.unit] / UNIT_TO_CM[unit]
@@ -1195,16 +1785,44 @@ class Project:
         self.unit = unit
         self._commit(before)
 
-    def load_stl(self, path, unit):
+    def load_stl(self, path: FilePath, unit: UnitName) -> Model:
+        """Add the model in an STL file, named after the file.
+
+        Args:
+            path: the STL file.
+            unit: the unit the numbers in the file are in: "millimeter", "centimeter" or "inch"; they are
+                converted to the project's unit.
+
+        Returns:
+            The new model.
+        """
         return self.add_stl_mesh(import_stl(path), Path(path).stem, unit)
 
     @staticmethod
-    def read_stl(path):
-        """The mesh in an STL file, as written (no unit applied). Pass it to add_stl_mesh to import it."""
+    def read_stl(path: FilePath) -> Mesh:
+        """Read the mesh in an STL file, as written (no unit applied).
+
+        Pass it to add_stl_mesh to import it.
+
+        Args:
+            path: the STL file.
+
+        Returns:
+            The mesh.
+        """
         return import_stl(path)
 
-    def add_stl_mesh(self, mesh, name, unit):
-        """Add an already-read STL mesh whose numbers are in `unit`, converted to the project's unit."""
+    def add_stl_mesh(self, mesh: Mesh, name: str, unit: UnitName) -> Model:
+        """Add an already-read STL mesh whose numbers are in `unit`, converted to the project's unit.
+
+        Args:
+            mesh: the mesh, from read_stl.
+            name: the name of the new model, made unique.
+            unit: the unit the mesh's numbers are in: "millimeter", "centimeter" or "inch".
+
+        Returns:
+            The new model.
+        """
         factor = UNIT_TO_CM[unit] / UNIT_TO_CM[self.unit]
         before = self._snapshot()
         model = Model(mesh.scale(factor), load_unit=unit, name=naming.unique_name(name, self.models))
@@ -1224,7 +1842,31 @@ class Project:
         combined = Mesh(np.vstack(vertices) * factor, np.vstack(triangles))
         export_stl(combined, path, ascii=not binary)
 
-    def add_shape(self, kind, name=None, **sizes):
+    def add_shape(self, kind: Literal["box", "cylinder", "cone", "sphere", "tube", "torus", "capsule", "pyramid"],
+                  name: Optional[str] = None, **sizes: float) -> Model:
+        """Add a basic shape and select it.
+
+        The sizes are in the project's unit; the ones not given have defaults. The sizes each kind takes
+        (defaults in brackets): box: size=(x, y, z) [(1, 1, 1)]; cylinder: diameter [1], height [1], segments;
+        cone: diameter [1], height [1], segments; sphere: diameter [1], segments; tube: outer_diameter [2],
+        inner_diameter [1], height [1], segments; torus: ring_diameter [3], thickness [1], segments;
+        capsule: diameter [1], length [2], segments; pyramid: sides [4], base [1], height [1]. Segments (None by
+        default) is how many flat sides a round shape has.
+
+        Args:
+            kind: "box", "cylinder", "cone", "sphere", "tube", "torus", "capsule" or "pyramid".
+            name: the name of the model, made unique; None: the kind and a number ("Cylinder 1").
+            sizes: the sizes for the kind, as keyword arguments, for example diameter=2, height=6.
+
+        Returns:
+            The new model.
+
+        Raises:
+            ValueError: when `kind` is not one of the shapes.
+
+        Example:
+            peg = project.add_shape("cylinder", diameter=2, height=6, name="peg")
+        """
         builders = {
             "box": lambda size=(1, 1, 1): shapes.box(size),
             "cylinder": lambda diameter=1, height=1, segments=None: shapes.cylinder(diameter, height, segments),
@@ -1273,7 +1915,18 @@ class Project:
                 found.append(m)
         return found
 
-    def delete(self, items=None):
+    def delete(self, items: Optional[Items] = None) -> None:
+        """Delete models, planes and groups (a group's models go with it), as one undo step.
+
+        Args:
+            items: a model, plane or group, a name or pattern, or a list of them; None: the selection.
+
+        Raises:
+            ValueError: when nothing is given and nothing is selected.
+
+        Example:
+            project.delete("Block")
+        """
         models, planes, groups = self._split_items(items, "delete")
         before = self._snapshot()
         if planes:
@@ -1284,7 +1937,25 @@ class Project:
             self._remove_models(doomed)
         self._commit(before)
 
-    def duplicate(self, items=None, name=None):
+    def duplicate(self, items: Optional[Items] = None, name: Optional[str] = None) -> list[Union[Model, Plane, Group]]:
+        """Copy models, planes and groups, as one undo step.
+
+        A group is copied with copies of its models. The copies of models and planes are selected.
+
+        Args:
+            items: a model, plane or group, a name or pattern, or a list of them; None: the selection.
+            name: the name of the copy, made unique; None: the original's name counted on. With several copies
+                of a kind, only groups, or else models, take the name.
+
+        Returns:
+            The copies, as a list (models, planes and groups).
+
+        Raises:
+            ValueError: when nothing is given and nothing is selected.
+
+        Example:
+            copies = project.duplicate("Block", name="spare")
+        """
         models, planes, groups = self._split_items(items, "duplicate")
         loose = [m for m in models if not any(m is x for g in groups for x in g.members)]
         before = self._snapshot()
@@ -1330,13 +2001,48 @@ class Project:
             plane.hidden = hidden
         self._display_change()
 
-    def hide(self, items=None):
+    def hide(self, items: Optional[Items] = None) -> None:
+        """Hide models, planes and groups in the 3D view.
+
+        Display state: it is saved with the project but is not an undo step.
+
+        Args:
+            items: a model, plane or group, a name or pattern, or a list of them; None: the selection.
+
+        Raises:
+            ValueError: when nothing is given and nothing is selected.
+
+        Example:
+            project.hide("Block")
+        """
         self._set_hidden(items, True)
 
-    def show(self, items=None):
+    def show(self, items: Optional[Items] = None) -> None:
+        """Show models, planes and groups in the 3D view that were hidden.
+
+        Display state: it is saved with the project but is not an undo step.
+
+        Args:
+            items: a model, plane or group, a name or pattern, or a list of them; None: the selection.
+
+        Raises:
+            ValueError: when nothing is given and nothing is selected.
+        """
         self._set_hidden(items, False)
 
-    def set_wireframe(self, items=None, wireframe=True):
+    def set_wireframe(self, items: Optional[Items] = None, wireframe: bool = True) -> None:
+        """Show models as wireframe (edges only) or shaded.
+
+        Display state: it is saved with the project but is not an undo step.
+
+        Args:
+            items: a model or group, a name or pattern, or a list of them; None: the selection.
+            wireframe: True for wireframe, False for shaded.
+
+        Raises:
+            ValueError: when nothing is given and nothing is selected.
+            ValueError: when a plane is given (a plane has no wireframe).
+        """
         models, planes, groups = self._split_items(items, "change")
         if planes:
             raise ValueError("A plane has no wireframe; give models or groups.")
@@ -1344,7 +2050,21 @@ class Project:
             model.wireframe = bool(wireframe)
         self._display_change()
 
-    def rename(self, item, name):
+    def rename(self, item: Item, name: str) -> None:
+        """Give a model, plane or group a new name, as one undo step.
+
+        Nothing happens when the name is the same.
+
+        Args:
+            item: the model, plane or group, or its name.
+            name: the new name; spaces at the ends are dropped. It is not made unique.
+
+        Raises:
+            ValueError: when the name is empty.
+
+        Example:
+            project.rename("Block", "Base")
+        """
         name = name.strip()
         if not name:
             raise ValueError("A name cannot be empty.")
@@ -1354,7 +2074,25 @@ class Project:
         item.name = name
         self._commit(before)
 
-    def group(self, items=None, name=None):
+    def group(self, items: Optional[Items] = None, name: Optional[str] = None) -> Group:
+        """Put models into a new group, taking them out of the groups they were in.
+
+        A group given stands for its models. Groups left empty are removed. One undo step.
+
+        Args:
+            items: models or groups, names or patterns, or a list of them; None: the selection.
+            name: the name of the group, made unique; None: "Group 1", counted on.
+
+        Returns:
+            The new group.
+
+        Raises:
+            ValueError: when nothing is given and nothing is selected.
+            ValueError: when a plane is given (planes cannot be grouped).
+
+        Example:
+            project.group(["Block", "peg"], name="assembly")
+        """
         models, planes, groups = self._split_items(items, "group")
         if planes:
             raise ValueError("Planes cannot be grouped; give models.")
@@ -1371,7 +2109,18 @@ class Project:
         self._commit(before)
         return group
 
-    def ungroup(self, items=None):
+    def ungroup(self, items: Optional[Items] = None) -> None:
+        """Take models out of their groups, or take groups apart.
+
+        A group given is dissolved; a model given leaves its group. Groups left empty are removed. Nothing happens
+        (and no undo step is made) when there is nothing to take apart.
+
+        Args:
+            items: models or groups, names or patterns, or a list of them; None: the selection.
+
+        Raises:
+            ValueError: when nothing is given and nothing is selected.
+        """
         models, planes, groups = self._split_items(items, "ungroup")
         grouped = [m for m in models if self.group_of(m) is not None]
         if not grouped and not any(any(g is x for x in self.groups) for g in groups):
@@ -1383,8 +2132,18 @@ class Project:
         self.groups = [g for g in self.groups if g.members]
         self._commit(before)
 
-    def move_to_group(self, items, group):
-        """Put models into an existing group, taking them out of the groups they were in."""
+    def move_to_group(self, items: Items, group: GroupOrName) -> None:
+        """Put models into an existing group, taking them out of the groups they were in.
+
+        Nothing happens (and no undo step is made) when they are all in it already.
+
+        Args:
+            items: models or groups, names or patterns, or a list of them; None: the selection.
+            group: the group, or its name.
+
+        Raises:
+            ValueError: when the group is not in the project.
+        """
         if not any(g is group for g in self.groups):
             raise ValueError("that group is not in the project")
         models, planes, groups = self._split_items(items, "move")
@@ -1412,14 +2171,39 @@ class Project:
                      load_unit=model.load_unit, hidden=model.hidden, name=naming.copy_name(model.name, taken),
                      wireframe=model.wireframe)
 
-    def export_stl(self, path, binary=True, unit=None):
+    def export_stl(self, path: FilePath, binary: bool = True, unit: Optional[UnitName] = None) -> None:
+        """Write the selected models to one STL file.
+
+        Args:
+            path: the file to write.
+            binary: True for a binary STL, False for text.
+            unit: the unit to write the numbers in: "millimeter", "centimeter" or "inch"; None: the project's
+                unit. STL files carry no unit, and programs usually read the numbers as millimeters.
+
+        Raises:
+            ValueError: when nothing is selected.
+        """
         if not self.selection:
             raise ValueError("nothing selected to export")
         self._write_stl(self.selection, path, binary, unit)
 
-    def export_selection_separately(self, folder, binary=True, keep_groups=True, unit=None):
-        """One STL per selected model, named after it. With keep_groups, a group whose members are all
-        selected is written as one STL named after the group."""
+    def export_selection_separately(self, folder: FilePath, binary: bool = True, keep_groups: bool = True,
+                                    unit: Optional[UnitName] = None) -> list[Path]:
+        """Write one STL file per selected model, named after it.
+
+        Args:
+            folder: the folder to write into.
+            binary: True for binary STL files, False for text.
+            keep_groups: True to write a group whose models are all selected as one file named after the group.
+            unit: the unit to write the numbers in: "millimeter", "centimeter" or "inch"; None: the project's
+                unit.
+
+        Returns:
+            The paths of the files written, as a list.
+
+        Raises:
+            ValueError: when nothing is selected.
+        """
         if not self.selection:
             raise ValueError("nothing selected to export")
         paths = []
@@ -1429,9 +2213,15 @@ class Project:
             paths.append(path)
         return paths
 
-    def export_files(self, keep_groups=True):
-        """What export_selection_separately would write: (file name without .stl, models) per file, read-only.
-        With keep_groups, a group whose members are all selected counts as one file named after the group."""
+    def export_files(self, keep_groups: bool = True) -> list[tuple[str, list[Model]]]:
+        """Say what export_selection_separately would write, changing nothing.
+
+        Args:
+            keep_groups: True to count a group whose models are all selected as one file named after the group.
+
+        Returns:
+            The files, as a list of (file name without .stl, models), one per file.
+        """
         units = []
         handled = set()
         if keep_groups:

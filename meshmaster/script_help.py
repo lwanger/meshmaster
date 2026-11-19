@@ -213,8 +213,9 @@ def describe(entry):
 
 
 def _without_first(function):
-    """The signature of a method without `self` (or `cls`), as written in a call."""
-    parameters = list(inspect.signature(function).parameters.values())[1:]
+    """The signature of a method without `self` (or `cls`), as written in a call: no annotations."""
+    parameters = [p.replace(annotation=inspect.Parameter.empty)
+                  for p in list(inspect.signature(function).parameters.values())[1:]]
     return str(inspect.Signature(parameters))
 
 

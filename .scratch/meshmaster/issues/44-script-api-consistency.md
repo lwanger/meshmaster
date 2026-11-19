@@ -1,6 +1,6 @@
 # 44 Script API: one consistent set of calls, typed and documented
 
-Status: proposed, waiting for the decisions below. Follows ticket 40.
+Status: done. Decisions: old names removed, annotations and Google docstrings for all calls, done before tickets 42, 41, 43 and 39. A test (tests/test_api_docs.py) fails for any call without annotations or a documented Args and Returns.
 
 ## Why
 Using scripts for real showed the calls were added one at a time and do not feel like one language:

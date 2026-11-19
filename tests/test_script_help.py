@@ -18,7 +18,7 @@ def test_an_entry_gives_the_call_as_it_is_written_and_what_it_does():
     entry = by_name()["array_around"]
     assert entry.call.startswith("project.array_around(axis=") and "rise=0.0" in entry.call
     assert "turned about an axis" in entry.summary
-    assert "one undo step" in entry.detail
+    assert "positions" in entry.detail
 
 
 def test_class_level_calls_are_written_on_Project_and_properties_have_no_brackets():
@@ -56,9 +56,9 @@ def test_an_entry_lists_parameter_types_and_says_what_the_call_returns():
     entry = by_name()["array_around"]
     kinds = {name: kind for name, kind, _ in entry.params}
     assert kinds["axis"] == '"x", "y" or "z"' and kinds["count"] == "whole number" and "name" in kinds
-    assert "the new copies" in entry.returns
+    assert "new copies" in entry.returns
     text = script_help.describe(entry)
-    assert "Returns:\n    the new copies" in text
+    assert "Returns:\n    The new copies" in text
     assert 'axis ("x", "y" or "z"), default \'z\'' in text and "Args:" in text
 
 
