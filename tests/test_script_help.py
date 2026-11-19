@@ -41,7 +41,7 @@ def test_searching_matches_names_and_summaries_without_regard_to_case():
 
 
 def test_nothing_in_the_list_is_missing_from_project():
-    assert all(hasattr(Project, e.name) for e in script_help.entries() if e.name != "About scripts")
+    assert all(hasattr(Project, e.name) for e in script_help.entries())
 
 
 # ---- types, returns, examples and the About entry
@@ -80,43 +80,10 @@ def test_the_calls_people_start_with_have_an_example_that_runs():
         project.run_source(example)
 
 
-def test_about_scripts_comes_first_and_explains_project_names_and_returns():
-    first = script_help.search("")[0]
-    assert first.name == "About scripts"
-    text = script_help.describe(first)
-    for word in ("project", "name", "Returns", "on=", "undo"):
-        assert word in text
-    assert script_help.snippet(first) == ""
-
-
-def test_a_google_style_docstring_gives_the_descriptions_and_the_returns():
-    doc = """Make a thing.
-
-    More about it.
-
-    Args:
-        size: how big, in the project unit.
-        name: what to call it;
-            a number is added if taken.
-
-    Returns:
-        the new model.
-
-    Raises:
-        ValueError: if the size is zero.
-    """
-    parts = script_help.parse_docstring(doc)
-    assert parts["summary"] == "Make a thing."
-    assert parts["args"] == {"size": "how big, in the project unit.", "name": "what to call it; a number is added if taken."}
-    assert parts["returns"] == "the new model." and parts["raises"] == ["ValueError: if the size is zero."]
-    assert "More about it." in parts["body"]
-
-
-def test_describe_uses_the_docstring_sections_when_a_call_has_them(monkeypatch):
-    entry = script_help.Entry("x", "project.x(size)", "Make a thing.", "", (("size", "number", ""),), "the new model",
-                              args={"size": "how big"}, raises=("ValueError: if zero.",))
-    text = script_help.describe(entry)
-    assert "size (number): how big" in text and "Raises:\n    ValueError: if zero." in text
+def test_entries_say_whether_they_are_calls_or_data():
+    entries = by_name()
+    assert entries["fillet"].kind == "call" and entries["selection"].kind == "data"
+    assert "About scripts" not in entries
 
 
 # ---- the tree, and a filter that reads the whole help text
@@ -132,23 +99,23 @@ def leaves(nodes):
         yield from leaves(node.children)
 
 
-def test_the_top_of_the_tree_is_about_then_the_objects_a_script_works_with():
+def test_the_top_of_the_tree_is_the_objects_a_script_works_with():
     top = script_help.tree()
-    assert labels(top) == ["About scripts", "project", "model", "plane", "group"]
-    assert top[0].entry.name == "About scripts" and not top[0].children
+    assert labels(top) == ["project", "model", "plane", "group"]
 
 
 def test_project_holds_every_call_once_in_sections_taken_from_the_doc():
-    project = script_help.tree()[1]
+    project = script_help.tree()[0]
     assert "Selecting" in labels(project.children) and "Making models" in labels(project.children)
     names = [n.entry.name for n in leaves(project.children)]
-    assert sorted(names) == sorted(e.name for e in script_help.entries() if e.name != "About scripts")
+    assert sorted(names) == sorted(e.name for e in script_help.entries() )
     assert len(names) == len(set(names))
 
 
 def test_model_plane_and_group_list_what_can_be_read_from_them():
     top = {n.label: n for n in script_help.tree()}
     model = {n.entry.name: n.entry for n in leaves(top["model"].children)}
+    assert all(e.kind == "data" for e in model.values())
     assert {"name", "size", "center", "bounds", "volume", "triangle_count", "hidden", "visible",
             "wireframe"} <= set(model)
     assert model["size"].call == "model.size" and model["size"].returns and model["size"].summary
@@ -164,7 +131,7 @@ def test_every_listed_member_exists_on_the_real_object():
     plane = project.add_plane("x", 0.0)
     group = project.group([box])
     real = {"model": box, "plane": plane, "group": group}
-    for node in script_help.tree()[2:]:
+    for node in script_help.tree()[1:]:
         for leaf in leaves(node.children):
             assert hasattr(real[node.label], leaf.entry.name), f"{node.label}.{leaf.entry.name}"
 

@@ -35,22 +35,6 @@ EXAMPLES = {
     "set_view": 'project.set_view("front")\nproject.set_view("fit")',
 }
 
-ABOUT = """\
-A script is Python code that is given one thing, `project`, and makes calls on it. Run it from the editor, or one line at a time from the box under the editor.
-
-Names. Wherever a call takes a model, plane or group you can give its name as text ("Block"). A name can also be a pattern: "peg*" (any text), "peg ?" (one character) or a regular expression such as "peg \\d+". Calls that take several things accept a list, one item, or None for nothing. project.find() lists what is there and project.get("name") gets one.
-
-Selecting. Most calls act on the selection. Instead, give on= (a model, a name, a pattern, a list, a group) to act on those without selecting them: project.translate(x=5, on="peg*").
-
-Returns. Calls that make things give them back: add_shape returns the model, array and split return lists of the new models. Keep them in variables and pass them on: pieces = project.split(...); project.group(pieces).
-
-Facts. A model has name, size, center, bounds, volume, triangle_count, hidden and wireframe. A plane has origin and normal; a group has members.
-
-Errors. A call that cannot be done raises an error in words, and a whole run is one undo step: if anything fails, nothing changes. Errors name the line.
-
-Views. project.set_view("fit"), or "top", "front" and so on, changes the camera after the run."""
-
-
 @dataclass(frozen=True)
 class Entry:
     name: str
@@ -62,6 +46,7 @@ class Entry:
     example: str = ""
     args: dict = None  # {parameter: its description}, from the docstring's Args: section
     raises: tuple = ()  # "ValueError: when" lines, from the docstring's Raises: section
+    kind: str = "call"  # "call" (a function to call) or "data" (something to read)
 
 
 def _doc_summaries():
@@ -109,8 +94,9 @@ def entries():
         made.append(Entry(name, call, summary, full if full and full != summary else "",
                           _params(name, raw), parsed["returns"] or _returns(raw),
                           parsed["example"] or EXAMPLES.get(name, ""),
-                          parsed["args"] or None, tuple(parsed["raises"])))
-    return [Entry("About scripts", "", "how scripts work: project, names, returns, facts, errors", ABOUT)] + made
+                          parsed["args"] or None, tuple(parsed["raises"]),
+                          "data" if isinstance(raw, property) else "call"))
+    return made
 
 
 def _params(name, raw):
@@ -252,7 +238,7 @@ MEMBERS = {
 
 def members(kind):
     """Entries for what a script can read from a model, plane or group: ("size", "center", ...)."""
-    return [Entry(name, f"{kind}.{name}", summary, "", returns=type_words)
+    return [Entry(name, f"{kind}.{name}", summary, "", returns=type_words, kind="data")
             for name, type_words, summary in MEMBERS[kind][1]]
 
 
@@ -307,19 +293,17 @@ def _sections():
 
 
 def tree(text=""):
-    """The help as a tree: About scripts, then project (its calls in sections), model, plane and group (what can
+    """The help as a tree: project (its calls in sections), then model, plane and group (what can
     be read from each). With text, only the leaves whose help text has every word, and the branches above them."""
     sections = _sections()
     everything = entries()
-    about, calls = everything[0], everything[1:]
     by_section = {}
-    for entry in calls:
+    for entry in everything:
         by_section.setdefault(sections.get(entry.name, "Other"), []).append(entry)
     order = list(dict.fromkeys(sections.values())) + ["Other"]
     project = tuple(Node(name, children=tuple(Node(e.name, e.summary, e) for e in by_section[name]))
                     for name in order if name in by_section)
-    top = [Node("About scripts", about.summary, about),
-           Node("project", "the project: every call a script can make", children=project)]
+    top = [Node("project", "the project: every call a script can make", children=project)]
     for kind, (summary, _) in MEMBERS.items():
         top.append(Node(kind, summary, children=tuple(Node(e.name, e.summary, e) for e in members(kind))))
     if not text.split():

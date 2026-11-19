@@ -271,15 +271,15 @@ def leaf(panel, label):
     it = QTreeWidgetItemIterator(panel.help_tree)
     while it.value():
         item = it.value()
-        if item.childCount() == 0 and item.text(0) == label:
+        if item.childCount() == 0 and item.text(0) in (label, label + "()"):
             return item
         it += 1
     raise AssertionError(f"no {label} in the help tree")
 
 
-def test_the_help_tree_has_about_then_project_model_plane_and_group_closed_at_first(window, panel):
-    assert top_labels(panel) == ["About scripts", "project", "model", "plane", "group"]
-    assert not panel.help_tree.topLevelItem(1).isExpanded()
+def test_the_help_tree_has_project_model_plane_and_group_closed_at_first(window, panel):
+    assert top_labels(panel) == ["project", "model", "plane", "group"]
+    assert not panel.help_tree.topLevelItem(0).isExpanded()
 
 
 def test_filtering_reads_the_whole_help_text_and_opens_the_branches(window, panel):
@@ -291,7 +291,7 @@ def test_filtering_reads_the_whole_help_text_and_opens_the_branches(window, pane
     panel.help_filter.setText("zzzzqq")
     assert top_labels(panel) == [] and "No help matches" in panel.help_detail.text()
     panel.help_filter.setText("")
-    assert top_labels(panel) == ["About scripts", "project", "model", "plane", "group"]
+    assert top_labels(panel) == ["project", "model", "plane", "group"]
 
 
 def test_choosing_a_call_shows_its_parameters_and_what_it_does(window, panel):
@@ -322,7 +322,7 @@ def test_double_clicking_a_call_puts_it_in_the_editor_where_the_cursor_is(window
 
 
 def test_choosing_a_branch_inserts_nothing(window, panel):
-    panel.help_tree.setCurrentItem(panel.help_tree.topLevelItem(1))
+    panel.help_tree.setCurrentItem(panel.help_tree.topLevelItem(0))
     before = panel.editor.toPlainText()
     panel.insert_selected_call()
     assert panel.editor.toPlainText() == before
@@ -538,3 +538,32 @@ def test_variables_from_the_editor_run_can_be_asked_about_afterwards(window, pan
     panel.line_input.setText("print(middle.name)")
     QTest.keyClick(panel.line_input, Qt.Key_Return)
     assert "cut" in panel.note.text()
+
+
+def test_calls_end_in_brackets_and_data_does_not(window, panel):
+    assert leaf(panel, "fillet").text(0) == "fillet()"
+    assert leaf(panel, "triangle_count").text(0) == "triangle_count"
+    assert leaf(panel, "selection").text(0) == "selection"  # project.selection is data
+    assert leaf(panel, "triangle_count").font(0).italic() and not leaf(panel, "fillet").font(0).italic()
+    assert "function" in leaf(panel, "fillet").toolTip(0) and "data" in leaf(panel, "size").toolTip(0)
+
+
+def test_the_output_box_is_a_framed_panel_with_a_scroll_bar_you_can_see(window, panel):
+    from PySide6.QtCore import Qt as _Qt
+
+    window.show()
+    assert panel.note.frameShape() != panel.note.Shape.NoFrame
+    assert panel.note.verticalScrollBarPolicy() == _Qt.ScrollBarAlwaysOn
+    assert panel.note.isVisible() and panel.note.height() >= 60
+    assert panel.output_label.text() == "Output"
+
+
+def test_the_scripting_guide_is_in_the_help_menu_and_opens_a_formatted_page(window):
+    menus = {a.text(): a for a in window.menuBar().actions()}
+    help_actions = [a.text() for a in menus["Help"].menu().actions()]
+    assert "Scripting" in help_actions
+    dialog = window.show_scripting_help()
+    assert dialog.isVisible() and window.show_scripting_help() is dialog
+    text = dialog.browser.toPlainText()
+    assert "project" in text and "on=" in text and "Names" in text
+    assert dialog.browser.document().toMarkdown().count("#") >= 3  # headings, so it is formatted

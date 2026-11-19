@@ -387,6 +387,8 @@ class MainWindow(QMainWindow):
         help_menu.addAction(self.command_search_action)
         self.addAction(self.command_search_action)
         help_menu.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
+        self.scripting_help_action = QAction("Scripting", self, triggered=lambda c=False: self.show_scripting_help())
+        help_menu.addAction(self.scripting_help_action)
         self.about_action = QAction("About MeshMaster", self, triggered=lambda c=False: self._show_about())
         help_menu.addAction(self.about_action)
 
@@ -979,6 +981,16 @@ class MainWindow(QMainWindow):
         box.setText(self.about_text())
         box.setIconPixmap(icon_pixmap(64))
         return box
+
+    def show_scripting_help(self):
+        """The scripting guide, in a window of its own. One window: asking again brings it forward."""
+        from meshmaster.scripting_help import ScriptingHelp
+
+        if getattr(self, "_scripting_help", None) is None:
+            self._scripting_help = ScriptingHelp(self)
+        self._scripting_help.show()
+        self._scripting_help.raise_()
+        return self._scripting_help
 
     def _show_about(self):
         self.build_about_dialog().exec()

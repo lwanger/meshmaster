@@ -158,11 +158,12 @@ class OutputBox(QPlainTextEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setReadOnly(True)
-        self.setFrameShape(QFrame.NoFrame)
-        self.setMaximumHeight(100)
-        self.setMinimumHeight(40)
+        self.setFrameShape(QFrame.StyledPanel)
+        self.setMaximumHeight(110)
+        self.setMinimumHeight(70)
         self.setLineWrapMode(QPlainTextEdit.WidgetWidth)
-        self.setStyleSheet(theme.hint_style())
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)  # a bar that is always there shows it can scroll
+        self.setFont(QFontDatabase.systemFont(QFontDatabase.FixedFont))
 
     def setText(self, text):
         self.setPlainText(text)
@@ -242,6 +243,9 @@ class ScriptPanel(_Panel):
         self.line_input.returnPressed.connect(self.run_line)
         self.layout_.addWidget(self.line_input)
 
+        self.output_label = QLabel("Output")
+        self.output_label.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(self.output_label)
         self.note = OutputBox()
         self.layout_.addWidget(self.note)
         self.layout_.addWidget(self.status)
@@ -433,12 +437,17 @@ class ScriptPanel(_Panel):
         self.help_tree.clear()
 
         def add(parent, node):
-            item = QTreeWidgetItem([node.label])
-            item.setData(0, Qt.UserRole, node.entry)
-            if node.summary and node.entry is None:
+            entry = node.entry
+            item = QTreeWidgetItem([node.label + "()" if entry is not None and entry.kind == "call" else node.label])
+            item.setData(0, Qt.UserRole, entry)
+            if entry is None:
                 item.setToolTip(0, node.summary)
-            elif node.entry is not None:
-                item.setToolTip(0, node.entry.summary)
+            else:
+                item.setToolTip(0, f"{'function' if entry.kind == 'call' else 'data'}: {entry.summary}")
+                if entry.kind == "data":
+                    font = item.font(0)
+                    font.setItalic(True)  # data you read, not a call you make
+                    item.setFont(0, font)
             (parent.addChild if parent is not None else self.help_tree.addTopLevelItem)(item)
             for child in node.children:
                 add(item, child)
