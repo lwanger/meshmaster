@@ -573,7 +573,8 @@ class SplitPanel(_Panel):
     def apply(self):
         keep = ("both", "above", "below")[self.keep.currentIndex()]
         try:
-            skipped = self.project.split(self.project.plane_selection[0], keep=keep, joints=self.joints_choice())
+            self.project.split(self.project.plane_selection[0], keep=keep, joints=self.joints_choice())
+            skipped = self.project.last_skipped
         except ValueError as error:
             self._show_error(error)
             return

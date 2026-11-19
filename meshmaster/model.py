@@ -18,6 +18,37 @@ class Model:
     def triangles(self):
         return self.mesh.vertices[self.mesh.triangles]
 
+    @property
+    def bounds(self):
+        """The corners of the box around the model: (lowest x, y, z), (highest x, y, z)."""
+        v = self.mesh.vertices
+        return v.min(axis=0), v.max(axis=0)
+
+    @property
+    def size(self):
+        """Width, depth and height (x, y, z extents) of the box around the model."""
+        low, high = self.bounds
+        return high - low
+
+    @property
+    def center(self):
+        low, high = self.bounds
+        return (low + high) / 2
+
+    @property
+    def volume(self):
+        return self.mesh.volume
+
+    @property
+    def triangle_count(self):
+        return len(self.mesh.triangles)
+
+    def __repr__(self):
+        return f"<Model {self.name!r}>"
+
+    def __str__(self):
+        return self.name
+
 
 class Plane:
     """A cutting plane: a point on it and its unit normal. Planes made from XY, XZ or YZ and an offset
@@ -85,6 +116,12 @@ class Plane:
             return "transformed"
         return f"{self.label} at {self.axis} = {self.offset:.2f}"
 
+    def __repr__(self):
+        return f"<Plane {self.name!r}>"
+
+    def __str__(self):
+        return self.name
+
     def copy(self, name, hidden=None):
         return Plane.at(self.origin.copy(), self.normal.copy(), name, self.hidden if hidden is None else hidden)
 
@@ -93,6 +130,29 @@ class Group:
     def __init__(self, name, members=None):
         self.name = name
         self.members = list(members or [])
+
+    @property
+    def bounds(self):
+        low = np.min([m.bounds[0] for m in self.members], axis=0)
+        high = np.max([m.bounds[1] for m in self.members], axis=0)
+        return low, high
+
+    @property
+    def size(self):
+        low, high = self.bounds
+        return high - low
+
+    @property
+    def center(self):
+        low, high = self.bounds
+        return (low + high) / 2
+
+    def __repr__(self):
+        n = len(self.members)
+        return f"<Group {self.name!r} of {n} model{'' if n == 1 else 's'}>"
+
+    def __str__(self):
+        return self.name
 
 
 @dataclass(frozen=True)

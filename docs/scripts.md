@@ -53,6 +53,18 @@ project.add_script("make base", "project.add_shape('box')")
 project.run_script("make base")
 ```
 
+## Acting on named models: `on=`
+
+`translate`, `rotate`, `scale`, `move_to`, `resize_to`, `array`, `array_around`, `mirror`, `boolean` and `export_stl` take `on=`: a model, plane or group, a name, or a list of them. The call acts on those instead of the selection. The transforms put the selection back afterward; the calls that make copies leave the copies selected. Example: `project.translate(x=5, on=project.find(name="peg*"))`.
+
+## Names
+
+Wherever a script takes a model, plane or group, a name string works. A string that is exactly a name is that item. Otherwise it is a pattern: wildcards (`*` any text, `?` any one character) if it has none of the characters `. ^ $ + ( ) [ ] { } | \`, else a regular expression. A pattern must match the whole name, so `"peg"` does not find `"peg 2"`, but `"peg.*"` and `"peg*"` do. Calls that take several things (`find`, `select`, `on=`) accept patterns; calls that take one need the name to match exactly one item. A compiled `re.compile(...)` also works in `find`.
+
+## Facts about models
+
+A model (from `add_shape`, `find` and so on) has read-only facts: `size` (x, y, z extents), `center`, `bounds` (low corner, high corner), `volume`, `triangle_count`, `name`. A plane has `origin` plus `normal`. A group has `members`, and the same `size`, `center`, `bounds`. Printing any of them shows its kind and name.
+
 ## Calls
 
 Each heading is a call on `project`.
@@ -123,7 +135,7 @@ Each heading is a call on `project`.
 - `"pyramid"`: `sides`, `base`, `height`
 
 ### duplicate
-`project.duplicate(models=None)` : copies of the models (the selection by default).
+`project.duplicate(models=None, name=None)` : copies of the models (the selection by default). Returns the copies, which are selected. `name` names them (a number is added to the second and later).
 
 ### duplicate_selection
 `project.duplicate_selection()` : copies of the selected models and planes together.
@@ -143,7 +155,7 @@ Each heading is a call on `project`.
 `project.select(models=None)` : select exactly these. Takes one item, a list, or `None` (nothing). Items can be models, planes or groups, or their names (`"Block"`); a group selects its members.
 
 ### find
-`project.find(kind="model", name=None, group=None, selected=None)` : a list of what matches. `kind` is `"model"`, `"plane"`, `"group"` or `"all"`; `name` may use patterns (`"peg*"`); `group` limits models to one group; `selected=True` keeps only the selected ones.
+`project.find(kind="model", name=None, group=None, selected=None)` : a list of what matches. `kind` is `"model"`, `"plane"`, `"group"` or `"all"`; `name` is an exact name, a wildcard pattern (`"peg*"`, `"peg ?"`) or a regular expression (`"peg \d+"`, `"(left|right) arm"`); see Names below; `group` limits models to one group; `selected=True` keeps only the selected ones.
 
 ### get
 `project.get(name)` : the one model, plane or group with this name. Raises an error that suggests close names if there is none, or if the name is not unique.
@@ -211,13 +223,13 @@ Each heading is a call on `project`.
 `project.transform_by(matrix)` : apply a 4 x 4 matrix.
 
 ### mirror
-`project.mirror(axis=None, plane=None)` : add a mirrored copy of each selected model.
+`project.mirror(axis=None, plane=None, name=None)` : add a mirrored copy of each selected model. Returns the copies.
 
 ### array
-`project.array(count=(1, 1, 1), gap=(0.0, 0.0, 0.0))` : a grid of copies; `count` per axis, `gap` between them.
+`project.array(count=(1, 1, 1), gap=(0.0, 0.0, 0.0), name=None)` : a grid of copies; `count` per axis, `gap` between them. Returns the new copies (not the originals). `name` names them.
 
 ### array_around
-`project.array_around(axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle")` : copies turned about an axis (a ring, or a spiral with `rise`). `about` is `"middle"` or `"origin"`.
+`project.array_around(axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle", name=None)` : copies turned about an axis (a ring, or a spiral with `rise`). `about` is `"middle"` or `"origin"`. Returns the new copies.
 
 ### array_layout
 `project.array_layout(count=(1, 1, 1), gap=(0.0, 0.0, 0.0))` : where `array` would put its copies, changing nothing.
@@ -228,10 +240,10 @@ Each heading is a call on `project`.
 ## Combining and cutting
 
 ### boolean
-`project.boolean(operation, keep_originals=False, base=None)` : `"union"`, `"difference"` or `"intersection"` of the selected models.
+`project.boolean(operation, keep_originals=False, base=None, name=None)` : `"union"`, `"difference"` or `"intersection"` of the selected models. Returns the new model, named `name` if given.
 
 ### split
-`project.split(plane, models=None, keep="both", joints=None)` : cut models with a plane. `keep` is `"both"`, `"above"` or `"below"`. `joints` is `None`, `{"kind": "pegs", "count": 2, "diameter": ..., "length": ..., "clearance": ...}` or `{"kind": "dovetail", "width": ..., "depth": ..., "clearance": ...}`; missing values are chosen from the cut, and the default clearance is 0.2 mm.
+`project.split(plane, models=None, keep="both", joints=None)` : cut models with a plane. `keep` is `"both"`, `"above"` or `"below"`. `joints` is `None`, `{"kind": "pegs", "count": 2, "diameter": ..., "length": ..., "clearance": ...}` or `{"kind": "dovetail", "width": ..., "depth": ..., "clearance": ...}`; missing values are chosen from the cut, and the default clearance is 0.2 mm. Returns the new pieces. Models the plane did not cut are left alone; their names are in `project.last_skipped`.
 
 ## Shaping (exact solids)
 

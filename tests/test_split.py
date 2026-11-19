@@ -120,9 +120,9 @@ def test_models_the_plane_does_not_cut_are_left_and_the_others_are_split():
     plane = project.add_plane("x", 0.0)
     project.select([cut, far])
 
-    skipped = project.split(plane)
+    project.split(plane)
 
-    assert skipped == [far.name]
+    assert project.last_skipped == [far.name]
     assert far in project.models
     assert len(project.models) == 3
     assert [m.name for m in project.selection] == [f"{cut.name} low", f"{cut.name} high"]
@@ -134,8 +134,8 @@ def test_keep_above_or_below_keeps_one_piece_under_the_same_name():
         box = project.add_shape("box", size=(1, 1, 4))
         plane = project.add_plane("z", 1.0)
         project.select([box])
-        skipped = project.split(plane, keep=keep)
-        assert skipped == [] and len(project.models) == 1
+        project.split(plane, keep=keep)
+        assert project.last_skipped == [] and len(project.models) == 1
         kept = project.models[0]
         assert kept.name == box.name and project.selection == [kept]
         assert volume(kept) == pytest.approx(3.0 if keep == "above" else 1.0)

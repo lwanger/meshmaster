@@ -4,6 +4,8 @@ the model list shows it. Where a call takes several, one item, a list, or nothin
 `install(Project)` wraps the calls named in RESOLVING so each argument is turned into the objects before the call
 runs. The calls themselves only ever see objects."""
 import difflib
+import fnmatch
+import re
 import functools
 import inspect
 
@@ -52,19 +54,61 @@ def items_of(project, kinds):
             yield kind, {"model": project.models, "plane": project.planes, "group": project.groups}[kind]
 
 
-def by_name(project, name, kinds=ORDER):
-    """The one model, plane or group (of these kinds) called `name`."""
-    found = [item for _, items in items_of(project, kinds) for item in items if item.name == name]
-    if len(found) == 1:
-        return found[0]
-    words = "model, plane or group" if set(kinds) == set(ORDER) else " or ".join(k for k in ORDER if k in kinds)
-    if found:
-        raise ValueError(f"There is more than one {words} named {name!r}. Rename one, or use "
-                         "project.find() and pick from the list.")
+REGEXP_CHARACTERS = set(".^$+()[]{}|\\")
+
+
+def matcher(pattern):
+    """A function saying whether a name fits `pattern`: a compiled regular expression, or a string that is
+    a regular expression (it has regexp characters), else a wildcard pattern (* and ?). The whole name must
+    match."""
+    if isinstance(pattern, re.Pattern):
+        return lambda name: pattern.fullmatch(name) is not None
+    if any(c in REGEXP_CHARACTERS for c in pattern):
+        try:
+            compiled = re.compile(pattern)
+        except re.error as error:
+            raise ValueError(f"{pattern!r} is not a valid regular expression: {error}") from None
+        return lambda name: name == pattern or compiled.fullmatch(name) is not None
+    return lambda name: name == pattern or fnmatch.fnmatchcase(name, pattern)
+
+
+def is_pattern(name):
+    return any(c in REGEXP_CHARACTERS or c in "*?" for c in name)
+
+
+def matching(project, name, kinds=ORDER):
+    """Every model, plane or group (of these kinds) called `name`; if none is, those whose names fit it as a
+    pattern."""
+    pool = [item for _, items in items_of(project, kinds) for item in items]
+    exact = [item for item in pool if item.name == name]
+    if exact or not is_pattern(name):
+        return exact
+    fits = matcher(name)
+    return [item for item in pool if fits(item.name)]
+
+
+def _words(kinds):
+    return "model, plane or group" if set(kinds) == set(ORDER) else " or ".join(k for k in ORDER if k in kinds)
+
+
+def _missing(project, name, kinds):
+    if is_pattern(name):
+        return ValueError(f"Nothing matches {name!r}: no {_words(kinds)} has a name that fits.")
     every = [item.name for _, items in items_of(project, kinds) for item in items]
     close = difflib.get_close_matches(name, every, n=1, cutoff=0.6)
     hint = f" Did you mean {close[0]!r}?" if close else ""
-    raise ValueError(f"There is no {words} named {name!r}.{hint}")
+    return ValueError(f"There is no {_words(kinds)} named {name!r}.{hint}")
+
+
+def by_name(project, name, kinds=ORDER):
+    """The one model, plane or group (of these kinds) called `name` (or whose name fits it as a pattern)."""
+    found = matching(project, name, kinds)
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise ValueError(f"There is more than one {_words(kinds)} named {name!r}. Rename one, or use "
+                         "project.find() and pick from the list.")
+    raise _missing(project, name, kinds)
 
 
 def one(project, value, kinds, caller):
@@ -75,11 +119,20 @@ def one(project, value, kinds, caller):
     raise ValueError(f"{caller} expects {_expects(kinds)}, not {type(value).__name__}")
 
 
+def _expand(project, name, kinds):
+    found = matching(project, name, kinds)
+    if not found:
+        raise _missing(project, name, kinds)
+    return found
+
+
 def many(project, value, kinds, caller):
     """A list of items, from one item, a list, or None (an empty list)."""
     if value is None:
         return []
-    if isinstance(value, (str, *TYPES.values())):
+    if isinstance(value, str):
+        return _expand(project, value, kinds)
+    if isinstance(value, tuple(TYPES.values())):
         return [one(project, value, kinds, caller)]
     try:
         values = list(value)
@@ -92,7 +145,8 @@ def many(project, value, kinds, caller):
         what = f"a list of {types[0]}" if len(bad) == len(values) and len(types) == 1 else \
             f"a list containing {', '.join(types)}"
         raise ValueError(f"{caller} expects {_expects(kinds)}, or a list of them, not {what}")
-    return [one(project, v, kinds, caller) for v in values]
+    return [item for v in values for item in (_expand(project, v, kinds) if isinstance(v, str)
+                                              else [one(project, v, kinds, caller)])]
 
 
 def convert(project, value, mode, kinds, caller):
@@ -123,6 +177,44 @@ def _wrap(function, spec, caller):
     return wrapper
 
 
+ON = {"translate": True, "rotate": True, "scale": True, "move_to": True, "resize_to": True,
+      "array": False, "array_around": False, "mirror": False, "boolean": False, "export_stl": False}
+# Calls that take `on=`, naming what to act on instead of the selection. True: the selection is put back
+# afterward (the call only changes the models); False: the call's own selection stands (it made new models).
+
+
+def _with_on(function, restore, caller):
+    signature = inspect.signature(function)
+    parameters = list(signature.parameters.values())
+    extra = inspect.Parameter("on", inspect.Parameter.KEYWORD_ONLY, default=None)
+    if parameters and parameters[-1].kind is inspect.Parameter.VAR_KEYWORD:
+        parameters.insert(-1, extra)
+    else:
+        parameters.append(extra)
+
+    @functools.wraps(function)
+    def wrapper(self, *args, on=None, **kwargs):
+        if on is None:
+            return function(self, *args, **kwargs)
+        targets = convert(self, on, "items", ORDER, caller)
+        models = [t for t in targets if isinstance(t, TYPES["model"])]
+        planes = [t for t in targets if isinstance(t, TYPES["plane"])]
+        if not targets:
+            raise ValueError(f"{caller}: on= names nothing to act on")
+        before = (list(self.selection), list(self.plane_selection))
+        self.select_items(models, planes)
+        try:
+            return function(self, *args, **kwargs)
+        finally:
+            if restore:
+                self.select_items(*before)
+
+    wrapper.__signature__ = signature.replace(parameters=parameters)
+    return wrapper
+
+
 def install(project_class):
+    for name, restore in ON.items():
+        setattr(project_class, name, _with_on(getattr(project_class, name), restore, f"project.{name}"))
     for name, spec in RESOLVING.items():
         setattr(project_class, name, _wrap(getattr(project_class, name), spec, f"project.{name}"))

@@ -21,7 +21,8 @@ LARGE_BOOLEAN_TRIANGLES = 100_000
 class BooleanPlan:
     """Everything a boolean needs, checked up front. `base` and `cutters` are Meshes with outward surfaces."""
 
-    def __init__(self, operation, keep_originals, base, cutters, models):
+    def __init__(self, operation, keep_originals, base, cutters, models, name=None):
+        self.name = name
         self.operation = operation
         self.keep_originals = keep_originals
         self.base = base
@@ -87,6 +88,7 @@ class Project:
         # id(model) -> (mesh before, mesh after, matrix) for each model's latest transform. The 3D view uses it
         # to move what it has drawn instead of working the drawing out again. Not part of undo or the file.
         self.last_moves = {}
+        self.last_skipped = []  # names of models the last split's plane did not cut
         self.dirty = False  # True once the project has changed since it was last saved or opened
         self._saved_top = None  # the newest undo step when the project was last saved (None: no steps)
         self._display_changed = False  # hide, show or wireframe since the last save: not undo steps
@@ -384,17 +386,16 @@ class Project:
 
     def find(self, kind="model", name=None, group=None, selected=None):
         """The models (kind="model", the default), planes ("plane") or groups ("group"), or all three ("all"),
-        as a list, narrowed by: `name` (exact, or a pattern with * such as "peg*"), `group` (only members of that
+        as a list, narrowed by: `name` (exact; a wildcard pattern such as "peg*"; or, if it has regexp characters, a regular expression; or a compiled re.compile), `group` (only members of that
         group, by object or name; for models) and `selected` (True: only the selected ones, False: only the
         others)."""
-        import fnmatch
-
         if kind not in ("model", "plane", "group", "all"):
             raise ValueError(f"kind must be \"model\", \"plane\", \"group\" or \"all\", not {kind!r}")
         pools = {"model": self.models, "plane": self.planes, "group": self.groups}
         found = [i for k in (pools if kind == "all" else [kind]) for i in pools[k]]
         if name is not None:
-            found = [i for i in found if fnmatch.fnmatchcase(i.name, name)]
+            fits = lookup.matcher(name)
+            found = [i for i in found if fits(i.name)]
         if group is not None:
             members = lookup.one(self, group, ("group",), "project.find").members
             found = [i for i in found if any(i is m for m in members)]
@@ -550,17 +551,18 @@ class Project:
         pts = np.vstack(points)
         return (pts.max(axis=0) + pts.min(axis=0)) / 2, pts.max(axis=0) - pts.min(axis=0)
 
-    def boolean(self, operation, keep_originals=False, base=None):
+    def boolean(self, operation, keep_originals=False, base=None, name=None):
         """Combine the selection. For difference, the base is kept and every other selected model is cut away.
 
         With no base given, the first selected model in project order is the base. Runs in this thread;
-        the window runs the same plan in a worker process instead (see booleans.BooleanWorker).
+        the window runs the same plan in a worker process instead (see booleans.BooleanWorker). Returns the new
+        model; `name` names it.
         """
-        plan = self.plan_boolean(operation, keep_originals=keep_originals, base=base)
+        plan = self.plan_boolean(operation, keep_originals=keep_originals, base=base, name=name)
         result = combine(operation, plan.base, plan.cutters)
         return self.finish_boolean(plan, result.vertices, result.triangles)
 
-    def plan_boolean(self, operation, keep_originals=False, base=None):
+    def plan_boolean(self, operation, keep_originals=False, base=None, name=None):
         """Check a boolean and collect what the kernel needs. Raises ValueError for anything refused up front."""
         if len(self.selection) < 2:
             raise ValueError("a boolean needs at least two selected models")
@@ -590,7 +592,7 @@ class Project:
             raise ValueError(f"unknown boolean: {operation}")
         return BooleanPlan(operation=operation, keep_originals=keep_originals,
                            base=[_outward(m) for m in base_models], cutters=[_outward(m) for m in cutters],
-                           models=list(self.selection))
+                           models=list(self.selection), name=name)
 
     def finish_boolean(self, plan, vertices, triangles):
         """Add the kernel's result to the project, replacing the operands unless they are kept."""
@@ -605,7 +607,10 @@ class Project:
         result = Mesh(np.asarray(vertices), np.asarray(triangles))
         # The result is wireframe only when every model that went into it was; otherwise it is shaded.
         wireframe = all(m.wireframe for m in plan.models)
-        new = Model(result, load_unit=self.unit, name=f"{label} {naming.next_number(label, self.models)}",
+        chosen = (plan.name or "").strip()
+        new = Model(result, load_unit=self.unit,
+                    name=naming.unique_name(chosen, self.models) if chosen
+                    else f"{label} {naming.next_number(label, self.models)}",
                     wireframe=wireframe)
         if not plan.keep_originals:
             self._remove_models(plan.models)
@@ -829,7 +834,7 @@ class Project:
                   for i in range(count[0]) for j in range(count[1]) for k in range(count[2]) if (i, j, k) != (0, 0, 0)]
         return {"copies": copies, "original": None, "axis_point": None, "axis_direction": None}
 
-    def array(self, count=(1, 1, 1), gap=(0.0, 0.0, 0.0)):
+    def array(self, count=(1, 1, 1), gap=(0.0, 0.0, 0.0), name=None):
         layout = self.array_layout(count, gap)
         before = self._snapshot()
         originals = list(self.selection)
@@ -837,9 +842,8 @@ class Project:
         for matrix in layout["copies"]:
             for model in originals:
                 # Copies count on from the source's number: "Sphere 3", "endcap 2".
-                name = naming.array_name(model.name, self.models + copies)
                 new = Model(Mesh(geometry.apply(matrix, model.mesh.vertices), model.mesh.triangles),
-                            load_unit=model.load_unit, name=name,
+                            load_unit=model.load_unit, name=self._copy_name(model, name, copies),
                             hidden=model.hidden, wireframe=model.wireframe)
                 copies.append(new)
                 group = self.group_of(model)
@@ -848,6 +852,14 @@ class Project:
         self.models.extend(copies)
         self.selection = originals + copies
         self._commit(before)
+        return copies
+
+    def _copy_name(self, model, name, made):
+        """The name of a copy of `model` being made: `name` (made unique) if one was given, else the source's
+        name counted on."""
+        if name and name.strip():
+            return naming.unique_name(name.strip(), self.models + made)
+        return naming.array_name(model.name, self.models + made)
 
     def array_around_layout(self, axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle"):
         """Where array_around would put everything, changing nothing: {"copies": a 4x4 matrix per copy, taking
@@ -888,7 +900,7 @@ class Project:
         return {"copies": copies, "original": first if np.any(shift) else None, "axis_point": point,
                 "axis_direction": unit}
 
-    def array_around(self, axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle"):
+    def array_around(self, axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle", name=None):
         """Copies of the selected models turned about an axis (x, y or z), as one undo step.
 
         `count` is the total number of positions including the original, as in the grid array, so it makes
@@ -915,9 +927,8 @@ class Project:
         copies = []
         for matrix in layout["copies"]:
             for model, source in sources:
-                name = naming.array_name(model.name, self.models + copies)
                 new = Model(Mesh(geometry.apply(matrix, source.vertices), source.triangles),
-                            load_unit=model.load_unit, name=name,
+                            load_unit=model.load_unit, name=self._copy_name(model, name, copies),
                             hidden=model.hidden, wireframe=model.wireframe)
                 copies.append(new)
                 group = self.group_of(model)
@@ -957,7 +968,7 @@ class Project:
         plane.name = name
         self._commit(before)
 
-    def mirror(self, axis=None, plane=None):
+    def mirror(self, axis=None, plane=None, name=None):
         """Add a mirrored copy of each selected model and select the copies. The originals stay where they are.
 
         The mirror is across the plane given, or else across the axis (x, y or z) through the center of the
@@ -981,9 +992,11 @@ class Project:
             mirrored = vertices - 2 * distance[:, None] * normal[None, :]
             # Reflection turns the surface inside out unless the triangles are reversed.
             triangles = np.asarray(model.mesh.triangles)[:, [0, 2, 1]]
+            chosen = (name or "").strip()
             copies[id(model)] = Model(Mesh(mirrored, triangles), load_unit=model.load_unit,
                                       hidden=model.hidden, wireframe=model.wireframe,
-                                      name=f"{model.name} mirror")
+                                      name=naming.unique_name(chosen, self.models + list(copies.values()))
+                                      if chosen else f"{model.name} mirror")
         self.models = self.models + list(copies.values())
         for group in self.groups:
             for member in list(group.members):
@@ -999,7 +1012,7 @@ class Project:
         """Cut each target model with the plane. With keep="both" each becomes two closed halves, named "<name> low"
         and "<name> high". With keep="above" (the side the plane's normal points to) or "below" only that piece is
         kept: it replaces the model and keeps its name. The pieces are selected. A model the plane misses is left
-        as it is; the names of those are returned.
+        as it is; the names of those are left in `last_skipped`. Returns the new pieces.
 
         `joints` (only with keep="both") adds joints so the pieces line up when put back together, made on the exact
         solids (see meshmaster.joints): {"kind": "pegs", "count", "diameter", "length", "clearance"} or
@@ -1070,7 +1083,8 @@ class Project:
             group.members = members
         self.selection = [half for pair in halves_by_model.values() for half in pair]
         self._commit(before)
-        return skipped
+        self.last_skipped = skipped
+        return [half for pair in halves_by_model.values() for half in pair]
 
     def _joined_pieces(self, model, plane, joints):
         """The meshes of a model's two pieces (low, high) cut with joints, each remembered as an exact solid; None
@@ -1344,14 +1358,19 @@ class Project:
         self._remove_models(list(group.members))
         self._commit(before)
 
-    def duplicate(self, models=None):
+    def duplicate(self, models=None, name=None):
+        """Copies of the models (the selection by default), selected. Returns the copies; `name` names them (a
+        number is added to the second and later)."""
         models = list(self.selection if models is None else models)
         if not models:
             raise ValueError("nothing selected to duplicate")
         before = self._snapshot()
         copies = []
         for m in models:
-            copies.append(self._copy_model(m, taken=self.models + copies))
+            copy = self._copy_model(m, taken=self.models + copies)
+            if name and name.strip():
+                copy.name = naming.unique_name(name.strip(), self.models + copies)
+            copies.append(copy)
         self.models.extend(copies)
         self.selection = copies
         self._commit(before)
