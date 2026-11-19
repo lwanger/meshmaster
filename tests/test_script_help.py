@@ -104,12 +104,33 @@ def test_the_top_of_the_tree_is_the_objects_a_script_works_with():
     assert labels(top) == ["project", "model", "plane", "group"]
 
 
-def test_project_holds_every_call_once_in_sections_taken_from_the_doc():
+SECTIONS = ["Project and files", "Scripts", "Making and deleting", "Finding and naming", "Selection", "Groups",
+            "Transformations", "Copies", "Combining and cutting", "Shaping exact solids", "Display and view",
+            "Measuring and checking"]
+
+
+def test_project_holds_every_call_once_in_the_agreed_sections_in_order():
     project = script_help.tree()[0]
-    assert "Selecting" in labels(project.children) and "Making models" in labels(project.children)
+    assert labels(project.children) == SECTIONS
     names = [n.entry.name for n in leaves(project.children)]
-    assert sorted(names) == sorted(e.name for e in script_help.entries() )
+    assert sorted(names) == sorted(e.name for e in script_help.entries())
     assert len(names) == len(set(names))
+
+
+def test_the_sections_hold_what_was_agreed():
+    sections = {n.label: {leaf.entry.name for leaf in leaves(n.children)} for n in script_help.tree()[0].children}
+    assert {"undo", "redo", "can_undo", "save", "set_unit"} <= sections["Project and files"]
+    assert {"duplicate", "array", "array_around", "mirror"} <= sections["Copies"]
+    assert {"boolean", "split", "split_face"} <= sections["Combining and cutting"]
+    assert {"push_pull", "fillet", "chamfer"} == sections["Shaping exact solids"]
+    assert {"set_appearance", "set_view", "set_section"} <= sections["Display and view"]
+    assert {"selection", "select", "face_selection"} <= sections["Selection"]
+
+
+def test_every_call_in_the_table_exists_and_none_is_listed_twice():
+    listed = [name for names in script_help.SECTIONS.values() for name in names]
+    assert len(listed) == len(set(listed))
+    assert set(listed) == {e.name for e in script_help.entries()}
 
 
 def test_model_plane_and_group_list_what_can_be_read_from_them():

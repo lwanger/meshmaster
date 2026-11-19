@@ -277,32 +277,37 @@ class Node:
     children: tuple = ()
 
 
-def _sections():
-    """{call name: the ## heading of docs/scripts.md it is under}."""
-    try:
-        text = DOC.read_text(encoding="utf-8")
-    except OSError:
-        return {}
-    found, section = {}, "Other"
-    for line in text.splitlines():
-        if line.startswith("## "):
-            section = line[3:].strip()
-        elif line.startswith("### "):
-            found[line[4:].strip()] = section
-    return found
+# The sections of the help tree under `project`, in order, and the calls in each. A test keeps every call in
+# exactly one of them.
+SECTIONS = {
+    "Project and files": ["new", "open", "save", "set_unit", "load_stl", "read_stl", "add_stl_mesh", "export_stl",
+                          "export_files", "export_selection_separately", "undo", "redo", "can_undo"],
+    "Scripts": ["add_script", "remove_script", "import_script", "export_script", "run_script", "run_source",
+                "run_line"],
+    "Making and deleting": ["add_shape", "add_plane", "add_plane_at", "add_plane_on_face", "add_plane_parallel",
+                            "delete"],
+    "Finding and naming": ["find", "get", "rename"],
+    "Selection": ["select", "select_all", "invert_selection", "select_face", "select_vertex", "select_edge",
+                  "is_selected", "selection_extent", "selection", "plane_selection", "face_selection",
+                  "edge_selection", "vertex_selection"],
+    "Groups": ["group", "ungroup", "move_to_group", "group_of"],
+    "Transformations": ["translate", "rotate", "scale", "move_to", "resize_to", "center_on_origin", "lay_flat",
+                        "transform_by"],
+    "Copies": ["duplicate", "array", "array_around", "mirror", "array_layout", "array_around_layout"],
+    "Combining and cutting": ["boolean", "split", "split_face"],
+    "Shaping exact solids": ["push_pull", "fillet", "chamfer"],
+    "Display and view": ["set_appearance", "set_view", "set_section", "toggle_section", "flip_section"],
+    "Measuring and checking": ["measurement", "is_watertight", "polygon_count", "project_polygon_count"],
+}
 
 
 def tree(text=""):
     """The help as a tree: project (its calls in sections), then model, plane and group (what can
     be read from each). With text, only the leaves whose help text has every word, and the branches above them."""
-    sections = _sections()
-    everything = entries()
-    by_section = {}
-    for entry in everything:
-        by_section.setdefault(sections.get(entry.name, "Other"), []).append(entry)
-    order = list(dict.fromkeys(sections.values())) + ["Other"]
-    project = tuple(Node(name, children=tuple(Node(e.name, e.summary, e) for e in by_section[name]))
-                    for name in order if name in by_section)
+    by_name = {e.name: e for e in entries()}
+    project = tuple(Node(section, children=tuple(Node(n, by_name[n].summary, by_name[n]) for n in names
+                                                 if n in by_name))
+                    for section, names in SECTIONS.items())
     top = [Node("project", "the project: every call a script can make", children=project)]
     for kind, (summary, _) in MEMBERS.items():
         top.append(Node(kind, summary, children=tuple(Node(e.name, e.summary, e) for e in members(kind))))
