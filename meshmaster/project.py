@@ -1993,61 +1993,39 @@ class Project:
         self._commit(before)
         return made
 
-    def _set_hidden(self, items, hidden):
-        models, planes, groups = self._split_items(items, "hide" if hidden else "show")
-        for model in self._models_in(models, groups):
-            model.hidden = hidden
-        for plane in planes:
-            plane.hidden = hidden
-        self._display_change()
+    def set_appearance(self, items: Optional[Items] = None, visible: Optional[bool] = None,
+                       wireframe: Optional[bool] = None) -> None:
+        """Change how models, planes and groups are drawn in the 3D view.
 
-    def hide(self, items: Optional[Items] = None) -> None:
-        """Hide models, planes and groups in the 3D view.
-
-        Display state: it is saved with the project but is not an undo step.
+        Only the settings given are changed; the rest are left as they are. Display state: it is saved with the
+        project but is not an undo step. More settings can be added here in the same way.
 
         Args:
             items: a model, plane or group, a name or pattern, or a list of them; None: the selection.
+            visible: False to hide them, True to show them again.
+            wireframe: True to draw models as wireframe (edges only), False for shaded. Planes have none.
 
         Raises:
-            ValueError: when nothing is given and nothing is selected.
+            ValueError: when no setting is given, or nothing is given and nothing is selected.
+            ValueError: when `wireframe` is given for a plane.
 
         Example:
-            project.hide("Block")
+            project.set_appearance("peg*", visible=False)
+            project.set_appearance("Block", wireframe=True)
         """
-        self._set_hidden(items, True)
-
-    def show(self, items: Optional[Items] = None) -> None:
-        """Show models, planes and groups in the 3D view that were hidden.
-
-        Display state: it is saved with the project but is not an undo step.
-
-        Args:
-            items: a model, plane or group, a name or pattern, or a list of them; None: the selection.
-
-        Raises:
-            ValueError: when nothing is given and nothing is selected.
-        """
-        self._set_hidden(items, False)
-
-    def set_wireframe(self, items: Optional[Items] = None, wireframe: bool = True) -> None:
-        """Show models as wireframe (edges only) or shaded.
-
-        Display state: it is saved with the project but is not an undo step.
-
-        Args:
-            items: a model or group, a name or pattern, or a list of them; None: the selection.
-            wireframe: True for wireframe, False for shaded.
-
-        Raises:
-            ValueError: when nothing is given and nothing is selected.
-            ValueError: when a plane is given (a plane has no wireframe).
-        """
+        if visible is None and wireframe is None:
+            raise ValueError("Say what to change: visible=True or False, or wireframe=True or False.")
         models, planes, groups = self._split_items(items, "change")
-        if planes:
-            raise ValueError("A plane has no wireframe; give models or groups.")
+        if planes and wireframe is not None:
+            raise ValueError("A plane has no wireframe; give models or groups for wireframe.")
         for model in self._models_in(models, groups):
-            model.wireframe = bool(wireframe)
+            if visible is not None:
+                model.hidden = not visible
+            if wireframe is not None:
+                model.wireframe = bool(wireframe)
+        if visible is not None:
+            for plane in planes:
+                plane.hidden = not visible
         self._display_change()
 
     def rename(self, item: Item, name: str) -> None:

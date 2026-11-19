@@ -95,7 +95,7 @@ def test_a_change_marks_the_project_unsaved_and_saving_clears_it(window, tmp_pat
     window.save_project_to(str(tmp_path / "work.meshmaster"))
     assert window.project.dirty is False
 
-    window.project.hide(window.project.models[0])
+    window.project.set_appearance(window.project.models[0], visible=False)
 
     assert window.project.dirty is True
 

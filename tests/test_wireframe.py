@@ -72,7 +72,7 @@ def test_wireframe_on_a_selected_group_switches_all_its_members_and_the_group_ro
 
 
 def test_wireframe_is_saved_with_the_project(window, tmp_path):
-    window.project.set_wireframe(window.project.models[1], True)
+    window.project.set_appearance(window.project.models[1], wireframe=True)
     path = tmp_path / "wire.meshmaster"
     window.save_project_to(str(path))
 
@@ -97,8 +97,8 @@ def test_a_boolean_of_wireframe_models_gives_a_wireframe_result():
     project.select([second])
     project.translate(x=10)
     project.select([first, second])
-    project.set_wireframe(first, True)
-    project.set_wireframe(second, True)
+    project.set_appearance(first, wireframe=True)
+    project.set_appearance(second, wireframe=True)
 
     result = project.boolean("union")
 
@@ -125,7 +125,7 @@ def test_a_boolean_of_mixed_models_gives_a_shaded_result():
     project.select([second])
     project.translate(x=10)
     project.select([first, second])
-    project.set_wireframe(first, True)
+    project.set_appearance(first, wireframe=True)
 
     result = project.boolean("union")
 
@@ -140,7 +140,7 @@ def test_wireframe_does_not_change_the_geometry_or_the_exported_file(tmp_path):
     project.export_stl(shaded_path)
     triangles = box.mesh.triangles.copy()
 
-    project.set_wireframe(box, True)
+    project.set_appearance(box, wireframe=True)
     wire_path = tmp_path / "wire.stl"
     project.export_stl(wire_path)
 

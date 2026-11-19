@@ -152,7 +152,7 @@ def test_a_typed_turn_goes_about_the_origin_when_chosen(shown):
 
 def test_picking_a_corner_ignores_the_pick_filter_and_does_not_change_the_selection(shown):
     window, project, box, plane = shown
-    project.hide(plane)
+    project.set_appearance(plane, visible=False)
     window.refresh()
     window.viewport.set_pick_filter("planes")  # would pick nothing on the box
     window.transform_panel.pivot_buttons["picked"].click()
@@ -168,7 +168,7 @@ def test_picking_a_face_gives_its_middle_and_a_plane_its_origin(shown):
     window.transform_panel.pivot_buttons["picked"].click()
     click(window.viewport, (0.1, 0.1, 2))  # the plane is in front of the box
     assert window.transform_panel.pivot_label.text().startswith(f"Origin of {plane.base}")
-    project.hide(plane)
+    project.set_appearance(plane, visible=False)
     window.refresh()
     window.transform_panel.pivot_buttons["picked"].click()
     click(window.viewport, (0.1, 0.1, 1))
@@ -177,7 +177,7 @@ def test_picking_a_face_gives_its_middle_and_a_plane_its_origin(shown):
 
 def test_ctrl_click_on_a_model_gives_its_middle(shown):
     window, project, box, plane = shown
-    project.hide(plane)
+    project.set_appearance(plane, visible=False)
     window.refresh()
     window.transform_panel.pivot_buttons["picked"].click()
     click(window.viewport, (0.1, 0.1, 1), Qt.ControlModifier)

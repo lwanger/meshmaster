@@ -86,9 +86,9 @@ def test_every_model_drawn_is_clipped(scene):
 def test_a_model_shown_again_after_being_hidden_is_clipped(scene):
     window, project, box, low, _ = scene
     project.toggle_section(low)
-    project.hide(box)
+    project.set_appearance(box, visible=False)
     window.refresh()
-    project.show(box)
+    project.set_appearance(box, visible=True)
     window.refresh()
     assert len(window.viewport.section_clipping_planes(box)) == 1
 
@@ -346,7 +346,7 @@ def test_a_plane_that_misses_a_model_gives_it_no_cap(scene):
 def test_a_wireframe_or_hidden_model_is_not_capped(scene):
     window, project, box, low, _ = scene
     project.toggle_section(low)
-    project.set_wireframe(box, True)
+    project.set_appearance(box, wireframe=True)
     window.refresh()
     assert window.viewport.section_caps(box) == []
 

@@ -218,7 +218,7 @@ def test_subtract_rows_get_keep_and_cut_away_labels_and_colors(window):
 
 
 def test_a_wireframe_model_is_labeled_wire(window):
-    window.project.set_wireframe(window.project.models[1], True)
+    window.project.set_appearance(window.project.models[1], wireframe=True)
     window.refresh()
 
     assert [window.model_list.row_labels(i) for i in range(2)] == [[], ["wire"]]
@@ -470,7 +470,7 @@ def test_shift_h_shows_only_the_selection_models_and_planes(project, make_window
 
 
 def test_show_only_shows_a_selected_model_that_was_hidden(window):
-    window.project.hide(window.project.models[1])
+    window.project.set_appearance(window.project.models[1], visible=False)
     window.click_row(1)
 
     window.show_only_action.trigger()

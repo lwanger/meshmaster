@@ -30,7 +30,7 @@ def window(qapp):
 def test_the_viewport_draws_every_visible_model(window):
     assert window.viewport.drawn_model_count() == 3
 
-    window.project.hide(window.project.models[1])
+    window.project.set_appearance(window.project.models[1], visible=False)
     window.refresh()
 
     assert window.viewport.drawn_model_count() == 2
@@ -145,13 +145,13 @@ def test_hiding_and_showing_models_does_not_move_the_camera(qapp):
     QApplication.processEvents()
     before = window.viewport.camera_position
 
-    window.project.hide(window.project.models[0])
+    window.project.set_appearance(window.project.models[0], visible=False)
     window.refresh()
     hidden = window.viewport.camera_position
     assert np.allclose(before[0], hidden[0])
     assert np.allclose(before[1], hidden[1])
 
-    window.project.show(window.project.models[0])
+    window.project.set_appearance(window.project.models[0], visible=True)
     window.refresh()
     shown = window.viewport.camera_position
     assert np.allclose(before[0], shown[0])
@@ -205,9 +205,9 @@ def test_hiding_every_model_then_showing_one_does_not_move_the_camera(qapp):
     before = window.viewport.camera_position
 
     for model in list(window.project.models):
-        window.project.hide(model)
+        window.project.set_appearance(model, visible=False)
     window.refresh()
-    window.project.show(window.project.models[0])
+    window.project.set_appearance(window.project.models[0], visible=True)
     window.refresh()
 
     after = window.viewport.camera_position

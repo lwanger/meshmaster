@@ -2,8 +2,8 @@
 run it, look at the result, undo, change the code, run again. A list of every call is below the code."""
 from PySide6.QtCore import QEvent, QRect, QSize, Qt
 from PySide6.QtGui import QColor, QFontDatabase, QKeySequence, QPainter, QTextCursor
-from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
-                               QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QWidget)
+from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,
+                               QPlainTextEdit, QPushButton, QScrollArea, QTreeWidget, QTreeWidgetItem, QWidget)
 
 from meshmaster import script_help, theme
 from meshmaster.operation_panels import _Panel
@@ -152,6 +152,26 @@ class EnterField(QLineEdit):
         return super().event(event)
 
 
+class OutputBox(QPlainTextEdit):
+    """What a run printed, or said: read-only, a few lines high, and it scrolls."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setReadOnly(True)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setMaximumHeight(100)
+        self.setMinimumHeight(40)
+        self.setLineWrapMode(QPlainTextEdit.WidgetWidth)
+        self.setStyleSheet(theme.hint_style())
+
+    def setText(self, text):
+        self.setPlainText(text)
+        self.verticalScrollBar().setValue(self.verticalScrollBar().maximum())  # the newest output is in view
+
+    def text(self):
+        return self.toPlainText()
+
+
 class LineHistory(EnterField):
     """A one-line box that remembers what was run: Up goes back through the lines, Down forward."""
 
@@ -222,36 +242,34 @@ class ScriptPanel(_Panel):
         self.line_input.returnPressed.connect(self.run_line)
         self.layout_.addWidget(self.line_input)
 
-        self.note = QLabel("")
-        self.note.setWordWrap(True)
-        self.note.setStyleSheet(theme.hint_style())
+        self.note = OutputBox()
         self.layout_.addWidget(self.note)
         self.layout_.addWidget(self.status)
 
-        self.layout_.addWidget(QLabel("Calls you can use (double-click to put one in the code)"))
+        self.layout_.addWidget(QLabel("Help: calls and objects (double-click to put one in the code)"))
         self.help_filter = EnterField()
-        self.help_filter.setPlaceholderText("Type to filter, for example: fillet")
+        self.help_filter.setPlaceholderText("Filter by any word, for example: hide, fillet, wireframe")
         self.help_filter.setClearButtonEnabled(True)
-        self.help_list = QListWidget()
-        self.help_list.setMinimumHeight(130)
-        self.help_list.setMaximumHeight(170)
+        self.help_tree = QTreeWidget()
+        self.help_tree.setHeaderHidden(True)
+        self.help_tree.setMinimumHeight(80)
+        self.help_tree.setMaximumHeight(140)
         self.help_detail = QLabel("")
         self.help_detail.setWordWrap(True)
         self.help_detail.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.help_detail.setAlignment(Qt.AlignTop | Qt.AlignLeft)
         self.help_detail.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(self.help_filter)
-        self.layout_.addWidget(self.help_list)
+        self.layout_.addWidget(self.help_tree)
         self.help_scroll = QScrollArea()
         self.help_scroll.setWidgetResizable(True)
         self.help_scroll.setFrameShape(QFrame.NoFrame)
-        self.help_scroll.setMinimumHeight(90)
-        self.help_scroll.setMaximumHeight(200)
+        self.help_scroll.setMinimumHeight(150)
         self.help_scroll.setWidget(self.help_detail)
-        self.layout_.addWidget(self.help_scroll)
-        self._shown = []
+        self.layout_.addWidget(self.help_scroll, 1)
         self.help_filter.textChanged.connect(self._filter_help)
-        self.help_list.currentRowChanged.connect(self._show_help)
-        self.help_list.itemDoubleClicked.connect(lambda _item: self.insert_selected_call())
+        self.help_tree.currentItemChanged.connect(lambda item, _old: self._show_help(item))
+        self.help_tree.itemDoubleClicked.connect(lambda item, _column: self._double_clicked(item))
         self._filter_help("")
 
         self.run_button.clicked.connect(lambda _c=False: self.run())
@@ -409,22 +427,46 @@ class ScriptPanel(_Panel):
     # ---- the list of calls -------------------------------------------------------
 
     def _filter_help(self, text):
-        self._shown = script_help.search(text)
-        self.help_list.clear()
-        for entry in self._shown:
-            self.help_list.addItem(entry.name)
-        self.help_detail.setText("" if self._shown else "No call matches.")
+        """Show the help tree for what is typed: any word of a call's help text counts, not only its name."""
+        filtering = bool(text.split())
+        nodes = script_help.tree(text)
+        self.help_tree.clear()
 
-    def _show_help(self, row):
-        if not 0 <= row < len(self._shown):
-            return
-        entry = self._shown[row]
-        self.help_detail.setText(script_help.describe(entry))
+        def add(parent, node):
+            item = QTreeWidgetItem([node.label])
+            item.setData(0, Qt.UserRole, node.entry)
+            if node.summary and node.entry is None:
+                item.setToolTip(0, node.summary)
+            elif node.entry is not None:
+                item.setToolTip(0, node.entry.summary)
+            (parent.addChild if parent is not None else self.help_tree.addTopLevelItem)(item)
+            for child in node.children:
+                add(item, child)
+            if filtering and node.children:
+                item.setExpanded(True)
+
+        for node in nodes:
+            add(None, node)
+        self.help_detail.setText("" if nodes else "No help matches those words.")
+
+    def _show_help(self, item):
+        entry = item.data(0, Qt.UserRole) if item is not None else None
+        if entry is not None:
+            self.help_detail.setText(script_help.describe(entry))
+        elif item is not None:
+            self.help_detail.setText(item.toolTip(0))
+
+    def _double_clicked(self, item):
+        if item.data(0, Qt.UserRole) is not None:
+            self.insert_selected_call()
+        else:
+            item.setExpanded(not item.isExpanded())
 
     def insert_selected_call(self):
-        """Put the chosen call in the code, where the cursor is."""
-        row = self.help_list.currentRow()
-        if not 0 <= row < len(self._shown):
+        """Put the chosen call or member in the code, where the cursor is. A branch has nothing to put."""
+        item = self.help_tree.currentItem()
+        entry = item.data(0, Qt.UserRole) if item is not None else None
+        if entry is None or not script_help.snippet(entry):
             return
-        self.editor.insertPlainText(script_help.snippet(self._shown[row]))
+        self.editor.insertPlainText(script_help.snippet(entry))
         self.editor.setFocus()

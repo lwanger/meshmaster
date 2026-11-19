@@ -67,30 +67,36 @@ def test_duplicating_a_group_makes_a_new_group_of_copies_and_can_name_it():
     assert len(project.groups) == 2 and len(project.models) == 5
 
 
-def test_hide_and_show_take_models_planes_groups_patterns_and_the_selection():
+def test_set_appearance_sets_visibility_and_wireframe_for_models_planes_groups_and_patterns():
     project = scene()
-    project.hide("peg*")
+    project.set_appearance("peg*", visible=False)
     assert [m.visible for m in project.models] == [False, False, True]
-    project.show("pegs")
-    assert all(m.visible for m in project.models)
-    project.hide("cut")
+    project.set_appearance("pegs", visible=True, wireframe=True)
+    assert [m.visible for m in project.models] == [True, True, True]
+    assert [m.wireframe for m in project.models] == [True, True, False]
+    project.set_appearance("cut", visible=False)
     assert project.planes[0].hidden
     project.select(["base"])
-    project.hide()
+    project.set_appearance(visible=False)  # the selection
     assert not project.get("base").visible
-    for old in ("set_plane_hidden", "set_planes_hidden"):
-        assert not hasattr(Project, old)
-
-
-def test_wireframe_takes_models_groups_and_patterns():
-    project = scene()
-    project.set_wireframe("peg*")
-    assert [m.wireframe for m in project.models] == [True, True, False]
-    project.set_wireframe("pegs", False)
-    assert not any(m.wireframe for m in project.models)
-    project.set_wireframe(project.find(name="base"), wireframe=True)
+    project.set_appearance(project.find(name="base"), wireframe=True)
     assert project.get("base").wireframe
-    assert not hasattr(Project, "set_group_wireframe")
+
+
+def test_set_appearance_leaves_alone_what_is_not_given_and_needs_something_to_change():
+    project = scene()
+    project.set_appearance("base", wireframe=True)
+    project.set_appearance("base", visible=False)
+    assert project.get("base").wireframe and not project.get("base").visible
+    with pytest.raises(ValueError, match="visible"):
+        project.set_appearance("base")
+    with pytest.raises(ValueError, match="wireframe"):
+        project.set_appearance("cut", wireframe=True)  # a plane has no wireframe
+
+
+def test_the_old_display_calls_are_gone():
+    for old in ("hide", "show", "set_wireframe", "set_plane_hidden", "set_planes_hidden", "set_group_wireframe"):
+        assert not hasattr(Project, old)
 
 
 def test_rename_takes_a_model_plane_or_group_and_is_one_undo_step():

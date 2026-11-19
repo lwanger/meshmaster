@@ -45,17 +45,17 @@ def test_hiding_a_model_keeps_its_geometry(tmp_path):
     project, first, second = two_model_project(tmp_path)
     before = first.triangles.copy()
 
-    project.hide(first)
+    project.set_appearance(first, visible=False)
 
     assert first.hidden is True
     assert np.array_equal(first.triangles, before)
-    project.show(first)
+    project.set_appearance(first, visible=True)
     assert first.hidden is False
 
 
 def test_selection_and_hidden_state_are_saved_in_the_project(tmp_path):
     project, first, second = two_model_project(tmp_path)
-    project.hide(first)
+    project.set_appearance(first, visible=False)
     project.select([second])
     path = tmp_path / "p.meshproj"
     project.save(path)

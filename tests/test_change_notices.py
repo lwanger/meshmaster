@@ -29,7 +29,7 @@ def test_each_kind_of_change_is_announced():
     assert notes == [{"selection"}]
     notes.clear()
 
-    project.hide(box)
+    project.set_appearance(box, visible=False)
     assert notes == [{"display"}]
     notes.clear()
 
@@ -84,7 +84,7 @@ def test_a_change_made_straight_on_the_project_reaches_the_window_once(window, m
 
     box = window.project.add_shape("box")  # as a script would: not through the window
     window.project.select([box])
-    window.project.hide(box)
+    window.project.set_appearance(box, visible=False)
     assert refreshes == []  # nothing yet: the window waits until the change is over
     QApplication.processEvents()
 

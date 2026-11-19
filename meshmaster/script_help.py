@@ -219,10 +219,119 @@ def _without_first(function):
     return str(inspect.Signature(parameters))
 
 
+MEMBERS = {
+    "model": ("A model: what a script can read from one (get it from add_shape, find, get, ...). Change it with "
+              "calls on project.", [
+        ("name", "text", "its name; change it with project.rename"),
+        ("size", "(x, y, z) numbers", "width, depth and height of the box around it, in the project unit"),
+        ("center", "(x, y, z) numbers", "the middle of the box around it"),
+        ("bounds", "two (x, y, z) points", "the corners of the box around it: lowest, then highest"),
+        ("volume", "number", "the volume it encloses, in the project unit cubed"),
+        ("triangle_count", "whole number", "how many triangles its surface has"),
+        ("hidden", "true or false", "True when it is hidden; change it with project.set_appearance"),
+        ("visible", "true or false", "True when it is shown (the opposite of hidden)"),
+        ("wireframe", "true or false", "True when it is drawn as a wireframe; change it with project.set_appearance"),
+        ("mesh", "a Mesh", "its triangles: mesh.vertices and mesh.triangles, as numpy arrays"),
+    ]),
+    "plane": ("A plane: a cutting plane, section or mirror.", [
+        ("name", "text", "its name; change it with project.rename"),
+        ("origin", "(x, y, z) numbers", "a point on the plane"),
+        ("normal", "(x, y, z) numbers", "the direction the plane faces, as a unit vector"),
+        ("hidden", "true or false", "True when it is hidden; change it with project.set_appearance"),
+        ("section", '"off", "front" or "back"', "which side a section view hides; see project.set_section"),
+    ]),
+    "group": ("A group of models.", [
+        ("name", "text", "its name; change it with project.rename"),
+        ("members", "a list of models", "the models in it"),
+        ("size", "(x, y, z) numbers", "width, depth and height of the box around all its models"),
+        ("center", "(x, y, z) numbers", "the middle of the box around all its models"),
+        ("bounds", "two (x, y, z) points", "the corners of the box around all its models"),
+    ]),
+}
+
+
+def members(kind):
+    """Entries for what a script can read from a model, plane or group: ("size", "center", ...)."""
+    return [Entry(name, f"{kind}.{name}", summary, "", returns=type_words)
+            for name, type_words, summary in MEMBERS[kind][1]]
+
+
+def _text_of(entry):
+    """Everything the help says about an entry, lowercased, for the filter to look in."""
+    params = " ".join(f"{n} {k} {d}" for n, k, d in entry.params)
+    described = " ".join((entry.args or {}).values())
+    return " ".join([entry.name, entry.call, entry.summary, entry.detail, params, described, entry.returns,
+                     " ".join(entry.raises), entry.example]).lower()
+
+
+def matches(entry, text):
+    """True when every word typed is somewhere in the entry's help text (name, summary, parameters, returns...)."""
+    haystack = _text_of(entry)
+    return all(word in haystack for word in text.lower().split())
+
+
+def _rank(entry, text):
+    first = text.lower().split()[0] if text.split() else ""
+    return (0 if entry.name.lower() == first else 1 if first and first in entry.name.lower() else 2, entry.name)
+
+
 def search(text):
-    """The entries whose name or summary has every word typed, ignoring case; all of them for no text."""
-    words = text.lower().split()
-    return [e for e in entries() if all(w in f"{e.name} {e.summary}".lower() for w in words)]
+    """The calls whose help text has every word typed, anywhere in it, ignoring case: name matches first. All of
+    them for no text."""
+    found = [e for e in entries() if matches(e, text)]
+    return found if not text.split() else sorted(found, key=lambda e: _rank(e, text))
+
+
+@dataclass(frozen=True)
+class Node:
+    """A line of the help tree: a branch (children) or a leaf (an entry)."""
+    label: str
+    summary: str = ""
+    entry: Entry = None
+    children: tuple = ()
+
+
+def _sections():
+    """{call name: the ## heading of docs/scripts.md it is under}."""
+    try:
+        text = DOC.read_text(encoding="utf-8")
+    except OSError:
+        return {}
+    found, section = {}, "Other"
+    for line in text.splitlines():
+        if line.startswith("## "):
+            section = line[3:].strip()
+        elif line.startswith("### "):
+            found[line[4:].strip()] = section
+    return found
+
+
+def tree(text=""):
+    """The help as a tree: About scripts, then project (its calls in sections), model, plane and group (what can
+    be read from each). With text, only the leaves whose help text has every word, and the branches above them."""
+    sections = _sections()
+    everything = entries()
+    about, calls = everything[0], everything[1:]
+    by_section = {}
+    for entry in calls:
+        by_section.setdefault(sections.get(entry.name, "Other"), []).append(entry)
+    order = list(dict.fromkeys(sections.values())) + ["Other"]
+    project = tuple(Node(name, children=tuple(Node(e.name, e.summary, e) for e in by_section[name]))
+                    for name in order if name in by_section)
+    top = [Node("About scripts", about.summary, about),
+           Node("project", "the project: every call a script can make", children=project)]
+    for kind, (summary, _) in MEMBERS.items():
+        top.append(Node(kind, summary, children=tuple(Node(e.name, e.summary, e) for e in members(kind))))
+    if not text.split():
+        return top
+
+    def prune(node):
+        if node.entry is not None:
+            return node if matches(node.entry, text) else None
+        kept = tuple(k for k in (prune(c) for c in node.children) if k is not None)
+        return Node(node.label, node.summary, None, kept) if kept else None
+
+    return [k for k in (prune(n) for n in top) if k is not None]
 
 
 def snippet(entry):

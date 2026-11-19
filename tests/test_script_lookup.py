@@ -123,9 +123,9 @@ def test_calls_that_take_models_accept_names(project):
     project.rename("ball", "sphere one")
     assert project.models[1].name == "sphere one"
     assert project.is_watertight("base")
-    project.hide("base")
+    project.set_appearance("base", visible=False)
     assert project.models[0].hidden
-    project.show(project.models[0])
+    project.set_appearance(project.models[0], visible=True)
     copies = project.duplicate(["sphere one"])
     assert names(copies) == ["sphere one copy"]
     project.delete(copies)

@@ -11,7 +11,7 @@ def test_a_model_knows_whether_it_is_visible_and_the_project_whether_it_is_selec
     b = project.add_shape("box", name="b")
     project.select([a])
     assert a.visible and project.is_selected(a) and not project.is_selected("b")
-    project.hide(b)
+    project.set_appearance(b, visible=False)
     assert not b.visible
 
 

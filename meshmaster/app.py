@@ -1420,7 +1420,7 @@ class MainWindow(QMainWindow):
     def _set_selection_wireframe(self, on):
         """Show the selected models as a wireframe (on) or shaded (off)."""
         for model in list(self.project.selection):
-            self.project.set_wireframe(model, on)
+            self.project.set_appearance(model, wireframe=on)
         self.refresh()
 
     def _toggle_selection_wireframe(self):

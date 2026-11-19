@@ -594,11 +594,11 @@ class ModelList(QWidget):
     def set_hidden(self, models, planes, hide):
         for model in models:
             if hide:
-                self.project.hide(model)
+                self.project.set_appearance(model, visible=False)
             else:
-                self.project.show(model)
+                self.project.set_appearance(model, visible=True)
         if planes:
-            (self.project.hide if hide else self.project.show)(planes)
+            self.project.set_appearance(planes, visible=not hide)
 
     # ---- renaming
 

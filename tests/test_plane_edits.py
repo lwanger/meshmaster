@@ -57,7 +57,7 @@ def test_hiding_a_plane_is_not_an_undo_step(window):
     plane = window.project.planes[0]
     steps = len(window.project._undo)
 
-    window.project.hide(plane)
+    window.project.set_appearance(plane, visible=False)
 
     assert plane.hidden is True
     assert len(window.project._undo) == steps  # display changes are never undo steps

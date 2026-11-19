@@ -117,9 +117,9 @@ def test_display_changes_are_never_undo_steps():
     plane = project.add_plane("z", 0)
     steps = len(project._undo)
 
-    project.hide(box)
-    project.set_wireframe(box, True)
-    project.hide([plane])
+    project.set_appearance(box, visible=False)
+    project.set_appearance(box, wireframe=True)
+    project.set_appearance([plane], visible=False)
 
     assert len(project._undo) == steps
     assert project.dirty
@@ -132,7 +132,7 @@ def test_display_changes_are_never_undo_steps():
 def test_array_copies_keep_wireframe_and_join_the_group():
     project = Project.new()
     box = project.add_shape("box")
-    project.set_wireframe(box, True)
+    project.set_appearance(box, wireframe=True)
     group = project.group([box])
     project.select([box])
 

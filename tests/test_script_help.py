@@ -117,3 +117,74 @@ def test_describe_uses_the_docstring_sections_when_a_call_has_them(monkeypatch):
                               args={"size": "how big"}, raises=("ValueError: if zero.",))
     text = script_help.describe(entry)
     assert "size (number): how big" in text and "Raises:\n    ValueError: if zero." in text
+
+
+# ---- the tree, and a filter that reads the whole help text
+
+def labels(nodes):
+    return [n.label for n in nodes]
+
+
+def leaves(nodes):
+    for node in nodes:
+        if node.entry is not None:
+            yield node
+        yield from leaves(node.children)
+
+
+def test_the_top_of_the_tree_is_about_then_the_objects_a_script_works_with():
+    top = script_help.tree()
+    assert labels(top) == ["About scripts", "project", "model", "plane", "group"]
+    assert top[0].entry.name == "About scripts" and not top[0].children
+
+
+def test_project_holds_every_call_once_in_sections_taken_from_the_doc():
+    project = script_help.tree()[1]
+    assert "Selecting" in labels(project.children) and "Making models" in labels(project.children)
+    names = [n.entry.name for n in leaves(project.children)]
+    assert sorted(names) == sorted(e.name for e in script_help.entries() if e.name != "About scripts")
+    assert len(names) == len(set(names))
+
+
+def test_model_plane_and_group_list_what_can_be_read_from_them():
+    top = {n.label: n for n in script_help.tree()}
+    model = {n.entry.name: n.entry for n in leaves(top["model"].children)}
+    assert {"name", "size", "center", "bounds", "volume", "triangle_count", "hidden", "visible",
+            "wireframe"} <= set(model)
+    assert model["size"].call == "model.size" and model["size"].returns and model["size"].summary
+    assert {"name", "origin", "normal"} <= {n.entry.name for n in leaves(top["plane"].children)}
+    assert {"name", "members", "size", "center", "bounds"} <= {n.entry.name for n in leaves(top["group"].children)}
+
+
+def test_every_listed_member_exists_on_the_real_object():
+    from meshmaster.project import Project
+
+    project = Project.new()
+    box = project.add_shape("box")
+    plane = project.add_plane("x", 0.0)
+    group = project.group([box])
+    real = {"model": box, "plane": plane, "group": group}
+    for node in script_help.tree()[2:]:
+        for leaf in leaves(node.children):
+            assert hasattr(real[node.label], leaf.entry.name), f"{node.label}.{leaf.entry.name}"
+
+
+def test_the_filter_finds_a_word_anywhere_in_the_help_text_not_only_the_name():
+    found = [e.name for e in script_help.search("hide")]
+    assert "set_appearance" in found
+    assert "set_appearance" in [e.name for e in script_help.search("wireframe")]
+    assert "split" in [e.name for e in script_help.search("pegs dovetail")]  # every word, anywhere
+
+
+def test_a_name_match_comes_before_a_match_in_the_text():
+    found = [e.name for e in script_help.search("fillet")]
+    assert found[0] == "fillet"
+
+
+def test_filtering_the_tree_keeps_matching_leaves_and_the_branches_above_them():
+    top = script_help.tree("wireframe")
+    assert "project" in labels(top) and "model" in labels(top)
+    assert "plane" not in labels(top)
+    names = {n.entry.name for n in leaves(top)}
+    assert "set_appearance" in names and "wireframe" in names and "fillet" not in names
+    assert script_help.tree("zzzzqq") == []

@@ -66,11 +66,11 @@ def test_a_selection_change_recolors_the_drawn_model_without_making_it_again(sce
 
 def test_hiding_removes_a_drawn_model_and_showing_it_again_reuses_its_drawing(scene, builds):
     window, project, sphere, box = scene
-    project.hide(sphere)
+    project.set_appearance(sphere, visible=False)
     window.refresh()
     assert window.viewport.drawn_model_count() == 1
 
-    project.show(sphere)
+    project.set_appearance(sphere, visible=True)
     window.refresh()
     assert window.viewport.drawn_model_count() == 2
     assert builds == []

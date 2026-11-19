@@ -28,7 +28,7 @@ project.boolean("difference")
 
 In the window, the **Scripts** menu has:
 - **Run script**: choose one stored in the project. One undo step.
-- **New script...** and **Edit script**: open the **Script** tool in the right panel (also on the tool rail). It has the code, **Save**, **Save as...**, **Run**, **Undo** and **Close**, and stays open while you work: run, look, undo, change, run again. A failed run says what went wrong and which line. Under the code is a box that runs one line (Enter; Up and Down bring back earlier lines), and shows the value of an expression such as `project.find()`. Below that is a list of every call: type to filter it, click one to see its parameters with their types, what it returns and an example, double-click to put it in the code. The first entry, **About scripts**, explains where `project` comes from, names, `on=`, return values and errors. **Delete script** removes a stored one.
+- **New script...** and **Edit script**: open the **Script** tool in the right panel (also on the tool rail). It has the code, **Save**, **Save as...**, **Run**, **Undo** and **Close**, and stays open while you work: run, look, undo, change, run again. A failed run says what went wrong and which line. Under the code is a box that runs one line (Enter; Up and Down bring back earlier lines), and shows the value of an expression such as `project.find()`. Below that is the help, as a tree: **project** (every call, in sections), **model**, **plane** and **group** (what a script can read from each), and **About scripts**. Type any word in the filter (for example `hide` or `wireframe`) to find it anywhere in the help text, not only in names. Click a call to see its parameters with their types, what it returns and an example; double-click to put it in the code. What a script prints appears in a box under the editor, which scrolls. **Delete script** removes a stored one.
 - **Import script...**: keep a `.py` file in the project. The folder `examples/scripts` has some to try (a block with a hole, a spiral stair, a split with pegs).
 - **Export script**: write a stored script as a standalone file.
 
@@ -66,7 +66,7 @@ Wherever a script takes a model, plane or group, a name string works. A string t
 ## Same words, same meaning
 
 - `on=` names what to act on, for calls that take numbers or options first: the transforms, `array`, `array_around`, `mirror`, `boolean`, `split`, `lay_flat`, `center_on_origin`, `export_stl`. Without it they act on the selection.
-- `items` is the first parameter of the calls whose whole job is to act on things (`select`, `delete`, `duplicate`, `hide`, `show`, `set_wireframe`, `group`, `ungroup`). Without it they act on the selection.
+- `items` is the first parameter of the calls whose whole job is to act on things (`select`, `delete`, `duplicate`, `set_appearance`, `group`, `ungroup`). Without it they act on the selection.
 - `about` is where a turn or scale, or an array's axis, is centered: `None` or `"middle"` (the middle of what is acted on), `"origin"` (0, 0, 0), or a point `(x, y, z)`.
 - `name` names what a call makes; a number is added when the name is taken.
 - `count` is how many in all, including the original. For `array` it is a number (along x) or `(x, y, z)`.
@@ -305,13 +305,8 @@ Each heading is a call on `project`.
 
 ## Display
 
-### hide
-`project.hide(items=None)` : hide models, planes or groups (the selection by default); `project.show(items=None)` shows them again. Not undo steps.
-
-
-### set_wireframe
-`project.set_wireframe(items=None, wireframe=True)` : show models or groups as a wireframe, or shaded with `wireframe=False`.
-
+### set_appearance
+`project.set_appearance(items=None, visible=None, wireframe=None)` : change how models, planes or groups are drawn. Only the settings given change: `visible=False` hides, `visible=True` shows, `wireframe=True` draws edges only (not for planes). Not an undo step. New drawing settings will be added here.
 
 ### set_section
 `project.set_section(plane, side)` : hide one side of a plane in the view (`"front"` or `"back"`).

@@ -257,24 +257,53 @@ def test_ctrl_z_in_the_editor_undoes_typing_not_the_project(window, panel):
     assert panel.editor.toPlainText() == "abc" and len(window.project.models) == 1
 
 
-# ---- the help list
+# ---- the help tree
 
-def test_the_help_list_shows_every_call_and_filters_as_you_type(window, panel):
-    from meshmaster import script_help
+def top_labels(panel):
+    tree = panel.help_tree
+    return [tree.topLevelItem(i).text(0) for i in range(tree.topLevelItemCount())]
 
-    assert panel.help_list.count() == len(script_help.entries())
-    panel.help_filter.setText("fillet")
-    shown = [panel.help_list.item(i).text() for i in range(panel.help_list.count())]
-    assert any("fillet" in t for t in shown) and len(shown) < len(script_help.entries())
+
+def leaf(panel, label):
+    """The tree item for a call or member, found by its text, expanding what is above it."""
+    from PySide6.QtWidgets import QTreeWidgetItemIterator
+
+    it = QTreeWidgetItemIterator(panel.help_tree)
+    while it.value():
+        item = it.value()
+        if item.childCount() == 0 and item.text(0) == label:
+            return item
+        it += 1
+    raise AssertionError(f"no {label} in the help tree")
+
+
+def test_the_help_tree_has_about_then_project_model_plane_and_group_closed_at_first(window, panel):
+    assert top_labels(panel) == ["About scripts", "project", "model", "plane", "group"]
+    assert not panel.help_tree.topLevelItem(1).isExpanded()
+
+
+def test_filtering_reads_the_whole_help_text_and_opens_the_branches(window, panel):
+    panel.help_filter.setText("hide")
+    item = leaf(panel, "set_appearance")
+    assert item.parent().parent().isExpanded() and item.parent().isExpanded()
+    panel.help_filter.setText("wireframe")
+    assert {"project", "model"} <= set(top_labels(panel)) and "plane" not in top_labels(panel)
+    panel.help_filter.setText("zzzzqq")
+    assert top_labels(panel) == [] and "No help matches" in panel.help_detail.text()
     panel.help_filter.setText("")
-    assert panel.help_list.count() == len(script_help.entries())
+    assert top_labels(panel) == ["About scripts", "project", "model", "plane", "group"]
 
 
 def test_choosing_a_call_shows_its_parameters_and_what_it_does(window, panel):
     panel.help_filter.setText("array_around")
-    panel.help_list.setCurrentRow(0)
+    panel.help_tree.setCurrentItem(leaf(panel, "array_around"))
     text = panel.help_detail.text()
-    assert "project.array_around(" in text and "axis" in text and "rise" in text and "turned about an axis" in text
+    assert "project.array_around(" in text and "axis" in text and "rise" in text and "Args:" in text
+
+
+def test_choosing_a_member_of_a_model_shows_what_it_is(window, panel):
+    panel.help_tree.setCurrentItem(leaf(panel, "triangle_count"))
+    assert "model.triangle_count" in panel.help_detail.text() and "triangles" in panel.help_detail.text()
 
 
 def test_double_clicking_a_call_puts_it_in_the_editor_where_the_cursor_is(window, panel):
@@ -283,9 +312,33 @@ def test_double_clicking_a_call_puts_it_in_the_editor_where_the_cursor_is(window
     cursor.movePosition(cursor.MoveOperation.End)
     panel.editor.setTextCursor(cursor)
     panel.help_filter.setText("fillet")
-    panel.help_list.setCurrentRow(0)
+    panel.help_tree.setCurrentItem(leaf(panel, "fillet"))
     panel.insert_selected_call()
     assert panel.editor.toPlainText() == "x = 1\nproject.fillet("
+    panel.help_filter.setText("triangle_count")
+    panel.help_tree.setCurrentItem(leaf(panel, "triangle_count"))
+    panel.insert_selected_call()
+    assert panel.editor.toPlainText().endswith("model.triangle_count")
+
+
+def test_choosing_a_branch_inserts_nothing(window, panel):
+    panel.help_tree.setCurrentItem(panel.help_tree.topLevelItem(1))
+    before = panel.editor.toPlainText()
+    panel.insert_selected_call()
+    assert panel.editor.toPlainText() == before
+
+
+def test_the_list_is_short_and_the_description_has_the_room(window, panel):
+    assert panel.help_tree.maximumHeight() <= 150
+    assert panel.help_scroll.minimumHeight() >= 140
+
+
+def test_what_a_script_prints_is_in_a_box_that_scrolls(window, panel):
+    type_script(panel, "for i in range(200):\n    print('line', i)\n")
+    panel.run_button.click()
+    assert panel.note.maximumHeight() <= 120 and panel.note.isReadOnly()
+    assert panel.note.verticalScrollBar().maximum() > 0
+    assert "line 199" in panel.note.text()
 
 
 def test_the_help_filter_does_not_switch_tools_when_typing(window, panel):
@@ -453,9 +506,8 @@ def test_the_help_text_scrolls_so_the_close_button_stays_in_view(window, panel):
     area = panel.help_detail.parent()
     while area is not None and not isinstance(area, QScrollArea):
         area = area.parent()
-    assert area is panel.help_scroll and panel.help_scroll.maximumHeight() <= 220
-    panel.help_filter.setText("About")
-    panel.help_list.setCurrentRow(0)
+    assert area is panel.help_scroll
+    panel.help_tree.setCurrentItem(panel.help_tree.topLevelItem(0))
     assert "project" in panel.help_detail.text()
 
 

@@ -73,7 +73,7 @@ def test_undo_from_the_edit_menu_reverts_the_last_change(window):
 def test_a_row_eye_shows_whether_its_model_is_visible(window):
     assert window.row_eye_open_states() == [True, True, True]
 
-    window.project.hide(window.project.models[1])
+    window.project.set_appearance(window.project.models[1], visible=False)
     window.refresh()
 
     assert window.row_eye_open_states() == [True, False, True]
