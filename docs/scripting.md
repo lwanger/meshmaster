@@ -68,23 +68,53 @@ halves = project.group(pieces, name="halves")     # the new group
 copies = project.duplicate(halves)                # everything that was made
 ```
 
-## Reading facts
+## The objects a script works with
 
-A model has `name`, `size`, `center`, `bounds`, `volume`, `triangle_count`, `hidden`, `visible` and `wireframe`.
-A plane has `origin` and `normal`. A group has `members`, `size`, `center` and `bounds`. The help tree shows them in
-*italics* under **model**, **plane** and **group**; calls end in `()`.
+A script talks to a few kinds of object. The help tree lists what each has: **calls** end in `()`, and **data** you
+read is shown in *italics*.
 
-## Errors
+| Object | Where it comes from | What it is |
+| --- | --- | --- |
+| `project` | given to every script | The whole project. Every call a script can make is on it. |
+| model | `add_shape`, `find`, `get`, `duplicate`, ... | One mesh. Read it: `name`, `size`, `center`, `bounds`, `volume`, `triangle_count`, `hidden`, `visible`, `wireframe`, `mesh`. Change it with calls on `project`, for example `project.rename(model, "x")` or `project.set_appearance(model, wireframe=True)`. |
+| plane | `add_plane`, `add_plane_at`, `find(kind="plane")` | A cutting plane. `name`, `origin`, `normal`, `hidden`, `section`. |
+| group | `group`, `find(kind="group")` | A set of models. `name`, `members`, and `size`, `center`, `bounds` of all of them. |
+| selection | `project.selection` and its relatives | What is selected now, as lists: `project.selection` (models), `project.plane_selection` (planes), `project.face_selection` (each face has `model` and `triangles`), `project.edge_selection` and `project.vertex_selection` (each has `model` and `index`). Set it with `project.select(...)`. |
+| mesh | `model.mesh` | The triangles of a model: `mesh.vertices` (n by 3 numbers) and `mesh.triangles` (n by 3 vertex numbers), as numpy arrays. |
 
-A call that cannot be done raises an error in plain words ("The face cannot be moved that far") and changes nothing.
-The Script tool shows it with the line number and puts the cursor there.
+Models, planes and groups print as `<Model 'Block'>` and so on, and `print(project)` summarizes the project, so you
+can look at things from the one-line box.
 
-## Views
+## Finding out what a call does: the help tree
 
-`project.set_view("fit")`, or `"top"`, `"front"` and so on, or the name of a view you saved, changes the camera once
-the script has run.
+Under the output panel of the Script tool is the help, as a tree: **project** (its calls in twelve sections, from
+*Project and files* to *Measuring and checking*), then **model**, **plane** and **group**.
 
-## Where scripts live
+- **Click** a call or member to read its page: the call as you write it, what it does, each parameter with its type,
+  default and meaning (**Args**), what it gives back (**Returns**), when it refuses (**Raises**), and often an
+  **Example**.
+- **Double-click** puts the call (up to its opening bracket) or the member into the code, where the cursor is.
+- **Filter** by typing words in the box above the tree. Every word is looked for anywhere in a call's help, not only
+  its name, so `hide` finds `set_appearance` and `pegs dovetail` finds `split`. Calls whose name matches come first,
+  the tree opens to show them, and clearing the filter brings the whole tree back.
+- Enter in the filter box stays in the box; it does not run the script.
 
-Scripts are kept inside the project file and can be exported as `.py` files that run with `python script.py`. The
-folder `examples/scripts` has some to try.
+## Saving, importing and exporting scripts
+
+Scripts live **inside the project file**. They are not separate files unless you export them.
+
+- **Save** in the Script tool keeps what is in the editor as a script of this project, under the name in the
+  chooser at the top (**Save as...** asks for another name). The project is then marked changed; **File > Save**
+  writes the project, scripts included. Opening the project brings its scripts back, and opening a project never
+  runs them.
+- **Run** runs what is in the editor, saved or not. A run is one undo step.
+- The **Scripts** menu runs a stored script (**Run script**), starts one (**New script...**), opens one in the tool
+  (**Edit script**) and removes one (**Delete script**).
+- **Import script...** keeps a `.py` file in the project as a script and opens it in the tool. A header written by
+  an export is left off.
+- **Export script** writes a stored script to a `.py` file that runs on its own with `python file.py`. It starts with
+  a short header that opens the project it was exported from; add `project.save(...)` at the end to keep the result.
+  There is no undo from the command line.
+
+The folder `examples/scripts` has scripts to import and try. `docs/scripts.md` has the full reference and how to run
+scripts without the window.

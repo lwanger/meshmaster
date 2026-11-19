@@ -567,3 +567,6 @@ def test_the_scripting_guide_is_in_the_help_menu_and_opens_a_formatted_page(wind
     text = dialog.browser.toPlainText()
     assert "project" in text and "on=" in text and "Names" in text
     assert dialog.browser.document().toMarkdown().count("#") >= 3  # headings, so it is formatted
+    for topic in ("Saving, importing and exporting scripts", "inside the project file", "The objects a script works with",
+                  "project.face_selection", "Finding out what a call does", "anywhere in a call's help"):
+        assert topic in text, topic
