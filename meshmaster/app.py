@@ -1114,7 +1114,7 @@ class MainWindow(QMainWindow):
         Models and planes are selected together, so a click on a model keeps the planes unless it replaces them."""
         if model is None:
             if not additive:
-                self.project.select_items()
+                self.project.select()
         else:
             self.project.pick(model, add=additive)
         self._active_group = None
@@ -1142,12 +1142,8 @@ class MainWindow(QMainWindow):
     def _delete(self):
         if not self.project.selection and not self.project.plane_selection:
             return
-        if self.project.selection and self.project.plane_selection:
-            self.project.delete_selection()
-        elif self.project.plane_selection:
-            self.project.delete_planes()
-        elif self._selection_is_active_group():
-            self.project.delete_group(self._active_group)
+        if self._selection_is_active_group() and not self.project.plane_selection:
+            self.project.delete(self._active_group)
         else:
             self.project.delete()
         self._active_group = None
@@ -1156,13 +1152,8 @@ class MainWindow(QMainWindow):
     def _duplicate(self):
         if not self.project.selection and not self.project.plane_selection:
             return
-        if self.project.selection and self.project.plane_selection:
-            self.project.duplicate_selection()
-            self._active_group = None
-        elif self.project.plane_selection:
-            self.project.duplicate_planes()
-        elif self._selection_is_active_group():
-            self._active_group = self.project.duplicate_group(self._active_group)
+        if self._selection_is_active_group() and not self.project.plane_selection:
+            self._active_group = self.project.duplicate(self._active_group)[-1]  # the new group is the last made
         else:
             self.project.duplicate()
             self._active_group = None
@@ -1182,7 +1173,7 @@ class MainWindow(QMainWindow):
         if whole_group:
             self.project.ungroup(group)
         elif self.project.selection:
-            self.project.ungroup_models()
+            self.project.ungroup()
         else:
             return
         self._active_group = None

@@ -30,7 +30,7 @@ def saved(tmp_path):
     project = Project.new()
     box = project.add_shape("box")
     sphere = project.add_shape("sphere")
-    project.rename_model(sphere, "Ball")
+    project.rename(sphere, "Ball")
     project.set_wireframe(sphere, True)
     project.hide(box)
     project.group([box, sphere])

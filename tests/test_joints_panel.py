@@ -20,7 +20,7 @@ def panel(qapp):
     project = Project.new()
     box = project.add_shape("box", size=(2.0, 1.5, 1.0))
     plane = project.add_plane("x", 0.0)
-    project.select_items(models=[box], planes=[plane])
+    project.select([*[box], *[plane]])
     changes = []
     panel = SplitPanel(project, on_change=lambda: changes.append(1))
     panel.update_enabled()

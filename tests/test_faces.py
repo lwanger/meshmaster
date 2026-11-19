@@ -195,7 +195,7 @@ def test_the_plane_kind_with_a_selected_plane_adds_one_parallel_to_it():
     QApplication.instance() or QApplication([])
     project = Project.new()
     base = project.add_plane_at([0, 0, 1], [0, 0, 1])
-    project.select_items([], [base])
+    project.select([base])
     window = MainWindow(project)
     try:
         window.choose_tool("add_plane")
@@ -331,7 +331,7 @@ def test_the_highlight_survives_a_redraw():
 def test_a_plane_parallel_to_a_selected_plane_is_offset_along_its_normal():
     project = Project.new()
     plane = project.add_plane("z", 1.0)
-    project.select_planes([plane])
+    project.select([plane])
 
     new = project.add_plane_parallel(offset=0.5)
 

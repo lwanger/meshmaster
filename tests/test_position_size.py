@@ -63,7 +63,7 @@ def test_a_group_moves_as_one():
 def test_a_plane_alone_moves_by_its_origin():
     project = Project.new()
     plane = project.add_plane("z", 4)
-    project.select_planes([plane])
+    project.select([plane])
     project.move_to(z=1.5)
     assert np.allclose(plane.origin[2], 1.5)
     project.move_to(x=2)
@@ -74,7 +74,7 @@ def test_selected_planes_travel_with_the_models():
     project = Project.new()
     box = project.add_shape("box", size=(2, 2, 2))
     plane = project.add_plane("z", 3)
-    project.select_items([box], [plane])
+    project.select([*[box], *[plane]])
     before_gap = plane.origin[2] - middle(box)[2]
     project.move_to(z=10)
     assert np.isclose(plane.origin[2] - middle(box)[2], before_gap)
@@ -152,7 +152,7 @@ def test_resize_to_needs_a_selection_and_a_size():
 def test_planes_cannot_be_resized():
     project = Project.new()
     plane = project.add_plane("z", 0)
-    project.select_planes([plane])
+    project.select([plane])
     with pytest.raises(ValueError, match="Planes cannot be resized"):
         project.resize_to(x=2)
 
@@ -263,7 +263,7 @@ def test_a_number_that_is_not_a_number_is_reported(make_window):
 def test_a_plane_alone_can_be_placed_by_number(make_window):
     project = Project.new()
     plane = project.add_plane("z", 4)
-    project.select_planes([plane])
+    project.select([plane])
     window = make_window(project)
     window.choose_tool("move")
     window.refresh()

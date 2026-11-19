@@ -55,7 +55,7 @@ def test_centering_is_one_undo_step_that_restores_exactly():
 def test_a_plane_alone_is_moved_to_the_origin():
     project = Project.new()
     plane = project.add_plane("z", 4)
-    project.select_planes([plane])
+    project.select([plane])
     project.center_on_origin()
     assert np.allclose(plane.origin, [0, 0, 0])
 

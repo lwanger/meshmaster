@@ -544,7 +544,7 @@ class ModelList(QWidget):
                 row_models, row_planes = self._items_of(row_entry)
                 models += [m for m in row_models if not any(m is x for x in models)]
                 planes += [p for p in row_planes if not any(p is x for x in planes)]
-            project.select_items(models=models, planes=planes)
+            project.select([*models, *planes])
             self.active_group = None
         elif modifiers & Qt.ControlModifier:
             self._anchor = entry
@@ -563,17 +563,17 @@ class ModelList(QWidget):
                 else:
                     chosen_models += [m for m in models if not any(m is x for x in chosen_models)]
                     chosen_planes += [p for p in planes if not any(p is x for x in chosen_planes)]
-                project.select_items(models=chosen_models, planes=chosen_planes)
+                project.select([*chosen_models, *chosen_planes])
         else:
             self._anchor = entry
             self.active_group = None
             if kind in ("model", "plane"):
                 project.pick(target)
             elif kind == "group":
-                project.select_items(models=target.members)
+                project.select(target.members)
                 self.active_group = target
             else:
-                project.select_planes(project.planes)
+                project.select(project.planes)
         self._changed()
 
     def toggle_eye(self, index):
@@ -598,7 +598,7 @@ class ModelList(QWidget):
             else:
                 self.project.show(model)
         if planes:
-            self.project.set_planes_hidden(planes, hide)
+            (self.project.hide if hide else self.project.show)(planes)
 
     # ---- renaming
 
@@ -626,12 +626,8 @@ class ModelList(QWidget):
         """Give the row's group, model or plane a new name. An empty name changes nothing."""
         kind, target = self._entries[index]
         try:
-            if kind == "group":
-                self.project.rename_group(target, name)
-            elif kind == "model":
-                self.project.rename_model(target, name)
-            elif kind == "plane":
-                self.project.rename_plane(target, name)
+            if kind in ("group", "model", "plane"):
+                self.project.rename(target, name)
         except ValueError:
             pass
         self._changed()
@@ -646,7 +642,7 @@ class ModelList(QWidget):
         if kind != "model":
             return
         if target is None:
-            self.project.remove_from_group(model)
+            self.project.ungroup(model)
         else:
             target_kind, thing = self._entries[target]
             if target_kind == "group":
@@ -656,7 +652,7 @@ class ModelList(QWidget):
             else:
                 return
             if group is None:
-                self.project.remove_from_group(model)
+                self.project.ungroup(model)
             else:
                 self.project.move_to_group(model, group)
         self._changed()

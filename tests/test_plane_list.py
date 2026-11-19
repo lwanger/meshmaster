@@ -70,7 +70,7 @@ def test_the_eye_on_the_planes_group_hides_every_plane(window):
 
 def test_a_selected_plane_is_drawn_in_the_selection_color(window):
     plane = window.project.planes[0]
-    window.project.select_planes([plane])
+    window.project.select([plane])
     window.refresh()
 
     assert window.viewport.plane_color_of(plane) == PLANE_SELECTED_COLOR
@@ -78,7 +78,7 @@ def test_a_selected_plane_is_drawn_in_the_selection_color(window):
 
 
 def test_clicking_a_model_clears_the_plane_selection(window):
-    window.project.select_planes(list(window.project.planes))
+    window.project.select(list(window.project.planes))
 
     window.project.select([window.project.models[0]])
     window._on_viewport_pick(window.project.models[0], False)

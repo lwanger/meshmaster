@@ -83,7 +83,7 @@ def test_the_mirror_panel_mirrors_the_selected_models_across_the_selected_plane(
     project = Project.new()
     box = moved_box(project, 5.0)
     plane = project.add_plane("x", 1.0)
-    project.select_items(models=[box], planes=[plane])
+    project.select([*[box], *[plane]])
     window = MainWindow(project)
     try:
         window.refresh()
@@ -105,7 +105,7 @@ def test_the_mirror_panel_needs_one_plane_and_a_model():
     project = Project.new()
     box = moved_box(project, 5.0)
     project.add_plane("x", 1.0)
-    project.select_items(models=[box], planes=[])
+    project.select([box])
     window = MainWindow(project)
     try:
         window.refresh()

@@ -86,8 +86,8 @@ def test_renaming_a_model_and_a_group():
     project, a, b = two_boxes_ten_apart()
     group = project.group([a, b])
 
-    project.rename_model(a, "Left block")
-    project.rename_group(group, "Pair")
+    project.rename(a, "Left block")
+    project.rename(group, "Pair")
 
     assert a.name == "Left block"
     assert group.name == "Pair"
@@ -96,7 +96,7 @@ def test_renaming_a_model_and_a_group():
 def test_a_rename_can_be_undone():
     project, a, _ = two_boxes_ten_apart()
 
-    project.rename_model(a, "Left block")
+    project.rename(a, "Left block")
     project.undo()
 
     assert a.name == "Box 1"
@@ -106,7 +106,7 @@ def test_new_shape_numbers_follow_the_highest_existing_number():
     project = Project.new()
     a = project.add_shape("box")
     project.add_shape("box")
-    project.rename_model(a, "Foo")
+    project.rename(a, "Foo")
 
     third = project.add_shape("box")
 
@@ -129,7 +129,7 @@ def test_deleting_a_group_removes_its_members():
     project, a, b = two_boxes_ten_apart()
     group = project.group([a, b])
 
-    project.delete_group(group)
+    project.delete(group)
 
     assert project.models == []
     assert project.groups == []
@@ -152,7 +152,7 @@ def test_duplicate_group_makes_a_new_group_of_copies():
     project, a, b = two_boxes_ten_apart()
     group = project.group([a, b])
 
-    new_group = project.duplicate_group(group)
+    new_group = project.duplicate(group)[-1]
 
     assert new_group.name == "Group 2"
     assert len(new_group.members) == 2
@@ -241,7 +241,7 @@ def test_remove_from_group_leaves_the_model_ungrouped_and_undo_restores_it():
     project, a, b = two_boxes_ten_apart()
     group = project.group([a, b])
 
-    project.remove_from_group(a)
+    project.ungroup(a)
 
     assert group.members == [b]
     assert project.group_of(a) is None
@@ -253,7 +253,7 @@ def test_removing_the_last_member_removes_the_group():
     project, a, b = two_boxes_ten_apart()
     group = project.group([a])
 
-    project.remove_from_group(a)
+    project.ungroup(a)
 
     assert project.groups == []
     project.undo()
@@ -264,6 +264,6 @@ def test_remove_from_group_on_an_ungrouped_model_changes_nothing():
     project, a, b = two_boxes_ten_apart()
     steps = len(project._undo)
 
-    project.remove_from_group(a)
+    project.ungroup(a)
 
     assert len(project._undo) == steps

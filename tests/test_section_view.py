@@ -96,7 +96,7 @@ def test_a_model_shown_again_after_being_hidden_is_clipped(scene):
 def test_moving_the_section_plane_moves_the_clipping(scene):
     window, project, box, low, _ = scene
     project.toggle_section(low)
-    project.select_planes([low])
+    project.select([low])
     project.translate(z=0.5)
     window.refresh()
     (origin, _), = window.viewport.section_clipping_planes(box)
@@ -114,7 +114,7 @@ def test_the_section_plane_itself_stays_drawn(scene):
 def test_deleting_the_section_plane_turns_the_section_off(scene):
     window, project, box, low, high = scene
     project.toggle_section(low)
-    project.delete_planes([low])
+    project.delete([low])
     window.refresh()
     assert project.section_plane is None
     assert window.viewport.section_clipping_planes(box) == []
@@ -134,7 +134,7 @@ def test_it_is_display_state_not_an_undo_step_and_it_changes_the_project(scene):
 def test_a_copy_of_the_section_plane_is_not_a_section(scene):
     _, project, _, low, _ = scene
     project.toggle_section(low)
-    project.duplicate_planes([low])
+    project.duplicate([low])
     assert [p.section for p in project.planes].count("back") == 1
 
 
@@ -223,7 +223,7 @@ def test_a_pick_reaches_the_visible_surface_behind_a_hidden_one(scene):
 # ---- the list and the menus
 
 def select_plane(window, plane):
-    window.project.select_planes([plane])
+    window.project.select([plane])
     window.refresh()
 
 
@@ -249,7 +249,7 @@ def test_the_view_menu_entry_acts_on_the_one_selected_plane(scene):
     assert low.section == "front"
     window.section_action.trigger()
     assert low.section == "off"
-    project.select_planes([low, high])
+    project.select([low, high])
     window.refresh()
     assert not window.section_action.isEnabled()
 
@@ -307,7 +307,7 @@ def test_flipping_keeps_the_cap_and_moving_the_plane_moves_it(scene):
     window, project, box, low, _ = scene
     project.toggle_section(low)
     project.flip_section(low)
-    project.select_planes([low])
+    project.select([low])
     project.translate(z=0.5)
     window.refresh()
     caps = window.viewport.section_caps(box)

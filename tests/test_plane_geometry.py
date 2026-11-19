@@ -78,7 +78,7 @@ def test_a_plane_cannot_be_renamed_to_an_empty_name():
     plane = project.add_plane("z", 0.0)
 
     with pytest.raises(ValueError, match="name"):
-        project.rename_plane(plane, "   ")
+        project.rename(plane, "   ")
 
 
 def test_the_add_shape_panel_adds_a_plane_at_the_chosen_kind_and_offset():
@@ -109,7 +109,7 @@ def test_an_unrenamed_plane_is_named_transformed_once_it_is_tilted():
 def test_a_renamed_plane_keeps_its_name_when_it_is_tilted():
     project = Project.new()
     plane = project.add_plane("z", 0.0)
-    project.rename_plane(plane, "Wall")
+    project.rename(plane, "Wall")
 
     plane.normal = np.array([0.0, 1.0, 1.0]) / np.sqrt(2)
 
@@ -120,7 +120,7 @@ def test_renaming_to_the_shown_name_does_not_make_the_plane_renamed():
     project = Project.new()
     plane = project.add_plane("z", 0.0)
 
-    project.rename_plane(plane, "Plane 1 (XY at z = 0.00)")
+    project.rename(plane, "Plane 1 (XY at z = 0.00)")
 
     assert not plane.renamed
     assert plane.name == "Plane 1 (XY at z = 0.00)"

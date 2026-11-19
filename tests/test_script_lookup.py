@@ -66,7 +66,7 @@ def test_get_gives_the_one_item_with_that_name(project):
 def test_get_says_when_there_is_none_or_more_than_one(project):
     with pytest.raises(ValueError, match="no model, plane or group named 'ballx'.*Did you mean 'ball'"):
         project.get("ballx")
-    project.rename_plane(project.planes[0], "ball")
+    project.rename(project.planes[0], "ball")
     with pytest.raises(ValueError, match="more than one"):
         project.get("ball")
 
@@ -120,7 +120,7 @@ def test_a_refused_select_leaves_the_selection_alone(project):
 # ---- names or objects in other calls
 
 def test_calls_that_take_models_accept_names(project):
-    project.rename_model("ball", "sphere one")
+    project.rename("ball", "sphere one")
     assert project.models[1].name == "sphere one"
     assert project.is_watertight("base")
     project.hide("base")
@@ -140,7 +140,7 @@ def test_calls_that_take_planes_accept_names(project):
     project.select(["base"])
     pieces = project.split(plane.name)
     assert len(project.models) == 5 or len(pieces) == 2
-    project.rename_plane(plane.name, "top cut")
+    project.rename(plane.name, "top cut")
     assert project.planes[0].name == "top cut"
 
 

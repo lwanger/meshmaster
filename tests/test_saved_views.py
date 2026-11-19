@@ -87,7 +87,7 @@ def test_restoring_a_view_changes_nothing_but_the_camera(scene):
     window, project, box = scene
     window.save_view("A")
     plane = project.add_plane("z", 0.2)
-    project.select_planes([plane])
+    project.select([plane])
     project.set_section(plane, "front")
     project.dirty = False
     selection = (list(project.selection), list(project.plane_selection))

@@ -48,7 +48,7 @@ def angled_pair(project):
     are perpendicular and do not touch."""
     first = project.add_shape("box", size=(2, 1, 1))
     second = project.add_shape("box", size=(2, 1, 1))
-    project.select_items([second], [])
+    project.select([second])
     project.translate(x=3, z=2)
     return first, second
 
@@ -181,12 +181,12 @@ def test_a_face_and_a_plane_show_the_gap_when_parallel_and_only_the_angle_otherw
     project = window.project
     box = project.add_shape("box", size=(2, 1, 1))
     plane = project.add_plane_at([0, 0, 3], [0, 0, 1])
-    project.select_items([], [plane])
+    project.select([plane])
     project.select_face(box, face_index(box, [0, 0, 1]))
     window.refresh()
     assert "Center to plane 2.00 cm" in window.measure_hint.text()
 
-    project.select_items([], [project.add_plane_at([3, 0, 0], [1, 0, 0])])
+    project.select([project.add_plane_at([3, 0, 0], [1, 0, 0])])
     project.select_face(box, face_index(box, [0, 0, 1]))
     window.refresh()
     assert "Angle 90.0°" in window.measure_hint.text()
@@ -254,7 +254,7 @@ def test_the_measurement_lines_are_drawn_in_their_colors_and_cleared(window):
         assert np.allclose(actor.GetProperty().GetColor(), hex_to_rgb(color), atol=0.01)
         assert actor.GetMapper().GetScalarVisibility() == 0  # one solid color, not a blend along the line
 
-    project.select_items()
+    project.select()
     window.refresh()
     assert window.viewport._measure_actors == []
 
@@ -265,7 +265,7 @@ def test_a_face_and_a_parallel_plane_give_one_distance_from_the_face_center_to_t
     project = Project.new()
     box = project.add_shape("box", size=(2, 1, 1))  # top face at z = 1
     plane = project.add_plane_at([0, 0, 3], [0, 0, 1])
-    project.select_items([], [plane])
+    project.select([plane])
     project.select_face(box, face_index(box, [0, 0, 1]))
 
     m = project.measurement()
@@ -282,7 +282,7 @@ def test_a_face_tilted_to_a_plane_gives_only_the_angle():
     project = Project.new()
     box = project.add_shape("box", size=(2, 1, 1))
     plane = project.add_plane_at([3, 0, 0], [1, 0, 0])  # the top face is perpendicular to it
-    project.select_items([], [plane])
+    project.select([plane])
     project.select_face(box, face_index(box, [0, 0, 1]))
 
     m = project.measurement()
@@ -296,7 +296,7 @@ def test_parallel_planes_give_the_distance_between_them():
     project = Project.new()
     first = project.add_plane_at([0, 0, 0], [0, 0, 1])
     second = project.add_plane_at([0, 0, 4], [0, 0, -1])
-    project.select_items([], [first, second])
+    project.select([first, second])
 
     m = project.measurement()
     assert m.kind == "planes"
@@ -310,7 +310,7 @@ def test_planes_that_cross_give_only_an_angle():
     project = Project.new()
     first = project.add_plane_at([0, 0, 0], [0, 0, 1])
     second = project.add_plane_at([0, 0, 0], [1, 0, 0])
-    project.select_items([], [first, second])
+    project.select([first, second])
 
     m = project.measurement()
     assert m.angle == pytest.approx(90.0)
@@ -347,7 +347,7 @@ def big_slab_and_tilted_box(project, lift):
     """A 10 x 10 slab with its top at z = 1, and a unit box tilted 30 degrees about x, its middle `lift` above z = 0."""
     slab = project.add_shape("box", size=(10, 10, 1))
     box = project.add_shape("box")
-    project.select_items([box], [])
+    project.select([box])
     project.rotate("x", 30)
     project.translate(z=lift)
     return slab, box
@@ -408,7 +408,7 @@ def test_measuring_between_two_round_caps_is_quick():
         second = project.add_shape("cylinder")
     finally:
         shapes.SEGMENTS = old
-    project.select_items([second], [])
+    project.select([second])
     project.rotate("x", 40)
     project.translate(x=3)
     project.select_face(first, face_index(first, [0, 0, 1]))
@@ -437,7 +437,7 @@ def test_the_measurement_is_worked_out_once_for_the_same_selection(monkeypatch):
     two = project.measurement()
     assert one is two and calls == [1]
 
-    project.select_items([second], [])
+    project.select([second])
     project.translate(x=1)  # the geometry changed, so it is worked out again
     select_faces(project, (first, [0, 0, 1]), (second, [-1, 0, 0]))
     assert project.measurement() is not one

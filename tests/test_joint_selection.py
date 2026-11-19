@@ -34,7 +34,7 @@ def test_rotating_a_selection_of_models_and_a_plane_turns_both():
     project = Project.new()
     box = project.add_shape("box")
     plane = project.add_plane("y", 0.0)  # XZ plane through the origin
-    project.select_items(models=[box], planes=[plane])
+    project.select([*[box], *[plane]])
     before = np.asarray(box.mesh.vertices).copy()
 
     project.rotate("z", 90.0)

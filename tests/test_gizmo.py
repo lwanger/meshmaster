@@ -99,7 +99,7 @@ def test_a_flattened_shape_scales_back_out_with_an_ordinary_drag():
 def grabbed_x_arrow():
     project = Project.new()
     box = project.add_shape("box")
-    project.select_items([box])
+    project.select([box])
     view = FakeView()
     gizmo = Gizmo(project, view)
     x, y = view.to_display(gizmo.handles()[0].polyline[-1])
@@ -150,7 +150,7 @@ def test_the_handles_follow_a_move_while_it_is_dragged():
 def test_the_move_handles_are_the_three_axes_a_center_and_the_plane_squares():
     project = Project.new()
     box = project.add_shape("box")
-    project.select_items([box])
+    project.select([box])
     gizmo = Gizmo(project, FakeView())
     names = [h.name for h in gizmo.handles()]
     assert names == ["X", "Y", "Z", "free", "YZ", "XZ", "XY"]
@@ -159,7 +159,7 @@ def test_the_move_handles_are_the_three_axes_a_center_and_the_plane_squares():
 def test_grabbing_an_arrow_tip_moves_the_selection_along_that_axis_and_undoes_in_one_step():
     project = Project.new()
     box = project.add_shape("box")
-    project.select_items([box])
+    project.select([box])
     view = FakeView()
     gizmo = Gizmo(project, view)
     tip = gizmo.handles()[0].polyline[-1]
@@ -178,7 +178,7 @@ def test_grabbing_an_arrow_tip_moves_the_selection_along_that_axis_and_undoes_in
 def test_holding_x_while_dragging_the_center_constrains_the_move_to_x():
     project = Project.new()
     box = project.add_shape("box")
-    project.select_items([box])
+    project.select([box])
     view = FakeView()
     gizmo = Gizmo(project, view)
     x, y = view.to_display(gizmo.handles()[3].polyline[0])
@@ -195,7 +195,7 @@ def test_scale_is_not_offered_when_planes_are_selected():
     project = Project.new()
     box = project.add_shape("box")
     plane = project.add_plane_at([0, 0, 0], [0, 0, 1])
-    project.select_items([box], [plane])
+    project.select([*[box], *[plane]])
     gizmo = Gizmo(project, FakeView())
     gizmo.set_mode("scale")
     assert not gizmo.available()
@@ -207,7 +207,7 @@ def test_the_transform_tools_switch_the_gizmo_mode(monkeypatch):
     QApplication.instance() or QApplication([])
     project = Project.new()
     box = project.add_shape("box")
-    project.select_items([box])
+    project.select([box])
     window = MainWindow(project)
     try:
         window.choose_tool("scale")
@@ -227,7 +227,7 @@ def shown_window():
     QApplication.instance() or QApplication([])
     project = Project.new()
     box = project.add_shape("box")
-    project.select_items([box])
+    project.select([box])
     window = MainWindow(project)
     window.choose_tool("move")
     window.resize(1200, 800)
@@ -297,7 +297,7 @@ def test_a_lone_plane_gets_handles_sized_from_the_scene_not_dots():
     project = Project.new()
     project.add_shape("box", size=(4, 4, 4))
     plane = project.add_plane_at([0, 0, 1], [0, 0, 1])
-    project.select_items([], [plane])
+    project.select([plane])
     gizmo = Gizmo(project, FakeView())
     arrow = gizmo.handles()[0].polyline
     assert np.linalg.norm(arrow[-1] - arrow[0]) > 0.5
@@ -306,7 +306,7 @@ def test_a_lone_plane_gets_handles_sized_from_the_scene_not_dots():
 def test_a_lone_plane_in_an_empty_scene_still_gets_usable_handles():
     project = Project.new()
     plane = project.add_plane_at([0, 0, 1], [0, 0, 1])
-    project.select_items([], [plane])
+    project.select([plane])
     arrow = Gizmo(project, FakeView()).handles()[0].polyline
     assert np.linalg.norm(arrow[-1] - arrow[0]) == pytest.approx(1.0)
 

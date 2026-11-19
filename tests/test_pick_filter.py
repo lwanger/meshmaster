@@ -66,7 +66,7 @@ def test_planes_picks_only_planes(scene):
     window.viewport.set_pick_filter("planes")
     click(window.viewport, (0, 0, 2))
     assert project.plane_selection == [plane]
-    project.set_plane_hidden(plane, True)
+    project.hide(plane)
     window.refresh()
     click(window.viewport, (0, 0, 1))  # only the box is there: nothing is picked, and the click clears
     assert project.plane_selection == [] and project.selection == []
@@ -74,7 +74,7 @@ def test_planes_picks_only_planes(scene):
 
 def test_faces_picks_a_flat_face_with_a_plain_click(scene):
     window, project, box, plane = scene
-    project.set_plane_hidden(plane, True)
+    project.hide(plane)
     window.refresh()
     window.viewport.set_pick_filter("faces")
     click(window.viewport, (0, 0, 1))
@@ -86,7 +86,7 @@ def test_faces_picks_a_flat_face_with_a_plain_click(scene):
 
 def test_vertices_picks_the_nearest_corner_and_ctrl_adds(scene):
     window, project, box, plane = scene
-    project.set_plane_hidden(plane, True)
+    project.hide(plane)
     window.refresh()
     window.viewport.set_pick_filter("vertices")
     click(window.viewport, (0.5, 0.5, 1), nudge=(-5, 5))  # just inside the corner
@@ -101,7 +101,7 @@ def test_vertices_picks_the_nearest_corner_and_ctrl_adds(scene):
 
 def test_a_click_far_from_any_corner_picks_no_vertex(scene):
     window, project, box, plane = scene
-    project.set_plane_hidden(plane, True)
+    project.hide(plane)
     window.refresh()
     window.viewport.set_pick_filter("vertices")
     click(window.viewport, (0, 0, 1))  # the middle of the top face: every corner is far away
@@ -110,7 +110,7 @@ def test_a_click_far_from_any_corner_picks_no_vertex(scene):
 
 def test_a_dot_shows_on_the_corner_under_the_pointer_before_the_click(scene):
     window, project, box, plane = scene
-    project.set_plane_hidden(plane, True)
+    project.hide(plane)
     window.refresh()
     viewport = window.viewport
     viewport.set_pick_filter("vertices")
@@ -131,7 +131,7 @@ def test_a_dot_shows_on_the_corner_under_the_pointer_before_the_click(scene):
 
 def test_shift_click_still_picks_a_face_in_any(scene):
     window, project, box, plane = scene
-    project.set_plane_hidden(plane, True)
+    project.hide(plane)
     window.refresh()
     click(window.viewport, (0, 0, 1), Qt.ShiftModifier)
     assert len(project.face_selection) == 1

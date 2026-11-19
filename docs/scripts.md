@@ -140,24 +140,18 @@ Each heading is a call on `project`.
 - `"pyramid"`: `sides`, `base`, `height`
 
 ### duplicate
-`project.duplicate(models=None, name=None)` : copies of the models (the selection by default). Returns the copies, which are selected. `name` names them (a number is added to the second and later).
+`project.duplicate(items=None, name=None)` : copies of models, planes or groups (the selection by default). A group is copied as a new group of copies. Returns everything made, as a list (a new group last among the models); the copies are selected. `name` names the copies (the new group, if groups were given).
 
-### duplicate_selection
-`project.duplicate_selection()` : copies of the selected models and planes together.
 
 ### delete
-`project.delete(models=None)` : delete models (the selection by default).
+`project.delete(items=None)` : delete models, planes or groups (the selection by default). Deleting a group deletes its models.
 
-### delete_selection
-`project.delete_selection()` : delete the selected models and planes.
-
-### rename_model
-`project.rename_model(model, name)`
 
 ## Selecting
 
 ### select
-`project.select(models=None)` : select exactly these. Takes one item, a list, or `None` (nothing). Items can be models, planes or groups, or their names (`"Block"`); a group selects its members.
+`project.select(items=None)` : select exactly these. Takes one item, a list, or `None` (nothing). Items can be models, planes or groups, or their names or patterns; a group selects its models.
+
 
 ### find
 `project.find(kind="model", name=None, group=None, selected=None)` : a list of what matches. `kind` is `"model"`, `"plane"`, `"group"` or `"all"`; `name` is an exact name, a wildcard pattern (`"peg*"`, `"peg ?"`) or a regular expression (`"peg \d+"`, `"(left|right) arm"`); see Names below; `group` limits models to one group; `selected=True` keeps only the selected ones.
@@ -168,17 +162,16 @@ Each heading is a call on `project`.
 ### is_selected
 `project.is_selected(item)` : whether this model, plane or group (or its name) is selected. A group is selected when all its models are.
 
+### rename
+`project.rename(item, name)` : give a model, plane or group a new name. One undo step.
+
 ### select_all
 `project.select_all()`
 
 ### invert_selection
 `project.invert_selection()`
 
-### select_items
-`project.select_items(models=(), planes=())` : select exactly these models and planes.
 
-### select_planes
-`project.select_planes(planes)`
 
 ### select_face
 `project.select_face(model, index, add=False)` : select the flat face that triangle `index` of the model belongs to.
@@ -281,51 +274,36 @@ Each heading is a call on `project`.
 ### add_plane_parallel
 `project.add_plane_parallel(offset=0.0)` : a plane parallel to the selected plane.
 
-### rename_plane
-`project.rename_plane(plane, name)`
 
-### duplicate_planes
-`project.duplicate_planes(planes=None)`
 
-### delete_planes
-`project.delete_planes(planes=None)`
 
-### set_plane_hidden
-`project.set_plane_hidden(plane, hidden)` : also `set_planes_hidden`.
 
 ## Groups
 
 ### group
-`project.group(models=None, name=None)`
+`project.group(items=None, name=None)` : put models (the selection by default) in a new group. Returns the group.
+
 
 ### group_of
 `project.group_of(model)` : the group a model is in, or `None`.
 
 ### ungroup
-`project.ungroup(group)` : also `ungroup_models`.
+`project.ungroup(items=None)` : dissolve groups, and take models out of the groups they are in. Models then belong to no group.
+
 
 ### move_to_group
-`project.move_to_group(model, group)`
+`project.move_to_group(items, group)` : put models into an existing group, out of the groups they were in.
 
-### remove_from_group
-`project.remove_from_group(model)`
-
-### rename_group
-`project.rename_group(group, name)`
-
-### delete_group
-`project.delete_group(group)`
-
-### duplicate_group
-`project.duplicate_group(group)`
 
 ## Display
 
 ### hide
-`project.hide(model)` : and `project.show(model)`. Not undo steps.
+`project.hide(items=None)` : hide models, planes or groups (the selection by default); `project.show(items=None)` shows them again. Not undo steps.
+
 
 ### set_wireframe
-`project.set_wireframe(model, on)` : also `set_group_wireframe`.
+`project.set_wireframe(items=None, wireframe=True)` : show models or groups as a wireframe, or shaded with `wireframe=False`.
+
 
 ### set_section
 `project.set_section(plane, side)` : hide one side of a plane in the view (`"front"` or `"back"`).

@@ -239,4 +239,4 @@ def test_a_pattern_that_matches_nothing_says_so_and_a_one_call_needs_exactly_one
     with pytest.raises(ValueError, match="Nothing matches"):
         project.select("zzz*")
     with pytest.raises(ValueError, match="more than one"):
-        project.rename_model("peg*", "x")
+        project.rename("peg*", "x")

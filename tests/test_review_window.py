@@ -36,13 +36,13 @@ def test_a_collapsed_group_stays_collapsed_when_renamed_and_does_not_fold_its_na
     project = window.project
     first = project.group([project.add_shape("box")])
     second = project.group([project.add_shape("sphere")])
-    project.rename_group(second, first.name)  # two groups with the same name
+    project.rename(second, first.name)  # two groups with the same name
     window.refresh()
 
     window.model_list.toggle_group(first)
     assert window.row_kinds() == ["group", "group", "model"]  # only the first is folded
 
-    project.rename_group(first, "Renamed")
+    project.rename(first, "Renamed")
     window.refresh()
     assert window.row_kinds() == ["group", "group", "model"]  # and it stays folded under its new name
 

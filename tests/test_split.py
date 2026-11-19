@@ -159,7 +159,7 @@ def test_split_panel_keep_choice_and_hint(make_window):
     project = Project.new()
     box = project.add_shape("box", size=(1, 1, 4))
     plane = project.add_plane("z", 1.0)
-    project.select_items([box], [plane])
+    project.select([*[box], *[plane]])
     panel = make_window(project).split_panel
     panel.update_enabled()
     assert [panel.keep.itemText(i) for i in range(3)] == ["Both pieces", "Above the plane", "Below the plane"]

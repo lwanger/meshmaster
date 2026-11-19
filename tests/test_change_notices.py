@@ -55,7 +55,7 @@ def test_nothing_is_announced_when_nothing_changed():
     project.select([box])
     notes = heard(project)
     project.select([box])
-    project.rename_model(box, box.name)
+    project.rename(box, box.name)
     assert notes == []
 
 

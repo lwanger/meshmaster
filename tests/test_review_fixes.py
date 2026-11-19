@@ -94,14 +94,14 @@ def test_select_all_and_invert_drop_the_plane_and_face_selection():
     box = project.add_shape("box")
     other = project.add_shape("sphere")
     plane = project.add_plane("z", 0)
-    project.select_items([box], [plane])
+    project.select([*[box], *[plane]])
     project.select_face(box, 0)
 
     project.select_all()
     assert project.selection == [box, other]
     assert project.plane_selection == [] and project.face_selection == []
 
-    project.select_items([box], [plane])
+    project.select([*[box], *[plane]])
     project.select_face(box, 0)
     project.invert_selection()
     assert project.selection == [other]
@@ -119,7 +119,7 @@ def test_display_changes_are_never_undo_steps():
 
     project.hide(box)
     project.set_wireframe(box, True)
-    project.set_planes_hidden([plane], True)
+    project.hide([plane])
 
     assert len(project._undo) == steps
     assert project.dirty
@@ -159,8 +159,8 @@ def test_renaming_to_the_same_name_is_not_an_undo_step():
     group = project.group([box])
     steps = len(project._undo)
 
-    project.rename_model(box, box.name)
-    project.rename_group(group, f"  {group.name} ")
+    project.rename(box, box.name)
+    project.rename(group, f"  {group.name} ")
 
     assert len(project._undo) == steps
 

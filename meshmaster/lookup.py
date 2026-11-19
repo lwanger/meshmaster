@@ -21,25 +21,18 @@ ORDER = ("model", "plane", "group")
 MODEL, MODELS = ("one", ("model",)), ("many", ("model",))
 PLANE, PLANES = ("one", ("plane",)), ("many", ("plane",))
 GROUP = ("one", ("group",))
+ANY = ("many", ORDER)  # models, planes and groups, or names or patterns; None stays None (the selection)
 RESOLVING = {
-    "select": {"models": ("items", ORDER)},
-    "select_items": {"models": MODELS, "planes": PLANES},
-    "select_planes": {"planes": PLANES},
+    "select": {"items": ("items", ORDER)},
     "select_face": {"model": MODEL}, "select_vertex": {"model": MODEL}, "select_edge": {"model": MODEL},
-    "duplicate": {"models": MODELS}, "delete": {"models": MODELS},
-    "group": {"models": MODELS}, "ungroup_models": {"models": MODELS},
+    "duplicate": {"items": ANY}, "delete": {"items": ANY}, "hide": {"items": ANY}, "show": {"items": ANY},
+    "set_wireframe": {"items": ANY}, "rename": {"item": ("one", ORDER)},
+    "group": {"items": ANY}, "ungroup": {"items": ANY}, "move_to_group": {"items": ANY, "group": GROUP},
     "split": {"plane": PLANE, "models": MODELS}, "mirror": {"plane": PLANE}, "split_face": {"model": MODEL},
     "boolean": {"base": ("one", ("model", "group"))},
-    "rename_model": {"model": MODEL}, "hide": {"model": MODEL}, "show": {"model": MODEL},
-    "is_watertight": {"model": MODEL}, "polygon_count": {"model": MODEL}, "set_wireframe": {"model": MODEL},
-    "group_of": {"model": MODEL}, "remove_from_group": {"model": MODEL},
-    "move_to_group": {"model": MODEL, "group": GROUP},
-    "rename_plane": {"plane": PLANE}, "set_plane_hidden": {"plane": PLANE}, "set_planes_hidden": {"planes": PLANES},
-    "delete_planes": {"planes": PLANES}, "duplicate_planes": {"planes": PLANES},
+    "is_watertight": {"model": MODEL}, "polygon_count": {"model": MODEL}, "group_of": {"model": MODEL},
     "set_section": {"plane": PLANE}, "toggle_section": {"plane": PLANE}, "flip_section": {"plane": PLANE},
     "lay_flat": {"plane": PLANE},
-    "rename_group": {"group": GROUP}, "set_group_wireframe": {"group": GROUP}, "delete_group": {"group": GROUP},
-    "duplicate_group": {"group": GROUP}, "ungroup": {"group": GROUP},
 }
 
 
@@ -202,12 +195,12 @@ def _with_on(function, restore, caller):
         if not targets:
             raise ValueError(f"{caller}: on= names nothing to act on")
         before = (list(self.selection), list(self.plane_selection))
-        self.select_items(models, planes)
+        self.select([*models, *planes])
         try:
             return function(self, *args, **kwargs)
         finally:
             if restore:
-                self.select_items(*before)
+                self.select([*before[0], *before[1]])
 
     wrapper.__signature__ = signature.replace(parameters=parameters)
     return wrapper

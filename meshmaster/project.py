@@ -263,18 +263,6 @@ class Project:
         planes, as a click on one does in the window."""
         self.selected.replace(models)
 
-    def set_plane_hidden(self, plane, hidden):
-        self.set_planes_hidden([plane], hidden)
-
-    def set_planes_hidden(self, planes, hidden):
-        """Hide or show planes. Like hiding a model, this is not an undo step."""
-        planes = [p for p in planes if p.hidden != bool(hidden)]
-        if not planes:
-            return
-        for plane in planes:
-            plane.hidden = bool(hidden)
-        self._display_change()
-
     @property
     def section_plane(self):
         """The plane that is the section view, or None. At most one plane is."""
@@ -338,28 +326,6 @@ class Project:
         if new_index != index:
             self.views.insert(new_index, self.views.pop(index))
             self._display_change()
-
-    def duplicate_planes(self, planes=None):
-        targets = list(self.plane_selection if planes is None else planes)
-        if not targets:
-            raise ValueError("no plane selected to duplicate")
-        before = self._snapshot()
-        copies = []
-        for plane in targets:
-            copy = naming.named_plane(plane.copy(plane.base), self.planes + copies)
-            copies.append(copy)
-        self.planes.extend(copies)
-        self.plane_selection = copies
-        self._commit(before)
-
-    def delete_planes(self, planes=None):
-        targets = list(self.plane_selection if planes is None else planes)
-        if not targets:
-            raise ValueError("no plane selected to delete")
-        before = self._snapshot()
-        self.planes = [p for p in self.planes if not any(p is t for t in targets)]
-        self.plane_selection = []
-        self._commit(before)
 
     def select_face(self, model, index, add=False):
         """Select the flat face that triangle `index` of a model belongs to.
@@ -460,10 +426,10 @@ class Project:
 
     def select_all(self):
         """Select every model. Planes and faces are deselected, as with any other change of selection."""
-        self.select_items(self.models)
+        self.select(self.models)
 
     def invert_selection(self):
-        self.select_items([m for m in self.models if not any(m is x for x in self.selection)])
+        self.select([m for m in self.models if not any(m is x for x in self.selection)])
 
     def can_undo(self):
         return bool(self._undo)
@@ -489,14 +455,6 @@ class Project:
             raise ValueError("nothing selected to transform")
         pts = np.vstack(points)
         return (pts.max(axis=0) + pts.min(axis=0)) / 2
-
-    def select_planes(self, planes):
-        """Select exactly these planes; nothing else stays selected."""
-        self.selected.replace(planes)
-
-    def select_items(self, models=(), planes=()):
-        """Select exactly these models and planes; faces and vertices are deselected."""
-        self.selected.replace([*models, *planes])
 
     def pick(self, item, add=False):
         """A click on a model or plane. Without `add` it replaces the selection with the item. With `add`
@@ -1008,16 +966,6 @@ class Project:
         self._commit(before)
         return plane
 
-    def rename_plane(self, plane, name):
-        name = name.strip()
-        if not name:
-            raise ValueError("A plane needs a name.")
-        if name == plane.name:
-            return  # unchanged, so it stays automatic and there is nothing to undo
-        before = self._snapshot()
-        plane.name = name
-        self._commit(before)
-
     def mirror(self, axis=None, plane=None, name=None):
         """Add a mirrored copy of each selected model and select the copies. The originals stay where they are.
 
@@ -1213,23 +1161,6 @@ class Project:
         self._display_changed = True
         self._notify("display")
 
-    def set_wireframe(self, model, on):
-        model.wireframe = bool(on)
-        self._display_change()
-
-    def set_group_wireframe(self, group, on):
-        for model in group.members:
-            model.wireframe = bool(on)
-        self._display_change()
-
-    def hide(self, model):
-        model.hidden = True
-        self._display_change()
-
-    def show(self, model):
-        model.hidden = False
-        self._display_change()
-
     def save(self, path):
         """Write the current models, groups, names, units and selection. Undo history is not saved."""
         files.write(path, self)
@@ -1304,6 +1235,168 @@ class Project:
         self._commit(before)
         return model
 
+    # ---- the verbs: each takes models, planes and groups (or names, patterns, lists) -------------------------
+
+    def _split_items(self, items, verb):
+        """(models, planes, groups) of the items given; nothing given means the selection."""
+        if items is None:
+            items = [*self.selection, *self.plane_selection]
+            if not items:
+                raise ValueError(f"nothing selected to {verb}")
+        elif not isinstance(items, (list, tuple)):
+            items = [items]
+        if not items:
+            raise ValueError(f"nothing to {verb}")
+        return ([i for i in items if isinstance(i, Model)], [i for i in items if isinstance(i, Plane)],
+                [i for i in items if isinstance(i, Group)])
+
+    @staticmethod
+    def _models_in(models, groups):
+        """The models, then the members of the groups, each once."""
+        found = []
+        for m in [*models, *(m for g in groups for m in g.members)]:
+            if not any(m is f for f in found):
+                found.append(m)
+        return found
+
+    def select(self, items=None):
+        self.selected.replace(self._pick(items))
+
+    def _pick(self, items):
+        """Models and planes to select: groups give their models."""
+        if items is None:
+            return []
+        items = [items] if not isinstance(items, (list, tuple)) else list(items)
+        picked = []
+        for item in items:
+            picked.extend(item.members if isinstance(item, Group) else [item])
+        return picked
+
+    def delete(self, items=None):
+        models, planes, groups = self._split_items(items, "delete")
+        before = self._snapshot()
+        if planes:
+            self.planes = [p for p in self.planes if not any(p is t for t in planes)]
+            self.plane_selection = [p for p in self.plane_selection if not any(p is t for t in planes)]
+        doomed = self._models_in(models, groups)
+        if doomed:
+            self._remove_models(doomed)
+        self._commit(before)
+
+    def duplicate(self, items=None, name=None):
+        models, planes, groups = self._split_items(items, "duplicate")
+        loose = [m for m in models if not any(m is x for g in groups for x in g.members)]
+        before = self._snapshot()
+        wanted = name.strip() if name and name.strip() else None
+        copies, made = [], []
+
+        def copy_of(model, label=None):
+            copy = self._copy_model(model, taken=self.models + copies)
+            if label:
+                copy.name = naming.unique_name(label, self.models + copies)
+            copies.append(copy)
+            return copy
+
+        made.extend(copy_of(m, wanted if not groups else None) for m in loose)
+        new_groups = []
+        for group in groups:
+            members = [copy_of(m) for m in group.members]
+            made.extend(members)
+            label = naming.unique_name(wanted, self.groups + new_groups) if wanted else \
+                f"Group {naming.next_number('Group', self.groups + new_groups)}"
+            new_groups.append(Group(label, members))
+        made.extend(new_groups)
+        plane_copies = []
+        for plane in planes:
+            copy = naming.named_plane(plane.copy(plane.base), self.planes + plane_copies)
+            if wanted and not groups and not loose:
+                copy.name = naming.unique_name(wanted, self.planes + plane_copies)
+            plane_copies.append(copy)
+        made.extend(plane_copies)
+        self.models.extend(copies)
+        self.groups.extend(new_groups)
+        self.planes.extend(plane_copies)
+        self.selection = copies
+        self.plane_selection = plane_copies
+        self._commit(before)
+        return made
+
+    def _set_hidden(self, items, hidden):
+        models, planes, groups = self._split_items(items, "hide" if hidden else "show")
+        for model in self._models_in(models, groups):
+            model.hidden = hidden
+        for plane in planes:
+            plane.hidden = hidden
+        self._display_change()
+
+    def hide(self, items=None):
+        self._set_hidden(items, True)
+
+    def show(self, items=None):
+        self._set_hidden(items, False)
+
+    def set_wireframe(self, items=None, wireframe=True):
+        models, planes, groups = self._split_items(items, "change")
+        if planes:
+            raise ValueError("A plane has no wireframe; give models or groups.")
+        for model in self._models_in(models, groups):
+            model.wireframe = bool(wireframe)
+        self._display_change()
+
+    def rename(self, item, name):
+        name = name.strip()
+        if not name:
+            raise ValueError("A name cannot be empty.")
+        if name == item.name:
+            return  # unchanged, so there is nothing to undo
+        before = self._snapshot()
+        item.name = name
+        self._commit(before)
+
+    def group(self, items=None, name=None):
+        models, planes, groups = self._split_items(items, "group")
+        if planes:
+            raise ValueError("Planes cannot be grouped; give models.")
+        models = self._models_in(models, groups)
+        before = self._snapshot()
+        for model in models:
+            old = self.group_of(model)
+            if old is not None:
+                old.members = [m for m in old.members if m is not model]
+        self.groups = [g for g in self.groups if g.members]
+        group = Group(naming.unique_name(name.strip(), self.groups) if name and name.strip()
+                      else f"Group {naming.next_number('Group', self.groups)}", models)
+        self.groups.append(group)
+        self._commit(before)
+        return group
+
+    def ungroup(self, items=None):
+        models, planes, groups = self._split_items(items, "ungroup")
+        grouped = [m for m in models if self.group_of(m) is not None]
+        if not grouped and not any(any(g is x for x in self.groups) for g in groups):
+            return  # nothing to take apart, so there is nothing to undo
+        before = self._snapshot()
+        self.groups = [g for g in self.groups if not any(g is x for x in groups)]
+        for group in self.groups:
+            group.members = [m for m in group.members if not any(m is x for x in models)]
+        self.groups = [g for g in self.groups if g.members]
+        self._commit(before)
+
+    def move_to_group(self, items, group):
+        """Put models into an existing group, taking them out of the groups they were in."""
+        if not any(g is group for g in self.groups):
+            raise ValueError("that group is not in the project")
+        models, planes, groups = self._split_items(items, "move")
+        models = [m for m in self._models_in(models, groups) if not any(m is x for x in group.members)]
+        if not models:
+            return  # already there, so there is nothing to undo
+        before = self._snapshot()
+        for old in self.groups:
+            old.members = [m for m in old.members if not any(m is x for x in models)]
+        group.members.extend(models)
+        self.groups = [g for g in self.groups if g.members]
+        self._commit(before)
+
     def _remove_models(self, doomed):
         ids = {id(m) for m in doomed}
         self.models = [m for m in self.models if id(m) not in ids]
@@ -1317,153 +1410,6 @@ class Project:
         return Model(Mesh(model.mesh.vertices.copy(), model.mesh.triangles.copy()),
                      load_unit=model.load_unit, hidden=model.hidden, name=naming.copy_name(model.name, taken),
                      wireframe=model.wireframe)
-
-    def group(self, models=None, name=None):
-        models = list(self.selection if models is None else models)
-        if not models:
-            raise ValueError("nothing selected to group")
-        before = self._snapshot()
-        for model in models:
-            old = self.group_of(model)
-            if old is not None:
-                old.members = [m for m in old.members if m is not model]
-        self.groups = [g for g in self.groups if g.members]
-        group = Group(naming.unique_name(name.strip(), self.groups) if name and name.strip()
-                      else f"Group {naming.next_number('Group', self.groups)}", models)
-        self.groups.append(group)
-        self._commit(before)
-        return group
-
-    def ungroup(self, group):
-        before = self._snapshot()
-        self.groups = [g for g in self.groups if g is not group]
-        self._commit(before)
-
-    def ungroup_models(self, models=None):
-        """Take the selected models out of whatever groups they are in; they are then outside every group."""
-        models = list(self.selection if models is None else models)
-        if not models:
-            raise ValueError("nothing selected to ungroup")
-        before = self._snapshot()
-        for group in self.groups:
-            group.members = [m for m in group.members if not any(m is x for x in models)]
-        self.groups = [g for g in self.groups if g.members]
-        self._commit(before)
-
-    def move_to_group(self, model, group):
-        """Put a model into an existing group, taking it out of the group it was in. A group left with no
-        members goes away."""
-        if not any(g is group for g in self.groups):
-            raise ValueError("that group is not in the project")
-        if any(m is model for m in group.members):
-            return  # already there, so there is nothing to undo
-        before = self._snapshot()
-        for old in self.groups:
-            old.members = [m for m in old.members if m is not model]
-        group.members.append(model)
-        self.groups = [g for g in self.groups if g.members]
-        self._commit(before)
-
-    def remove_from_group(self, model):
-        """Take a model out of its group, if it is in one. A group left with no members goes away."""
-        if self.group_of(model) is None:
-            return
-        before = self._snapshot()
-        for group in self.groups:
-            group.members = [m for m in group.members if m is not model]
-        self.groups = [g for g in self.groups if g.members]
-        self._commit(before)
-
-    def rename_model(self, model, name):
-        if not name.strip():
-            raise ValueError("a name cannot be empty")
-        if name.strip() == model.name:
-            return  # unchanged, so there is nothing to undo
-        before = self._snapshot()
-        model.name = name.strip()
-        self._commit(before)
-
-    def rename_group(self, group, name):
-        if not name.strip():
-            raise ValueError("a name cannot be empty")
-        if name.strip() == group.name:
-            return
-        before = self._snapshot()
-        group.name = name.strip()
-        self._commit(before)
-
-    def delete(self, models=None):
-        models = list(self.selection if models is None else models)
-        if not models:
-            raise ValueError("nothing selected to delete")
-        before = self._snapshot()
-        self._remove_models(models)
-        self._commit(before)
-
-    def delete_selection(self):
-        """Delete the selected models and planes together, as one undo step."""
-        if not self.selection and not self.plane_selection:
-            raise ValueError("nothing selected to delete")
-        before = self._snapshot()
-        if self.plane_selection:
-            targets = list(self.plane_selection)
-            self.planes = [p for p in self.planes if not any(p is t for t in targets)]
-            self.plane_selection = []
-        if self.selection:
-            self._remove_models(list(self.selection))
-        self._commit(before)
-
-    def duplicate_selection(self):
-        """Duplicate the selected models and planes together, as one undo step. The copies are selected."""
-        if not self.selection and not self.plane_selection:
-            raise ValueError("nothing selected to duplicate")
-        before = self._snapshot()
-        model_copies = []
-        for m in self.selection:
-            model_copies.append(self._copy_model(m, taken=self.models + model_copies))
-        self.models.extend(model_copies)
-        plane_copies = []
-        for p in self.plane_selection:
-            plane_copies.append(naming.named_plane(p.copy(p.base), self.planes + plane_copies))
-        self.planes.extend(plane_copies)
-        self.selection = model_copies
-        self.plane_selection = plane_copies
-        self._commit(before)
-
-    def delete_group(self, group):
-        before = self._snapshot()
-        self._remove_models(list(group.members))
-        self._commit(before)
-
-    def duplicate(self, models=None, name=None):
-        """Copies of the models (the selection by default), selected. Returns the copies; `name` names them (a
-        number is added to the second and later)."""
-        models = list(self.selection if models is None else models)
-        if not models:
-            raise ValueError("nothing selected to duplicate")
-        before = self._snapshot()
-        copies = []
-        for m in models:
-            copy = self._copy_model(m, taken=self.models + copies)
-            if name and name.strip():
-                copy.name = naming.unique_name(name.strip(), self.models + copies)
-            copies.append(copy)
-        self.models.extend(copies)
-        self.selection = copies
-        self._commit(before)
-        return copies
-
-    def duplicate_group(self, group):
-        before = self._snapshot()
-        copies = []
-        for m in group.members:
-            copies.append(self._copy_model(m, taken=self.models + copies))
-        self.models.extend(copies)
-        new_group = Group(f"Group {naming.next_number('Group', self.groups)}", copies)
-        self.groups.append(new_group)
-        self.selection = copies
-        self._commit(before)
-        return new_group
 
     def export_stl(self, path, binary=True, unit=None):
         if not self.selection:

@@ -98,7 +98,7 @@ def test_items_of_deleted_models_and_planes_drop_out(scene):
     project, box, sphere, cone, low, high = scene
     project.selected.replace([box, sphere, low, Face(box, (0,)), Vertex(box, 2), Face(sphere, (1,))])
     project.delete([box])
-    project.delete_planes([low])
+    project.delete([low])
     assert project.selected.items() == [sphere, Face(sphere, (1,))]
 
 
