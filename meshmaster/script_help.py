@@ -6,7 +6,9 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from meshmaster import lookup
+import typing
+
+from meshmaster import api_types
 from meshmaster.project import Project
 
 # Public on Project, but for the window's own use, not for scripts.
@@ -18,49 +20,6 @@ NOT_FOR_SCRIPTS = {
 
 DOC = Path(__file__).resolve().parent.parent / "docs" / "scripts.md"
 
-
-# What a parameter is, by name, for the parameters the lookup table does not already describe.
-PARAM_TYPES = {
-    "x": "number", "y": "number", "z": "number", "degrees": "number, in degrees", "angle": "number, in degrees",
-    "factor": "number", "distance": "number", "offset": "number", "length": "number", "radius": "number",
-    "rise": "number", "gap": "number, or (x, y, z) for each direction",
-    "about": 'a point (x, y, z), or "middle" or "origin"',
-    "axis": '"x", "y" or "z"', "count": "whole number", "name": "text", "kind": "text",
-    "keep": '"both", "above" or "below"',
-    "operation": '"union", "difference" or "intersection"', "side": '"front", "back" or "off"',
-    "hidden": "true or false", "add": "true or false", "binary": "true or false", "keep_groups": "true or false",
-    "keep_originals": "true or false", "keep_proportions": "true or false", "selected": "true or false, or None",
-    "index": "whole number (a triangle, vertex or edge number)", "origin": "a point (x, y, z)",
-    "normal": "a direction (x, y, z)", "a": "a point (x, y, z)", "b": "a point (x, y, z)",
-    "face": "a selected face, or None", "joints": "None, or a dict (see split)", "matrix": "4 x 4 matrix",
-    "mesh": "a Mesh", "unit": '"millimeter", "centimeter" or "inch"', "path": "file path (text)",
-    "folder": "folder path (text)", "project_path": "file path (text), or None", "source": "Python code (text)",
-    "line": "one line of Python code (text)", "sizes": "sizes for the kind, for example size=(x, y, z)",
-    "item": "model, plane or group, or a name", "group": "a group, or its name",
-}
-ON_TYPE = "model, plane or group, a name or pattern, or a list of them"
-SWITCHES = {"set_wireframe", "set_group_wireframe"}  # their `on` is a switch, not a target
-
-# What each call gives back. A call not listed gives back nothing and changes the project.
-RETURNS = {
-    "add_shape": "the new model", "add_plane": "the new plane", "add_plane_at": "the new plane",
-    "add_plane_on_face": "the new plane", "add_plane_parallel": "the new plane",
-    "array": "the new copies, as a list (not the originals)", "array_around": "the new copies, as a list",
-    "boolean": "the new model", "duplicate": "the copies, as a list", "mirror": "the mirrored copies, as a list",
-    "split": "the new pieces, as a list (models the plane missed are named in project.last_skipped)",
-    "group": "the new group", "duplicate_group": "the new group", "duplicate_planes": "the new planes, as a list",
-    "duplicate_selection": "the copies, as a list", "find": "a list of what matches", "get": "the one match",
-    "group_of": "the group the model is in, or None", "is_watertight": "True or False",
-    "is_selected": "True or False", "can_undo": "True or False", "polygon_count": "a number",
-    "project_polygon_count": "a number", "measurement": "the measurement between the two selected faces or planes",
-    "selection_extent": "(center, size) of the selection", "load_stl": "the new model(s)",
-    "read_stl": "a mesh", "import_script": "the script's name", "run_line": "the value as text, or None",
-    "new": "a new project", "open": "the opened project", "add_stl_mesh": "the new model",
-    "array_layout": "the matrix of each copy", "array_around_layout": "the matrix of each copy and the axis",
-    "selection": "the selected models, as a list", "plane_selection": "the selected planes, as a list",
-    "face_selection": "the selected faces", "edge_selection": "the selected edges",
-    "vertex_selection": "the selected vertices", "export_files": "the files written",
-}
 
 EXAMPLES = {
     "add_shape": 'peg = project.add_shape("cylinder", diameter=2, height=6, name="peg")',
@@ -145,56 +104,47 @@ def entries():
         parsed = parse_docstring(doc)
         sectioned = bool(parsed["args"] or parsed["returns"])  # a docstring already in the Google layout
         full = parsed["body"] if sectioned else _paragraph(doc)
-        if sectioned and parsed["summary"] and name not in summaries:
-            summary = parsed["summary"].rstrip(".")
+        if sectioned and parsed["summary"]:
+            summary = parsed["summary"].rstrip(".")  # the docstring is the source of truth
         made.append(Entry(name, call, summary, full if full and full != summary else "",
-                          _params(name, raw),
-                          parsed["returns"] or (RETURNS.get(name, "nothing") if not isinstance(raw, property)
-                                                else RETURNS.get(name, "")),
+                          _params(name, raw), parsed["returns"] or _returns(raw),
                           parsed["example"] or EXAMPLES.get(name, ""),
                           parsed["args"] or None, tuple(parsed["raises"])))
     return [Entry("About scripts", "", "how scripts work: project, names, returns, facts, errors", ABOUT)] + made
 
 
 def _params(name, raw):
-    """(name, type, default) for each parameter of a call, with the type in words."""
+    """(name, type in words, default) for each parameter of a call, from its annotations."""
     function = getattr(raw, "__func__", raw)
     if isinstance(raw, property) or not callable(function):
         return ()
-    spec = lookup.RESOLVING.get(name, {})
+    inner = inspect.unwrap(function)
+    try:
+        hints = typing.get_type_hints(inner, include_extras=True)
+    except Exception:  # an annotation that cannot be resolved: say so in the help rather than fail
+        hints = {}
     found = []
     for parameter in list(inspect.signature(function).parameters.values())[1:]:
         key = parameter.name
-        if key in spec:
-            kind = _item_type(*spec[key])
-        elif key == "on" and name not in SWITCHES:
-            kind = ON_TYPE
-        elif key == "on":
-            kind = "true or false"
-        elif key in PARAM_TYPES:
-            kind = PARAM_TYPES[key]
+        if key == "on" and "on" not in hints:
+            kind = api_types.words(api_types.Items)
+        elif key in hints:
+            kind = api_types.words(hints[key])
         else:
-            kind = _from_default(parameter.default)
+            kind = "?"
         default = "" if parameter.default is inspect.Parameter.empty else repr(parameter.default)
         found.append((key if parameter.kind is not inspect.Parameter.VAR_KEYWORD else f"**{key}", kind, default))
     return tuple(found)
 
 
-def _item_type(mode, kinds):
-    words = " or ".join(k for k in lookup.ORDER if k in kinds) if len(kinds) < 3 else "model, plane or group"
-    if mode == "one":
-        return f"{words}, or its name"
-    return f"{words}, a list of them, or names; None for none"
-
-
-def _from_default(default):
-    if isinstance(default, bool):
-        return "true or false"
-    if isinstance(default, (int, float)):
-        return "number"
-    if isinstance(default, str):
-        return "text"
-    return "?"
+def _returns(raw):
+    """What a call gives back, in words, from its return annotation ("" for None)."""
+    function = inspect.unwrap(getattr(raw, "fget", None) or getattr(raw, "__func__", raw))
+    try:
+        hint = typing.get_type_hints(function, include_extras=True).get("return")
+    except Exception:
+        return ""
+    return "" if hint is None or hint is type(None) else api_types.words(hint)
 
 
 def parse_docstring(doc):
