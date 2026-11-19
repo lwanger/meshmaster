@@ -23,10 +23,10 @@ def test_split_returns_the_new_pieces_and_remembers_what_it_skipped():
     project.select([far])
     project.translate(x=10)
     plane = project.add_plane("x", 0.0)
-    pieces = project.split(plane, models=[box, far])
+    pieces = project.split(plane, on=[box, far])
     assert [m.name for m in pieces] == ["box low", "box high"]
     assert project.last_skipped == ["far"]
-    project.split(project.add_plane("z", 0.5), models=[pieces[0]])
+    project.split(project.add_plane("z", 0.5), on=[pieces[0]])
     assert project.last_skipped == []
 
 

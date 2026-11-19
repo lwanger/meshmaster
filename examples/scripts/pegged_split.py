@@ -3,7 +3,7 @@
 project.set_unit("millimeter")
 block = project.add_shape("box", size=(40, 20, 20), name="block")
 middle = project.add_plane("x", 0, name="middle")
-pieces = project.split(middle, models=block, joints={"kind": "pegs"})
+pieces = project.split(middle, on=block, joints={"kind": "pegs"})
 halves = project.group(pieces, name="halves")
 copies = project.duplicate(pieces, name="spare")
 project.translate(y=30, on=copies)

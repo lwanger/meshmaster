@@ -257,11 +257,11 @@ class Project:
         """The selected edges of models' solids, in the order they were picked (see solids.py)."""
         return self.selected.edges
 
-    def select(self, models=None):
+    def select(self, items=None):
         """Select exactly these things and nothing else: a model, plane or group, or its name, or a list of them
         (a group stands for all its members). Nothing (None or an empty list) selects nothing. Planes select as
         planes, as a click on one does in the window."""
-        self.selected.replace(models)
+        self.selected.replace([] if items is None else items)
 
     @property
     def section_plane(self):
@@ -630,10 +630,24 @@ class Project:
     def translate(self, x=0.0, y=0.0, z=0.0):
         self._transform(geometry.move_matrix([x, y, z]))
 
+    @staticmethod
+    def _about_point(about, middle):
+        """The point a turn or a scale is about: None or "middle" is `middle`, "origin" is 0, 0, 0, or a point."""
+        if about is None or (isinstance(about, str) and about == "middle"):
+            return np.asarray(middle, dtype=float)
+        if isinstance(about, str):
+            if about == "origin":
+                return np.zeros(3)
+            raise ValueError('about must be a point (x, y, z), "middle" or "origin".')
+        point = np.asarray(about, dtype=float)
+        if point.shape != (3,):
+            raise ValueError('about must be a point (x, y, z), "middle" or "origin".')
+        return point
+
     def rotate(self, axis="z", degrees=0.0, about=None):
         """Turn the selection about an axis through `about` (the middle of the selection if not given)."""
         unit = {"x": [1, 0, 0], "y": [0, 1, 0], "z": [0, 0, 1]}[axis]
-        center = self._selection_center() if about is None else np.asarray(about, dtype=float)
+        center = self._about_point(about, self._selection_center())
         self._transform(geometry.rotate_matrix(unit, degrees, center))
 
     def scale(self, factor=None, x=None, y=None, z=None, about=None):
@@ -646,7 +660,7 @@ class Project:
             f = np.array([x if x is not None else 1.0,
                           y if y is not None else 1.0,
                           z if z is not None else 1.0], dtype=float)
-        center = self._selection_center() if about is None else np.asarray(about, dtype=float)
+        center = self._about_point(about, self._selection_center())
         self._transform(geometry.scale_matrix(f, center))
 
     def select_edge(self, model, index, add=False):
@@ -833,7 +847,7 @@ class Project:
         None}. See array."""
         if not self.selection:
             raise ValueError("nothing selected to array")
-        count = tuple(int(c) for c in count)
+        count = (int(count), 1, 1) if isinstance(count, (int, float)) else tuple(int(c) for c in count)
         if any(c < 1 for c in count):
             raise ValueError("Each count must be at least 1.")
         pts = np.vstack([m.mesh.vertices for m in self.selection])
@@ -869,15 +883,14 @@ class Project:
             return naming.unique_name(name.strip(), self.models + made)
         return naming.array_name(model.name, self.models + made)
 
-    def array_around_layout(self, axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle"):
+    def array_around_layout(self, axis="z", count=2, angle=360.0, radius=None, rise=0.0, about=None):
         """Where array_around would put everything, changing nothing: {"copies": a 4x4 matrix per copy, taking
         the selected models from where they are now to where that copy goes; "original": the matrix the
         originals are moved by first (a distance from the axis was given), or None; "axis_point" and
         "axis_direction": the axis}. The arguments and errors are those of array_around."""
         if axis not in ("x", "y", "z"):
             raise ValueError("The axis must be x, y or z.")
-        if about not in ("middle", "origin"):
-            raise ValueError("The axis goes through the middle or the origin.")
+        self._about_point(about, np.zeros(3))  # checks it
         if not self.selection:
             raise ValueError("nothing selected to array")
         count = int(count)
@@ -888,7 +901,7 @@ class Project:
         unit[i] = 1.0
         pts = np.vstack([m.mesh.vertices for m in self.selection])
         middle = (pts.max(axis=0) + pts.min(axis=0)) / 2
-        point = middle if about == "middle" else np.zeros(3)
+        point = self._about_point(about, middle)
         shift = np.zeros(3)
         if radius:
             away = (middle - point) - ((middle - point) @ unit) * unit
@@ -908,7 +921,7 @@ class Project:
         return {"copies": copies, "original": first if np.any(shift) else None, "axis_point": point,
                 "axis_direction": unit}
 
-    def array_around(self, axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle", name=None):
+    def array_around(self, axis="z", count=2, angle=360.0, radius=None, rise=0.0, about=None, name=None):
         """Copies of the selected models turned about an axis (x, y or z), as one undo step.
 
         `count` is the total number of positions including the original, as in the grid array, so it makes
@@ -1006,7 +1019,7 @@ class Project:
         self._commit(before)
         return self.selection
 
-    def split(self, plane, models=None, keep="both", joints=None):
+    def split(self, plane, on=None, keep="both", joints=None):
         """Cut each target model with the plane. With keep="both" each becomes two closed halves, named "<name> low"
         and "<name> high". With keep="above" (the side the plane's normal points to) or "below" only that piece is
         kept: it replaces the model and keeps its name. The pieces are selected. A model the plane misses is left
@@ -1025,7 +1038,8 @@ class Project:
             raise ValueError("Keep both pieces, the part above the plane or the part below it.")
         import pyvista as pv
 
-        targets = list(self.selection if models is None else models)
+        targets = list(self.selection) if on is None else self._models_in([m for m in on if isinstance(m, Model)],
+                                                                          [g for g in on if isinstance(g, Group)])
         if not targets:
             raise ValueError("nothing selected to split")
         for model in targets:
@@ -1258,19 +1272,6 @@ class Project:
             if not any(m is f for f in found):
                 found.append(m)
         return found
-
-    def select(self, items=None):
-        self.selected.replace(self._pick(items))
-
-    def _pick(self, items):
-        """Models and planes to select: groups give their models."""
-        if items is None:
-            return []
-        items = [items] if not isinstance(items, (list, tuple)) else list(items)
-        picked = []
-        for item in items:
-            picked.extend(item.members if isinstance(item, Group) else [item])
-        return picked
 
     def delete(self, items=None):
         models, planes, groups = self._split_items(items, "delete")

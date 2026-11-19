@@ -146,4 +146,4 @@ def test_calls_that_take_planes_accept_names(project):
 
 def test_a_model_given_where_a_plane_is_wanted_is_refused_in_words(project):
     with pytest.raises(ValueError, match="plane"):
-        project.split("base", models=["ball"])
+        project.split("base", on=["ball"])

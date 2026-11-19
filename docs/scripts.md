@@ -63,6 +63,14 @@ project.run_script("make base")
 
 Wherever a script takes a model, plane or group, a name string works. A string that is exactly a name is that item. Otherwise it is a pattern: wildcards (`*` any text, `?` any one character) if it has none of the characters `. ^ $ + ( ) [ ] { } | \`, else a regular expression. A pattern must match the whole name, so `"peg"` does not find `"peg 2"`, but `"peg.*"` and `"peg*"` do. Calls that take several things (`find`, `select`, `on=`) accept patterns; calls that take one need the name to match exactly one item. A compiled `re.compile(...)` also works in `find`.
 
+## Same words, same meaning
+
+- `on=` names what to act on, for calls that take numbers or options first: the transforms, `array`, `array_around`, `mirror`, `boolean`, `split`, `lay_flat`, `center_on_origin`, `export_stl`. Without it they act on the selection.
+- `items` is the first parameter of the calls whose whole job is to act on things (`select`, `delete`, `duplicate`, `hide`, `show`, `set_wireframe`, `group`, `ungroup`). Without it they act on the selection.
+- `about` is where a turn or scale, or an array's axis, is centered: `None` or `"middle"` (the middle of what is acted on), `"origin"` (0, 0, 0), or a point `(x, y, z)`.
+- `name` names what a call makes; a number is added when the name is taken.
+- `count` is how many in all, including the original. For `array` it is a number (along x) or `(x, y, z)`.
+
 ## Facts about models
 
 A model (from `add_shape`, `find` and so on) has read-only facts: `name`, `size` (x, y, z extents), `center`, `bounds` (low corner, high corner), `volume`, `triangle_count`, `hidden` (`visible` is its opposite), `wireframe`. Whether it is selected is a question for the project: `project.is_selected(model)`. A plane has `origin` plus `normal`. A group has `members`, and the same `size`, `center`, `bounds`. Printing any of them shows its kind and name.
@@ -230,13 +238,13 @@ Each heading is a call on `project`.
 `project.array(count=(1, 1, 1), gap=(0.0, 0.0, 0.0), name=None)` : a grid of copies; `count` per axis, `gap` between them. Returns the new copies (not the originals). `name` names them.
 
 ### array_around
-`project.array_around(axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle", name=None)` : copies turned about an axis (a ring, or a spiral with `rise`). `about` is `"middle"` or `"origin"`. Returns the new copies.
+`project.array_around(axis="z", count=2, angle=360.0, radius=None, rise=0.0, about=None, name=None)` : copies turned about an axis (a ring, or a spiral with `rise`). Returns the new copies.
 
 ### array_layout
 `project.array_layout(count=(1, 1, 1), gap=(0.0, 0.0, 0.0))` : where `array` would put its copies, changing nothing.
 
 ### array_around_layout
-`project.array_around_layout(axis="z", count=2, angle=360.0, radius=None, rise=0.0, about="middle")` : the same for `array_around`.
+`project.array_around_layout(axis="z", count=2, angle=360.0, radius=None, rise=0.0, about=None)` : the same for `array_around`.
 
 ## Combining and cutting
 
@@ -244,7 +252,7 @@ Each heading is a call on `project`.
 `project.boolean(operation, keep_originals=False, base=None, name=None)` : `"union"`, `"difference"` or `"intersection"` of the selected models. Returns the new model, named `name` if given.
 
 ### split
-`project.split(plane, models=None, keep="both", joints=None)` : cut models with a plane. `keep` is `"both"`, `"above"` or `"below"`. `joints` is `None`, `{"kind": "pegs", "count": 2, "diameter": ..., "length": ..., "clearance": ...}` or `{"kind": "dovetail", "width": ..., "depth": ..., "clearance": ...}`; missing values are chosen from the cut, and the default clearance is 0.2 mm. Returns the new pieces. Models the plane did not cut are left alone; their names are in `project.last_skipped`.
+`project.split(plane, on=None, keep="both", joints=None)` : cut models with a plane. `keep` is `"both"`, `"above"` or `"below"`. `joints` is `None`, `{"kind": "pegs", "count": 2, "diameter": ..., "length": ..., "clearance": ...}` or `{"kind": "dovetail", "width": ..., "depth": ..., "clearance": ...}`; missing values are chosen from the cut, and the default clearance is 0.2 mm. Returns the new pieces. Models the plane did not cut are left alone; their names are in `project.last_skipped`.
 
 ## Shaping (exact solids)
 

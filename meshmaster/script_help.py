@@ -69,7 +69,7 @@ EXAMPLES = {
     "select": 'project.select("Block")   # a name, a model, a plane, a group, a list, or None\n'
               'project.select(project.find(name="B*"))',
     "translate": 'project.translate(x=5, on="Block")   # without selecting it first',
-    "split": 'pieces = project.split("cut", models="Block")\nproject.group(pieces, name="halves")',
+    "split": 'pieces = project.split("cut", on="Block")\nproject.group(pieces, name="halves")',
     "boolean": 'ball = project.add_shape("sphere", diameter=1, name="ball")\nproject.select(["Block", ball])\n'
                'project.boolean("union", name="blob")',
     "array_around": 'project.select("Block")\ncopies = project.array_around("z", count=4, radius=3, name="spoke")',
