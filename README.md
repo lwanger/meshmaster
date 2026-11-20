@@ -46,6 +46,14 @@ scripting guide.
 
 Closing the window, opening another project or starting a new one asks you to save first if there are unsaved changes.
 
+## Tutorials
+
+Three walkthroughs, also under **Help > Tutorials** in the app:
+
+- [Tutorial 1: getting around, and basic geometry](docs/tutorials/1-basic-geometry.md)
+- [Tutorial 2: other shapes, cutting and measuring](docs/tutorials/2-combining-and-cutting.md)
+- [Tutorial 3: scripting](docs/tutorials/3-scripting.md)
+
 ## Scripting
 
 A script is Python that changes the project you are working on. Open the **Script** tool, or use the **Scripts** menu.

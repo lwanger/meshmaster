@@ -389,6 +389,12 @@ class MainWindow(QMainWindow):
         help_menu.addAction(QAction("Keyboard shortcuts", self, triggered=self._show_shortcuts))
         self.scripting_help_action = QAction("Scripting", self, triggered=lambda c=False: self.show_scripting_help())
         help_menu.addAction(self.scripting_help_action)
+        from meshmaster.scripting_help import tutorial_paths, tutorial_title
+
+        self.tutorials_menu = help_menu.addMenu("Tutorials")
+        for path in tutorial_paths():
+            action = QAction(tutorial_title(path), self, triggered=lambda c=False, p=path: self.show_tutorial(p))
+            self.tutorials_menu.addAction(action)
         self.about_action = QAction("About MeshMaster", self, triggered=lambda c=False: self._show_about())
         help_menu.addAction(self.about_action)
 
@@ -981,6 +987,18 @@ class MainWindow(QMainWindow):
         box.setText(self.about_text())
         box.setIconPixmap(icon_pixmap(64))
         return box
+
+    def show_tutorial(self, path):
+        """A tutorial in a window of its own. Each one has its own window, and asking again brings it forward."""
+        from meshmaster.scripting_help import GuideWindow, TUTORIALS, page_text, tutorial_title
+
+        windows = self.__dict__.setdefault("_tutorial_windows", {})
+        if path not in windows:
+            windows[path] = GuideWindow(tutorial_title(path), page_text(path, "The tutorial could not be read."),
+                                        TUTORIALS, self)
+        windows[path].show()
+        windows[path].raise_()
+        return windows[path]
 
     def show_scripting_help(self):
         """The scripting guide, in a window of its own. One window: asking again brings it forward."""
