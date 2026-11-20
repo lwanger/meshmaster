@@ -1,54 +1,82 @@
-# Tutorial 2: Combining and cutting
+# Tutorial 2: Other shapes, cutting and measuring
 
-This tutorial builds a small part from several operations: a plane to cut with, a split, a mirror, an array of copies
-and a union that adds a base. Start a new project, set the unit to millimeters, and follow along.
+This tutorial uses a ring, a tube and a pyramid, so you can see shapes other than boxes and cylinders. You will cut
+the ring, mirror and array the pieces, measure between faces, and read the volume and the number of triangles. Start a
+new project and set the unit to millimeters.
 
-## 1. A plate with pegs
+## 1. A ring
 
-Add a **Box** that is 60 wide, 40 deep and 4 high. Then add a **Cylinder** of diameter 6 and height 10.
+Click **Add shape** on the tool rail. Choose **Torus**, set the ring diameter to 40 and the thickness to 6, and click
+**Add**. A torus is a doughnut: the ring diameter is across the whole ring, and the thickness is the width of the tube.
 
-Move the cylinder so it sits on top of the plate, near one corner: type 15 for X, 10 for Y and 7 for Z in the
-**Move to** fields. The plate's top face is at Z = 2, so the peg's middle at 7 puts its bottom on the plate.
-(Move to puts the middle of the selection at the values you type.)
+Press **F** to fit the view. Turn the view with the mouse (left-drag) to see the ring from above and from the side.
 
-Select the cylinder and the plate, then **Group** them (Ctrl-G) and name the group `base`.
+## 2. A tube to cut with
 
-## 2. Cut the plate in two with a plane
+Add a **Tube** from **Add shape**. Set the outer diameter to 30, the inner diameter to 18 and the height to 20.
+Then press **Home**.
 
-Add a plane across X at 0. Choose **Add plane** from the **Add** menu, then **X**, and type 0.
+Move the tube so it passes through the ring: select it, press **G**, and type 20 for X. The tube now cuts through the side of the ring.
 
-Select the plane, then the group, and choose **Split** from the **Tools** menu. The group is cut into two pieces, one on each
-side of the plane, and the original is replaced by the two halves.
+## 3. Cut the ring with the tube
 
-The two halves are named `Plate low` and `Plate high`. Select `Plate high` and delete it (Delete). You now have one half.
+Select the ring, then Ctrl-click the tube. Choose **Tools > Boolean** and pick **difference**, with the ring as the base.
+The tube is removed from the ring, and you have one model with a notch in it.
 
-## 3. Mirror it back
+Undo this step with **Ctrl+Z** and try **union** instead. Both models become one solid. Undo again to go back to the
+two separate shapes.
 
-Select the remaining half and choose **Mirror** with the plane at X = 0. The copy appears on the other side, across the
-plane, so the part is symmetric.
+## 4. Cut the ring in half with a plane
 
+Choose **Add plane** from the **Add** menu, then **X**, and type 0. The plane goes straight through the middle of the ring.
 
-## 4. An array of pegs
+Select the plane and then the ring, and choose **Tools > Split**. The ring is replaced by two halves. Select one half
+and delete it.
 
-Select one peg (a cylinder) and choose **Array** from the **Tools** menu. Set the count to 4 along X and 1 along Y and
-Z, and the gap to 10 along X. Each copy is a separate model, so you can still edit each one.
+## 5. Mirror the half back
 
-## 5. Add a base by union
+Select the remaining half, then choose **Tools > Mirror** with the plane at X = 0. The copy appears on the other side of
+the plane, so the ring is whole again and symmetric.
 
-Add a **Box** of 80 wide, 50 deep and 2 high, and use **Move to** to set its Z to -2.5. It then overlaps the plate by
-a little, which the union needs. Select the base box and the plate group,
-then choose **Boolean** with the **union** operation. Both models become one, so the base is part of the same solid.
+## 6. An array of pyramids
 
-## 6. Check the result
+Click **Add shape**, choose **Pyramid** and set the sides to 4, the base to 10 and the height to 12. Click **Add**.
 
-Select the final model and check that it is watertight (**Tools > Check watertight...**). If the union fails with a
-message about models almost touching, undo, move the base a little further into the plate, and try again.
+With the pyramid selected, choose **Tools > Array**. Set the count to 4 along X and 1 along Y and Z, and the gap to 10
+along X. Each copy is a separate model that you can edit.
+
+## 7. Measure between two faces
+
+Choose **Measure** on the tool rail (or press M). Click one flat face of the pyramid, then a face of the ring or the
+array's last copy. The measurement appears in the panel with the distance between the faces. Click a third face to
+start again. Press **Esc** to stop measuring.
+
+Measurements are not saved in the project. They disappear when you close it.
+
+## 8. Read the volume and the triangles
+
+Select a model. Under the model list, the facts card shows its size, its volume, the number of triangles and its surface.
+
+- **Volume** is how much space the model fills. A closed model has a volume, and it is shown in cubic millimeters
+  for a small model. The pyramid's base is a diamond inside the 10 by 10 box, about 50 mm², so with a height of 12 mm
+  its volume is about 200 mm³ (base area times height, divided by three).
+- **Triangles** is the number of flat triangles in the surface. MeshMaster counts triangles, not polygons, because
+  an STL file is made of triangles. A larger number means a heavier file and a slower view.
+
+Select several models to see the total volume and triangles of all of them.
+
+The same numbers are in scripts (see [Tutorial 3](3-scripting.md)):
+`project.polygon_count(model)` gives the triangles of one model, and `model.volume` gives its volume.
+
+## 9. Check the result
+
+Select the ring and check that it is watertight (**Tools > Check watertight...**). If it is not closed, a boolean may
+have left a gap. Undo the last few steps and try again with the shapes overlapping a little more.
 
 ## What you learned
 
-- Groups keep several models together so a split or move acts on all of them.
-- A split replaces a model with its halves, and a mirror makes a copy across a plane.
-- An array makes many separate copies with a gap between them.
-- A union joins models into one solid. A difference cuts one from another.
+- The ring, tube and pyramid are built from the same shape menu as boxes and cylinders, with their own sizes.
+- A boolean difference or union, a split and a mirror change models in the same way, and each is one undo step.
+- The **Measure** tool gives distances between faces. The facts card gives volume and triangles.
 
-Next: [Tutorial 3, scripting](3-scripting.md). Previous: [Tutorial 1, basic geometry](1-basic-geometry.md).
+Previous: [Tutorial 1, getting around and basic geometry](1-basic-geometry.md). Next: [Tutorial 3, scripting](3-scripting.md).
