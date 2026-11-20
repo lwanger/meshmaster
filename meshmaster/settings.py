@@ -32,6 +32,7 @@ class Settings:
     snap_move: float = 1.0                  # Ctrl while dragging: move in steps of this, in the project's unit
     snap_degrees: float = 15.0              # ... turn in steps of this many degrees
     snap_scale: float = 0.1                 # ... scale in steps of this factor
+    array_in_group: bool = False            # the Array tool: put the originals and copies in a new group
     section_caps: bool = True               # cap the cut of a section view, so solids do not look hollow
     theme: str = "light"
 

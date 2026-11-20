@@ -39,7 +39,7 @@ def test_the_defaults():
         "size_warning_mb": 25, "boolean_warning_triangles": 100_000, "shape_segments": 32,
         "single_triangle_picking": False, "single_triangle_above": 2_000_000, "key_turn_degrees": 5.0,
         "key_pan_pixels": 40, "key_zoom_factor": 0.9, "length_decimals": 2, "angle_decimals": 1, "theme": "light",
-        "snap_move": 1.0, "snap_degrees": 15.0, "snap_scale": 0.1, "section_caps": True,
+        "snap_move": 1.0, "snap_degrees": 15.0, "snap_scale": 0.1, "section_caps": True, "array_in_group": False,
     }
 
 

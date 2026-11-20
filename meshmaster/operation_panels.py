@@ -686,6 +686,10 @@ class ArrayPanel(_Panel):
                 row.addWidget(widget, 1)
             self._around_rows.append(self._boxed(row))
 
+        self.in_group = QCheckBox("Put the result in a new group")
+        self.in_group.setChecked(settings.get().array_in_group)  # remembered from the last time
+        self.in_group.toggled.connect(lambda on: settings.update(array_in_group=bool(on)))
+        self.layout_.addWidget(self.in_group)
         self._hint = QLabel("")
         self._hint.setWordWrap(True)
         self._hint.setStyleSheet(theme.hint_style())
@@ -780,11 +784,12 @@ class ArrayPanel(_Panel):
                     axis=self.axis.currentText().lower(), count=int(_number(self.around_count)),
                     angle=_number(self.angle, 360.0), radius=_number(self.radius, 0.0),
                     rise=_number(self.rise, 0.0),
-                    about="middle" if self.axis_through.currentIndex() == 0 else "origin")
+                    about="middle" if self.axis_through.currentIndex() == 0 else "origin",
+                    group=self.in_group.isChecked())
             else:
                 count = tuple(int(_number(edit)) for edit in self.count)
                 gap = tuple(_number(edit) for edit in self.gap)
-                self.project.array(count=count, gap=gap)
+                self.project.array(count=count, gap=gap, group=self.in_group.isChecked())
         except ValueError as error:
             self._show_error(error)
             return

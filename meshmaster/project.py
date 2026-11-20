@@ -1265,7 +1265,7 @@ class Project:
         return {"copies": copies, "original": None, "axis_point": None, "axis_direction": None}
 
     def array(self, count: Count3 = (1, 1, 1), gap: Union[float, Sequence[float]] = (0.0, 0.0, 0.0),
-              name: Optional[str] = None) -> list[Model]:
+              name: Optional[str] = None, group: Union[bool, str] = False) -> list[Model]:
         """Make a grid of copies of the selected models, as one undo step.
 
         The copies are spaced by the size of the selection plus the gap. The originals and the copies are
@@ -1276,6 +1276,9 @@ class Project:
                 the original included.
             gap: the space between neighbors, in the project's unit; one number or (x, y, z) for each direction.
             name: the name of the copies, made unique; None: the source's name counted on ("Sphere 3").
+            group: False: the copies join the groups of their originals. True or a name: the originals and the
+                copies go into one new group, named for the source ("Box array") or with the name given, and
+                the originals leave the groups they were in.
 
         Returns:
             The new copies, as a list (not the originals).
@@ -1297,13 +1300,32 @@ class Project:
                             load_unit=model.load_unit, name=self._copy_name(model, name, copies),
                             hidden=model.hidden, wireframe=model.wireframe)
                 copies.append(new)
-                group = self.group_of(model)
-                if group is not None:  # a copy of a grouped model belongs to the same group
-                    group.members.append(new)
+                old_group = self.group_of(model)
+                if old_group is not None and not group:  # a copy of a grouped model belongs to the same group
+                    old_group.members.append(new)
         self.models.extend(copies)
+        if group:
+            self._put_in_array_group(originals, copies, group)
         self.selection = originals + copies
         self._commit(before)
         return copies
+
+    def _put_in_array_group(self, originals, copies, group):
+        """Put the originals and their copies into one new group, named `group` if it is a name, else for the
+        source ("Box array"). The originals leave the groups they were in, as with group(); empty groups go."""
+        for model in originals:
+            old = self.group_of(model)
+            if old is not None:
+                old.members = [m for m in old.members if m is not model]
+        self.groups = [g for g in self.groups if g.members]
+        if isinstance(group, str) and group.strip():
+            name = naming.unique_name(group.strip(), self.groups)
+        else:
+            source = originals[0].name if len(originals) == 1 else "Models"
+            name = naming.unique_name(f"{source} array", self.groups)
+        new = Group(name, list(originals) + list(copies))
+        self.groups.append(new)
+        return new
 
     def _copy_name(self, model, name, made):
         """The name of a copy of `model` being made: `name` (made unique) if one was given, else the source's
@@ -1368,7 +1390,8 @@ class Project:
                 "axis_direction": unit}
 
     def array_around(self, axis: Axis = "z", count: int = 2, angle: float = 360.0, radius: Optional[float] = None,
-                     rise: float = 0.0, about: About = None, name: Optional[str] = None) -> list[Model]:
+                     rise: float = 0.0, about: About = None, name: Optional[str] = None,
+                     group: Union[bool, str] = False) -> list[Model]:
         """Make copies of the selected models turned about an axis, as one undo step.
 
         `count` is the total number of positions including the original, so it makes count - 1 new models. With a
@@ -1389,6 +1412,8 @@ class Project:
             about: where the axis goes through: None or "middle" (the middle the selection had before any move),
                 "origin", or a point (x, y, z).
             name: the name of the copies, made unique; None: the source's name counted on.
+            group: False: the copies join the groups of their originals. True or a name: the originals and the
+                copies go into one new group (see array), named for the source or with the name given.
 
         Returns:
             The new copies, as a list (not the originals).
@@ -1417,10 +1442,12 @@ class Project:
                             load_unit=model.load_unit, name=self._copy_name(model, name, copies),
                             hidden=model.hidden, wireframe=model.wireframe)
                 copies.append(new)
-                group = self.group_of(model)
-                if group is not None:
-                    group.members.append(new)
+                old_group = self.group_of(model)
+                if old_group is not None and not group:
+                    old_group.members.append(new)
         self.models.extend(copies)
+        if group:
+            self._put_in_array_group(originals, copies, group)
         self.selection = copies
         self._commit(before)
         return copies
