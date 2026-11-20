@@ -129,7 +129,7 @@ def test_display_changes_are_never_undo_steps():
 
 # B6: array copies lost their display state and their group, and the panel always said "cm".
 
-def test_array_copies_keep_wireframe_and_join_the_group():
+def test_array_copies_keep_wireframe_and_are_ungrouped_without_the_option():
     project = Project.new()
     box = project.add_shape("box")
     project.set_appearance(box, wireframe=True)
@@ -141,7 +141,8 @@ def test_array_copies_keep_wireframe_and_join_the_group():
     copies = project.models[1:]
     assert len(copies) == 2
     assert all(copy.wireframe for copy in copies)
-    assert all(project.group_of(copy) is group for copy in copies)
+    assert all(project.group_of(copy) is None for copy in copies)
+    assert project.group_of(box) is group
 
 
 def test_the_array_gap_label_follows_the_project_unit(window):
