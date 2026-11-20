@@ -65,7 +65,7 @@ def _number(edit, default=None):
 
 class _Panel(QWidget):
     """A tool's settings. `primary` is the one button that does the tool's job; the window places it at the
-    foot of the tool's page, beside Cancel."""
+    top of the tool's page, beside Cancel."""
 
     primary = None
 

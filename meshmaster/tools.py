@@ -216,8 +216,8 @@ class ToolRail(QWidget):
 
 
 class ToolPage(QWidget):
-    """The right panel for one tool: its title, its settings, and at the foot Cancel and the button that does
-    the tool's job, in the same place for every tool."""
+    """The right panel for one tool: its title, then Cancel and the button that does the tool's job, then its
+    settings. The buttons sit in the same place for every tool, and never scroll out of view."""
 
     def __init__(self, body, parent=None):
         super().__init__(parent)
@@ -237,6 +237,6 @@ class ToolPage(QWidget):
             footer.addWidget(self.primary)
         layout = QVBoxLayout(self)
         layout.addWidget(self.title)
+        layout.addLayout(footer)  # at the top, under the title, so it is in view without scrolling
         layout.addWidget(body)
         layout.addStretch(1)
-        layout.addLayout(footer)
