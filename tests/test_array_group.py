@@ -49,11 +49,12 @@ def test_the_originals_leave_the_group_they_were_in(box_project):
     assert project.group_of(box).name == "Box array"
 
 
-def test_without_the_option_copies_join_the_group_of_their_original(box_project):
+def test_without_the_option_copies_are_ungrouped_like_duplicate(box_project):
     project, box = box_project
     project.group(on=box, name="Solo")
     copies = project.array(count=(2, 1, 1))
-    assert project.group_of(copies[0]).name == "Solo"
+    assert all(project.group_of(c) is None for c in copies)
+    assert project.group_of(box).name == "Solo"
 
 
 def test_one_undo_step_covers_the_copies_and_the_group(box_project):

@@ -1276,7 +1276,7 @@ class Project:
                 the original included.
             gap: the space between neighbors, in the project's unit; one number or (x, y, z) for each direction.
             name: the name of the copies, made unique; None: the source's name counted on ("Sphere 3").
-            group: False: the copies join the groups of their originals. True or a name: the originals and the
+            group: False: the copies are ungrouped, as Duplicate makes them. True or a name: the originals and the
                 copies go into one new group, named for the source ("Box array") or with the name given, and
                 the originals leave the groups they were in.
 
@@ -1300,9 +1300,6 @@ class Project:
                             load_unit=model.load_unit, name=self._copy_name(model, name, copies),
                             hidden=model.hidden, wireframe=model.wireframe)
                 copies.append(new)
-                old_group = self.group_of(model)
-                if old_group is not None and not group:  # a copy of a grouped model belongs to the same group
-                    old_group.members.append(new)
         self.models.extend(copies)
         if group:
             self._put_in_array_group(originals, copies, group)
@@ -1412,7 +1409,7 @@ class Project:
             about: where the axis goes through: None or "middle" (the middle the selection had before any move),
                 "origin", or a point (x, y, z).
             name: the name of the copies, made unique; None: the source's name counted on.
-            group: False: the copies join the groups of their originals. True or a name: the originals and the
+            group: False: the copies are ungrouped, as Duplicate makes them. True or a name: the originals and the
                 copies go into one new group (see array), named for the source or with the name given.
 
         Returns:
@@ -1442,9 +1439,6 @@ class Project:
                             load_unit=model.load_unit, name=self._copy_name(model, name, copies),
                             hidden=model.hidden, wireframe=model.wireframe)
                 copies.append(new)
-                old_group = self.group_of(model)
-                if old_group is not None and not group:
-                    old_group.members.append(new)
         self.models.extend(copies)
         if group:
             self._put_in_array_group(originals, copies, group)
