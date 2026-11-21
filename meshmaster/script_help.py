@@ -22,6 +22,7 @@ DOC = Path(__file__).resolve().parent.parent / "docs" / "scripts.md"
 
 
 EXAMPLES = {
+    "add_text": 'label = project.add_text("Shelf 3", font="Lora Bold", size=8, thickness=1.5)',
     "add_shape": 'peg = project.add_shape("cylinder", diameter=2, height=6, name="peg")',
     "find": 'pegs = project.find(name="peg*")   # a wildcard, or a regular expression such as "peg \\d+"\n'
             'selected = project.find(kind="model", selected=True)',
@@ -284,7 +285,7 @@ SECTIONS = {
                           "export_files", "export_selection_separately", "undo", "redo", "can_undo"],
     "Scripts": ["add_script", "remove_script", "import_script", "export_script", "run_script", "run_source",
                 "run_line"],
-    "Making and deleting": ["add_shape", "add_plane", "add_plane_at", "add_plane_on_face", "add_plane_parallel",
+    "Making and deleting": ["add_shape", "add_text", "add_plane", "add_plane_at", "add_plane_on_face", "add_plane_parallel",
                             "delete"],
     "Finding and naming": ["find", "get", "rename"],
     "Selection": ["select", "select_all", "invert_selection", "select_face", "select_vertex", "select_edge",

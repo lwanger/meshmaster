@@ -146,6 +146,9 @@ Each heading is a call on `project`.
 - `"capsule"`: `diameter`, `length`, `segments`
 - `"pyramid"`: `sides`, `base`, `height`
 
+### add_text
+`project.add_text(text, font=None, size=10, thickness=2, name=None)` : add lettering as a solid model and select it. The letters lie flat on z = 0, centered on x and y, `thickness` tall; `size` is the height of capital letters (project unit). `font` is a bundled font by name (`"Lato"` (the default), `"Bricolage Grotesque"`, `"Bricolage Grotesque Bold"`, `"Lora"`, `"Lora Bold"`, `"IBM Plex Mono Bold"`, `"Erica One"`, `"Nothing You Could Do"`; case does not matter) or the path of a `.ttf` or `.otf` file. Raise text by joining it to a model, sink it by cutting it from one. A new line (`"\n"`) starts another line. Raises `ValueError` for empty text, a size or thickness that is not positive, an unknown font, a character the font lacks, or a glyph the geometry kernel cannot build.
+
 ### duplicate
 `project.duplicate(on=None, name=None)` : copies of models, planes or groups (the selection by default). A group is copied as a new group of copies. Returns everything made, as a list (a new group last among the models); the copies are selected. `name` names the copies (the new group, if groups were given).
 

@@ -10,7 +10,7 @@ from smlibpy import Mesh, export_stl, import_stl
 
 from meshmaster.api_types import (About, Axis, Count3, Direction, GroupOrName, Item, Items, ModelOrName, Models, Path as FilePath,
                                   PlaneOrName, Point)
-from meshmaster import faces, files, geometry, joints as joinery, lookup, naming, settings, shapes, solids
+from meshmaster import faces, files, fonts, geometry, joints as joinery, lookup, naming, settings, shapes, solids
 from meshmaster.booleans import combine
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.files import FILE_FORMAT, ProjectFileError  # noqa: F401  (imported from here elsewhere)
@@ -1950,6 +1950,54 @@ class Project:
         model = Model(Mesh(vertices, triangles), load_unit=self.unit,
                       name=naming.unique_name(name.strip(), self.models) if name and name.strip()
                       else f"{label} {naming.next_number(label, self.models)}")
+        self.models.append(model)
+        self.selection = [model]
+        self._commit(before)
+        return model
+
+    def add_text(self, text: str, font: Optional[str] = None, size: float = 10.0, thickness: float = 2.0,
+                 name: Optional[str] = None) -> Model:
+        """Add lettering as a solid model and select it.
+
+        The letters lie flat on z = 0, centered on x and y, and stand `thickness` tall. Join the model to another
+        with `combine` to raise text, or cut it from one to sink the text in. Letters with holes (O, A, B) and
+        separate pieces (i, a word) come out right.
+
+        Args:
+            text: the text; a new line ("\\n") starts another line of letters.
+            font: a bundled font by name (see `fonts.names()`: Lato, Bricolage Grotesque, Lora, Lora Bold, ...) or the path of
+                a .ttf or .otf file; None: Lato.
+            size: the height of capital letters, in the project's unit.
+            thickness: how tall the letters stand (their depth), in the project's unit.
+            name: the name of the model, made unique; None: "Text" and a number.
+
+        Returns:
+            The new model.
+
+        Raises:
+            ValueError: for an empty text, a size or thickness that is not positive, an unknown font, or a character
+                the font does not have.
+
+        Example:
+            label = project.add_text("Shelf 3", font="Lora Bold", size=8, thickness=1.5)
+        """
+        if not isinstance(text, str) or not text.strip():
+            raise ValueError("text must not be empty")
+        if not size > 0:
+            raise ValueError("size must be more than 0 (the height of capital letters)")
+        if not thickness > 0:
+            raise ValueError("thickness must be more than 0")
+        path = fonts.path_of(font)
+        try:
+            part = smlibpy.Text(text, float(size), font=str(path)).extrude(float(thickness))
+            mesh = part.mesh(angle=10)  # not remembered as a solid: matching a long text's faces is slow, and
+            # shaping the text later makes its solid from the triangles like any model's
+        except (smlibpy.ModelingError, smlibpy.KernelError) as error:
+            raise ValueError(f"the text could not be made with this font: {error}") from error
+        before = self._snapshot()
+        model = Model(mesh, load_unit=self.unit,
+                      name=naming.unique_name(name.strip(), self.models) if name and name.strip()
+                      else f"Text {naming.next_number('Text', self.models)}")
         self.models.append(model)
         self.selection = [model]
         self._commit(before)
