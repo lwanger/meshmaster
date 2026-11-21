@@ -182,3 +182,95 @@ def test_a_radius_too_small_for_the_text_shows_why_and_no_preview(text_window):
     panel.settle()
     assert "would wrap" in panel.info.text()
     assert window.viewport.array_preview_count() == 0
+
+
+def _box_with_top_face(window, project):
+    box = project.add_shape("box", size=(60, 30, 10), name="Block")
+    for i in range(len(box.mesh.triangles)):
+        v = box.mesh.vertices[box.mesh.triangles[i]]
+        n = __import__("numpy").cross(v[1] - v[0], v[2] - v[0])
+        if n[2] > 0 and abs(n[0]) < 1e-9 and abs(n[1]) < 1e-9:
+            project.select_face(box, i)
+            break
+    window.refresh()
+    return box
+
+
+def test_place_on_face_needs_exactly_one_selected_face(text_window):
+    window, project = text_window
+    panel = window.text_panel
+    assert not panel.on_face.isEnabled()
+    box = _box_with_top_face(window, project)
+    assert panel.on_face.isEnabled()
+    project.select([box])
+    window.refresh()
+    assert not panel.on_face.isEnabled()
+
+
+def test_on_a_face_the_facing_and_position_rows_give_way_to_offset_and_shift(text_window):
+    window, project = text_window
+    panel = window.text_panel
+    _box_with_top_face(window, project)
+    panel.on_face.setChecked(True)
+    assert not panel.facing.isEnabled() and not any(e.isEnabled() for e in panel.position)
+    assert panel.offset.isEnabled() and all(e.isEnabled() for e in panel.shift) and panel.then.isEnabled()
+    panel.on_face.setChecked(False)
+    assert panel.facing.isEnabled() and not panel.offset.isEnabled()
+
+
+def test_cut_sinks_the_letters_flush_by_default_and_join_raises_them(text_window):
+    window, project = text_window
+    panel = window.text_panel
+    box = _box_with_top_face(window, project)
+    before = box.volume
+    panel.text.setPlainText("HELLO")
+    panel.depth.setText("2")
+    panel.on_face.setChecked(True)
+    panel.then.setCurrentText("Cut from the model (sunk in)")
+    assert float(panel.offset.text()) == -2.0 and panel.add_button.text() == "Cut text"
+    panel.add()
+    assert project.models == [box] and box.volume < before
+    cut_volume = box.volume
+    panel.then.setCurrentText("Join to the model (raised)")
+    assert float(panel.offset.text()) == 0.0 and panel.add_button.text() == "Join text"
+    window.refresh()
+    panel.on_face.setChecked(True)
+    panel.add()
+    assert box.volume > cut_volume
+
+
+def test_the_preview_follows_the_face(text_window):
+    window, project = text_window
+    panel = window.text_panel
+    box = _box_with_top_face(window, project)
+    panel.on_face.setChecked(True)
+    panel.settle()
+    mesh = panel.lettering()
+    assert abs(mesh.vertices[:, 2].min() - box.bounds[1][2]) < 1e-6  # the letters stand on the top of the box
+    assert window.viewport.array_preview_count() == 2
+
+
+def test_installed_fonts_can_be_picked_from_a_list_without_the_file_dialog(text_window, monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QDialog
+    from meshmaster import fonts, operation_panels
+    window, project = text_window
+    panel = window.text_panel
+    good = fonts.path_of("Lora")
+    monkeypatch.setattr(fonts, "installed", lambda folders=None: [("Arial", tmp_path / "missing.ttf"),
+                                                                 ("Lora Installed", good)])
+    assert "Installed fonts…" in [panel.font.itemText(i) for i in range(panel.font.count())]
+    chosen = {}
+
+    def fake_exec(dialog):
+        dialog.filter.setText("lora")  # the list narrows to what matches
+        chosen["shown"] = [dialog.list.item(i).text() for i in range(dialog.list.count())]
+        dialog.list.setCurrentRow(0)
+        dialog.accept()
+        return QDialog.Accepted
+    monkeypatch.setattr(operation_panels.InstalledFontsDialog, "exec", fake_exec)
+    panel.font.setCurrentText("Installed fonts…")
+    panel._font_chosen(panel.font.currentIndex())
+    assert chosen["shown"] == ["Lora Installed"]
+    assert panel.font.currentText() == "Lora Installed"
+    panel.add()
+    assert project.models and project.models[0].volume > 0

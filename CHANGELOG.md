@@ -15,8 +15,14 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
     in typing.
   - Curved text: Curve (Flat, Outward, Inward) with a Radius or an Angle (type one, the other follows). The letters
     wrap a cylinder exactly: outward on its outside (readable from outside), inward on its inside.
+  - Place on face: with one face selected, tick "Place on the selected face". The text lies on the face reading
+    upright, with an Offset (negative sinks it in) and a Shift across and up, and a Then choice: add it as its own
+    model, join it to the model (raised letters) or cut it from the model (sunk letters, flush by default). The model
+    keeps its name and color.
+  - Fonts: besides Font file, an Installed fonts list (the fonts Windows lists, or the files in the usual font
+    folders) that needs no file dialog.
   - The text is a closed solid, so Boolean union raises it and difference sinks it in.
-  - Script call: `project.add_text(text, font, size, depth, align, facing, position, spin, line_spacing, radius, angle, curve, name)`.
+  - Script call: `project.add_text(text, font, size, depth, align, facing, position, spin, line_spacing, radius, angle, curve, on_face, offset, shift, operation, name)`.
 
 ### Fixed
 - A font file that is not a usable font now gives a message that names the file and says what is needed (TrueType or

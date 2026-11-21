@@ -122,3 +122,20 @@ def test_curved_text_through_add_text_wraps_a_cylinder_and_reports_clear_errors(
     with pytest.raises(ValueError, match="curve"):
         project.add_text("A", radius=10, curve="sideways")
     assert len(project.models) == 1
+
+
+def test_installed_fonts_are_found_in_the_folders_given_and_named_from_their_files(tmp_path):
+    (tmp_path / "sub").mkdir()
+    for name in ("Arial.ttf", "sub/Some-Font_Bold.otf", "Mono.TTC", "readme.txt", "icon.png"):
+        (tmp_path / name).write_bytes(b"x")
+    found = fonts.installed([tmp_path])
+    assert [name for name, _ in found] == ["Arial", "Mono", "Some Font Bold"]
+    assert dict(found)["Arial"] == tmp_path / "Arial.ttf"
+
+
+def test_windows_registry_names_become_font_names_and_files_resolve_in_the_fonts_folder(tmp_path):
+    entries = [("Arial (TrueType)", "arial.ttf"), ("Arial Bold (TrueType)", "arialbd.ttf"),
+               ("Cascadia Code (OpenType)", str(tmp_path / "elsewhere" / "cascadia.ttf")), ("Odd", "odd.fon")]
+    found = fonts.registry_fonts(entries, tmp_path / "Fonts")
+    assert found == [("Arial", tmp_path / "Fonts" / "arial.ttf"), ("Arial Bold", tmp_path / "Fonts" / "arialbd.ttf"),
+                     ("Cascadia Code", tmp_path / "elsewhere" / "cascadia.ttf")]

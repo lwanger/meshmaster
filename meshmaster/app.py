@@ -1401,6 +1401,7 @@ class MainWindow(QMainWindow):
             self.split_panel.update_enabled()
             self.mirror_panel.update_enabled()
             self.shape_panel.update_enabled()
+            self.text_panel.update_enabled()
             self.plane_panel.update_enabled()
             self.push_pull_panel.update_enabled()
             self.chamfer_panel.update_enabled()

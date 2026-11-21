@@ -1958,7 +1958,9 @@ class Project:
     def add_text(self, text: str, font: Optional[str] = None, size: float = 10.0, depth: float = 2.0,
                  align: str = "center", facing: str = "front", position: Sequence[float] = (0.0, 0.0, 0.0),
                  spin: float = 0.0, line_spacing: float = 1.5, radius: Optional[float] = None,
-                 angle: Optional[float] = None, curve: str = "outward", name: Optional[str] = None) -> Model:
+                 angle: Optional[float] = None, curve: str = "outward", on_face: Optional[Face] = None,
+                 offset: float = 0.0, shift: Sequence[float] = (0.0, 0.0), operation: Optional[str] = None,
+                 name: Optional[str] = None) -> Model:
         """Add lettering as a solid model and select it.
 
         The letters stand `depth` deep and face one of the standard views (the Front view by default, so they read
@@ -1988,21 +1990,55 @@ class Project:
                 `radius` or `angle`, not both.
             curve: "outward": the letters stand on the outside of the cylinder (it lies behind the text, readable
                 from outside); "inward": on the inside (the cylinder lies in front of the text, readable from inside).
-            name: the name of the model, made unique; None: "Text" and a number.
+            on_face: a face (for example `project.face_selection[0]`) to lay the text on: it is turned to lie on the
+                face, reading upright (up is the world's +Z along the face; +Y on a face looking up or down), centered
+                on the face's center. `facing` and `position` are not used then (use `offset` and `shift`).
+            offset: with `on_face`, how far the back of the letters is from the face along its outward normal, in the
+                project's unit: 0 stands them on the face, negative sinks them in (-depth: flush with the face).
+            shift: with `on_face`, (across, up) distances from the face's center, along the way the text reads and up
+                the face.
+            operation: with `on_face`: None adds the text as a model of its own; "join" adds it to the face's model
+                (raised letters), "cut" cuts it from that model (sunk letters), as one undo step. The model keeps its
+                name, color and group.
+            name: the name of the model, made unique; None: "Text" and a number. Not used with "join" or "cut".
 
         Returns:
-            The new model.
+            The new model; with `operation`, the face's model, changed.
 
         Raises:
             ValueError: for empty text, a size, depth or line_spacing that is not positive, an unknown font, align,
-                facing or curve, a radius or angle that does not fit (a text that would wrap a full turn, a radius not
-                bigger than the depth inside), a character the font lacks, or a glyph the geometry kernel cannot build.
+                facing, curve or operation, a radius or angle that does not fit (a text that would wrap a full turn, a
+                radius not bigger than the depth inside), an operation or position without or against `on_face`, a
+                character the font lacks, a glyph the geometry kernel cannot build, or a join or cut the kernel refuses.
 
         Example:
             label = project.add_text("Shelf **3**", font="Lora", size=8, depth=1.5, position=(0, -20, 30))
             band = project.add_text("AROUND THE JAR", size=6, depth=1, radius=30, position=(0, -30, 20))
+            project.select_face(box, 4)
+            project.add_text("No. 7", size=5, depth=1, on_face=project.face_selection[0], offset=-1, operation="cut")
         """
+        if operation not in (None, "join", "cut"):
+            raise ValueError("operation must be None, 'join' or 'cut'")
+        if operation and on_face is None:
+            raise ValueError(f"{operation} needs on_face: the face of the model to {operation} the text to")
+        target = None
+        if on_face is not None:
+            if any(float(c) != 0.0 for c in position):
+                raise ValueError("position is not used with on_face: use offset and shift to place the text")
+            target, region = on_face
+            item = face_item(target, region)
+            normal = item.normal if target.mesh.volume >= 0 else -item.normal
+            facing, position = lettering.place_on_face(item.center, normal, offset, shift)
         mesh = lettering.make(text, font, size, depth, align, facing, position, spin, line_spacing, radius, angle, curve)
+        if operation:
+            result = combine("union" if operation == "join" else "difference", [_outward(target)], [mesh])
+            if len(result.triangles) == 0:
+                raise ValueError("The result is empty, so nothing was changed.")
+            before = self._snapshot()
+            target.mesh = Mesh(np.asarray(result.vertices), np.asarray(result.triangles))
+            self.selection = [target]
+            self._commit(before)
+            return target
         # not remembered as a solid: matching a long text's faces is slow, and shaping the text later makes its
         # solid from the triangles like any model's
         before = self._snapshot()

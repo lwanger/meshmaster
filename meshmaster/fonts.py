@@ -111,3 +111,64 @@ def load(path):
         raise ValueError(f"{path.name} is not a font MeshMaster can use ({reason}). It must be a TrueType or "
                          "OpenType file (.ttf, .otf, .ttc or .woff). If it came from a system folder, try a copy "
                          "of the font file from another place.") from error
+
+
+FONT_SUFFIXES = (".ttf", ".otf", ".ttc")
+
+
+def registry_fonts(entries, fonts_folder):
+    """[(name, path)] from Windows font registry entries (value name "Arial Bold (TrueType)", file "arialbd.ttf" or a
+    full path). Entries that are not TrueType or OpenType files are left out."""
+    import re
+    found = []
+    for name, file in entries:
+        path = Path(file)
+        if path.suffix.lower() not in FONT_SUFFIXES:
+            continue
+        found.append((re.sub(r"\s*\((TrueType|OpenType)\)$", "", name).strip(),
+                      path if path.is_absolute() else Path(fonts_folder) / path))
+    return sorted(found, key=lambda item: item[0].lower())
+
+
+def _windows_fonts():
+    """The fonts Windows lists as installed (machine and per user), by name; [] when the registry is not there."""
+    import os
+    try:
+        import winreg
+    except ImportError:
+        return []
+    found = []
+    for root, folder in ((winreg.HKEY_LOCAL_MACHINE, Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"),
+                         (winreg.HKEY_CURRENT_USER, Path(os.environ.get("LOCALAPPDATA", "")) / "Microsoft" / "Windows"
+                          / "Fonts")):
+        try:
+            with winreg.OpenKey(root, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Fonts") as key:
+                entries = []
+                for i in range(winreg.QueryInfoKey(key)[1]):
+                    name, value, _ = winreg.EnumValue(key, i)
+                    entries.append((name, value))
+        except OSError:
+            continue
+        found += registry_fonts(entries, folder)
+    return sorted(found, key=lambda item: item[0].lower())
+
+
+def installed(folders=None):
+    """[(name, path)] of the fonts installed on this computer, sorted by name. On Windows from the registry (the
+    names Windows shows); elsewhere the font files found under the usual font folders, named from the file name.
+    `folders` overrides the folders searched (and skips the registry)."""
+    import sys
+    if folders is None:
+        if sys.platform == "win32":
+            return _windows_fonts()
+        home = Path.home()
+        folders = [Path("/usr/share/fonts"), Path("/usr/local/share/fonts"), Path("/Library/Fonts"),
+                   Path("/System/Library/Fonts"), home / ".fonts", home / ".local" / "share" / "fonts",
+                   home / "Library" / "Fonts"]
+    found = {}
+    for folder in folders:
+        if Path(folder).is_dir():
+            for path in Path(folder).rglob("*"):
+                if path.is_file() and path.suffix.lower() in FONT_SUFFIXES:
+                    found.setdefault(path.stem.replace("-", " ").replace("_", " "), path)
+    return sorted(found.items(), key=lambda item: item[0].lower())

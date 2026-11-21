@@ -26,6 +26,17 @@ FACINGS = tuple(_FACINGS)
 _ANGLE = 10.0  # degrees between neighboring triangles on curved letters
 
 
+def place_on_face(center, normal, offset=0.0, shift=(0.0, 0.0)):
+    """(facing matrix, position) for text on a face: its middle is `shift` (across, up) from the face center, and the
+    back of the letters is `offset` along the outward normal from the face. Pass them to `make` as facing and
+    position."""
+    frame = face_frame(normal)
+    unit = frame[:, 2]
+    position = (np.asarray(center, dtype=float) + unit * float(offset)
+                + frame[:, 0] * float(shift[0]) + frame[:, 1] * float(shift[1]))
+    return frame, position
+
+
 def parse(text):
     """Lines of runs from text with markup: **bold**, *italic*, ***both***; \\* is a plain star. Each line is a
     list of (string, bold, italic). A star that opens nothing (no closing star, or a space after it) is plain."""
@@ -112,6 +123,21 @@ def _advance(font, run, size):
 CURVES = ("outward", "inward")
 
 
+def face_frame(normal):
+    """The 3 x 3 matrix (columns: across, up, outward) for text lying on a face with this outward normal, reading
+    upright: up is the world's +Z projected onto the face, or +Y on a face that looks straight up or down.
+
+    Across is up x normal, so the text reads left to right seen from outside the face (the same as the standard
+    facings: a front face gives across +X, up +Z)."""
+    n = np.asarray(normal, dtype=float)
+    n = n / np.linalg.norm(n)
+    up = np.array([0.0, 0.0, 1.0]) - n[2] * n
+    if np.linalg.norm(up) < 1e-6:
+        up = np.array([0.0, 1.0, 0.0]) - n[1] * n
+    up = up / np.linalg.norm(up)
+    return np.column_stack([np.cross(up, n), up, n])
+
+
 def _bend(part, depth, radius, angle, curve):
     """The part bent around a cylinder, and what `_arc_to_origin` needs to put the middle of the arc on the origin.
     Outward: the letters stand on the outside (the cylinder is behind the text); inward: on the inside (the
@@ -172,8 +198,14 @@ def build(text, font=None, size=10.0, depth=2.0, align="center", facing="front",
         raise ValueError("line_spacing must be more than 0 (a multiple of size)")
     if align not in ALIGNS:
         raise ValueError(f"align must be one of {', '.join(ALIGNS)}")
-    if facing not in _FACINGS:
-        raise ValueError(f"facing must be one of {', '.join(FACINGS)}")
+    if isinstance(facing, str):
+        if facing not in _FACINGS:
+            raise ValueError(f"facing must be one of {', '.join(FACINGS)}")
+        turn = np.array(_FACINGS[facing], dtype=float)
+    else:  # a 3 x 3 matrix whose columns are where the text's across, up and outward directions point
+        turn = np.asarray(facing, dtype=float)
+        if turn.shape != (3, 3):
+            raise ValueError(f"facing must be one of {', '.join(FACINGS)} or a 3 x 3 matrix")
     if curve not in CURVES:
         raise ValueError(f"curve must be one of {', '.join(CURVES)}")
     if radius is not None and angle is not None:
@@ -223,6 +255,6 @@ def build(text, font=None, size=10.0, depth=2.0, align="center", facing="front",
         a = math.radians(spin)
         c, s = math.cos(a), math.sin(a)
         v[:, 0], v[:, 1] = c * v[:, 0] - s * v[:, 1], s * v[:, 0] + c * v[:, 1]
-    v = v @ np.array(_FACINGS[facing], dtype=float).T + np.asarray(position, dtype=float)
+    v = v @ turn.T + np.asarray(position, dtype=float)
     shown = None if arc is None else (arc[1], math.degrees(arc[2]))
     return Mesh(v, np.asarray(mesh.triangles)), shown

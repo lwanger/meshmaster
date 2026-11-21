@@ -3,10 +3,14 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
+    QDialog,
+    QDialogButtonBox,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
+    QListWidget,
     QPlainTextEdit,
     QPushButton,
     QRadioButton,
@@ -16,6 +20,7 @@ from PySide6.QtWidgets import (
 
 import numpy as np
 from meshmaster import fonts, settings, theme
+from meshmaster.measure import face_item
 from meshmaster.project import Group
 from meshmaster.status import UNIT_SHORT
 from meshmaster.widgets import FieldEdit, reset_button
@@ -1045,6 +1050,48 @@ class ReducePanel(_Panel):
         self._on_change()
 
 
+class InstalledFontsDialog(QDialog):
+    """The fonts installed on this computer, in a list that narrows as you type. Choosing one needs no file dialog
+    (some system font folders do not open in one)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Installed fonts")
+        self.resize(360, 420)
+        self.chosen = None  # (name, path)
+        self._fonts = fonts.installed()
+        layout = QVBoxLayout(self)
+        self.filter = QLineEdit()
+        self.filter.setPlaceholderText("Type to find a font")
+        self.filter.setClearButtonEnabled(True)
+        self.list = QListWidget()
+        layout.addWidget(self.filter)
+        layout.addWidget(self.list, 1)
+        buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        buttons.accepted.connect(self.accept)
+        buttons.rejected.connect(self.reject)
+        layout.addWidget(buttons)
+        self.filter.textChanged.connect(self._fill)
+        self.list.itemDoubleClicked.connect(lambda _: self.accept())
+        self._fill()
+
+    def _fill(self):
+        words = self.filter.text().lower().split()
+        self.list.clear()
+        for name, path in self._fonts:
+            if all(word in name.lower() for word in words):
+                self.list.addItem(name)
+        if self.list.count():
+            self.list.setCurrentRow(0)
+
+    def accept(self):
+        row = self.list.currentRow()
+        if row >= 0:
+            name = self.list.item(row).text()
+            self.chosen = next((n, p) for n, p in self._fonts if n == name)
+        super().accept()
+
+
 class TextPanel(_Panel):
     """Add lettering as a solid model: the text (several lines, with **bold** and *italic*), a font (bundled, or a
     font file), alignment, the height of capital letters, the depth, which view the text faces, where it goes and a
@@ -1052,8 +1099,10 @@ class TextPanel(_Panel):
 
     TYPING_PAUSE_MS = 900
     FILE_ITEM = "Font file\u2026"
+    INSTALLED_ITEM = "Installed fonts\u2026"
     ALIGNS = ("Left", "Center", "Right")
     CURVES = ("Flat", "Outward", "Inward")
+    THEN = ("Add as a new model", "Join to the model (raised)", "Cut from the model (sunk in)")
     FACINGS = ("Front", "Back", "Left", "Right", "Top", "Bottom")
 
     def __init__(self, project, on_change, parent=None):
@@ -1071,6 +1120,7 @@ class TextPanel(_Panel):
         for name in fonts.names():
             self.font.addItem(name)
             self.font.setItemData(self.font.count() - 1, fonts.style_of(name), Qt.ToolTipRole)
+        self.font.addItem(self.INSTALLED_ITEM)
         self.font.addItem(self.FILE_ITEM)
         self.align = QComboBox()
         self.align.addItems(self.ALIGNS)
@@ -1087,11 +1137,25 @@ class TextPanel(_Panel):
         self.radius.setToolTip("The radius of the cylinder, at the back of the letters.")
         self.angle.setToolTip("The degrees of arc the text covers. Type one of radius or angle; the other follows.")
         self._driver = "radius"  # which of the two was typed last
+        self.on_face = QCheckBox("Place on the selected face")
+        self.on_face.setToolTip("Lay the text on the one face that is selected, reading upright. It then goes by "
+                                "Offset and Shift instead of Facing and Position.")
+        self.offset = FieldEdit("0")
+        self.offset.setToolTip("How far the back of the letters is from the face, along its outward direction. "
+                               "0 stands them on the face; negative sinks them in.")
+        self.shift = [FieldEdit("0"), FieldEdit("0")]
+        self.shift[0].setToolTip("Along the way the text reads, from the middle of the face.")
+        self.shift[1].setToolTip("Up the face, from its middle.")
+        self.then = QComboBox()
+        self.then.addItems(self.THEN)
+        self.then.setToolTip("Add the text as a model of its own, or join it to the face's model (raised letters) "
+                             "or cut it from the model (sunk letters).")
         self.size = FieldEdit("10")
         self.depth = FieldEdit("2")
         self.spin = FieldEdit("0")
         self.position = [FieldEdit("0") for _ in range(3)]
-        for edit in (self.size, self.depth, self.spin, self.radius, self.angle, *self.position):
+        for edit in (self.size, self.depth, self.spin, self.radius, self.angle, self.offset, *self.shift,
+                     *self.position):
             edit.setFixedWidth(56)
         self.size.setToolTip("The height of capital letters.")
         self.depth.setToolTip("How far the letters stand out. Join the text to a model to raise it; "
@@ -1121,6 +1185,9 @@ class TextPanel(_Panel):
         position_row = row(f"Position ({self._unit()})", *[w for pair in zip(("X", "Y", "Z"), self.position)
                                                          for w in pair])
         self.position_label = position_row.itemAt(0).widget()
+        self.layout_.addWidget(self.on_face)
+        row("Offset", self.offset, "Shift", self.shift[0], self.shift[1])
+        row("Then", self.then)
 
         self.info = QLabel("")
         self.info.setWordWrap(True)
@@ -1144,14 +1211,52 @@ class TextPanel(_Panel):
         self.align.currentIndexChanged.connect(lambda _: self.settle())
         self.facing.currentIndexChanged.connect(lambda _: self.settle())
         self.curve.currentIndexChanged.connect(lambda _: self._curve_changed())
+        self.on_face.toggled.connect(lambda _: self._face_changed())
+        self.then.currentIndexChanged.connect(lambda _: self._then_changed())
         self.radius.textEdited.connect(lambda _: self._drive("radius"))
         self.angle.textEdited.connect(lambda _: self._drive("angle"))
         self.text.textChanged.connect(self._typing)
-        for edit in (self.size, self.depth, self.spin, self.radius, self.angle, *self.position):
+        for edit in (self.size, self.depth, self.spin, self.radius, self.angle, self.offset, *self.shift,
+                     *self.position):
             edit.textChanged.connect(lambda _: self._typing())
             edit.editingFinished.connect(self.settle)
         self._curve_changed(redraw=False)
+        self._face_changed(redraw=False)
         self._update_info()
+
+    def face(self):
+        """The one selected face the text is placed on, or None (the option is off, or no single face is selected)."""
+        faces = self.project.face_selection
+        return faces[0] if self.on_face.isChecked() and len(faces) == 1 else None
+
+    def _face_changed(self, redraw=True):
+        placed = self.face() is not None
+        self.facing.setEnabled(not placed)
+        for edit in self.position:
+            edit.setEnabled(not placed)
+        self.offset.setEnabled(placed)
+        for edit in self.shift:
+            edit.setEnabled(placed)
+        self.then.setEnabled(placed)
+        self._then_changed(redraw=False)
+        if redraw:
+            self.settle()
+
+    def _then_changed(self, redraw=True):
+        """Cut sinks the letters flush with the face (offset = -depth); the other two stand them on it (0)."""
+        cutting = self.face() is not None and self.then.currentIndex() == 2
+        try:
+            flush = -_number(self.depth)
+        except ValueError:
+            flush = None
+        if cutting and flush is not None and self.offset.text().strip() in ("0", "0.0", ""):
+            self.offset.setText(f"{flush:g}")
+        elif not cutting and flush is not None and self.offset.text().strip() == f"{flush:g}":
+            self.offset.setText("0")
+        self.add_button.setText(("Add text", "Join text", "Cut text")[self.then.currentIndex()
+                                                                    if self.face() is not None else 0])
+        if redraw:
+            self.settle()
 
     def _drive(self, which):
         self._driver = which
@@ -1172,8 +1277,8 @@ class TextPanel(_Panel):
             return self._font_file
         return self.font.currentText()
 
-    def set_font_file(self, path):
-        """Use a font file: it is listed (by its file name) and chosen."""
+    def set_font_file(self, path, label=None):
+        """Use a font file: it is listed (by `label`, else its file name) and chosen."""
         from pathlib import Path
         path = str(path)
         try:
@@ -1186,15 +1291,24 @@ class TextPanel(_Panel):
         self.status.setText("")
         index = self.font.findData(path, Qt.UserRole)
         if index < 0:
-            index = self.font.count() - 1  # before "Font file..."
-            self.font.insertItem(index, Path(path).name, path)
+            index = self.font.count() - 2  # before "Installed fonts..." and "Font file..."
+            self.font.insertItem(index, label or Path(path).name, path)
             self.font.setItemData(index, path, Qt.UserRole)
         self._font_file = path
         self.font.setCurrentIndex(index)
         self.settle()
 
     def _font_chosen(self, index):
-        if self.font.itemText(index) != self.FILE_ITEM:
+        chosen = self.font.itemText(index)
+        if chosen == self.INSTALLED_ITEM:
+            dialog = InstalledFontsDialog(self)
+            if dialog.exec() == QDialog.Accepted and dialog.chosen is not None:
+                self.set_font_file(dialog.chosen[1], dialog.chosen[0])
+            else:
+                self.font.setCurrentIndex(0)
+                self.settle()
+            return
+        if chosen != self.FILE_ITEM:
             self.settle()
             return
         path, _ = QFileDialog.getOpenFileName(self, "Choose a font file", "", "Fonts (*.ttf *.otf)")
@@ -1206,10 +1320,17 @@ class TextPanel(_Panel):
 
     def settings_for_call(self):
         """The keyword arguments of Project.add_text for the values typed; ValueError when a number is not one."""
-        return dict(text=self.text.toPlainText(), font=self.font_choice(), size=_number(self.size),
-                    depth=_number(self.depth), align=self.align.currentText().lower(),
-                    facing=self.facing.currentText().lower(), spin=_number(self.spin),
-                    position=tuple(_number(edit) for edit in self.position), **self._curve_values())
+        values = dict(text=self.text.toPlainText(), font=self.font_choice(), size=_number(self.size),
+                      depth=_number(self.depth), align=self.align.currentText().lower(), spin=_number(self.spin),
+                      **self._curve_values())
+        face = self.face()
+        if face is None:
+            values.update(facing=self.facing.currentText().lower(),
+                          position=tuple(_number(edit) for edit in self.position))
+        else:
+            values.update(on_face=face, offset=_number(self.offset), shift=tuple(_number(e) for e in self.shift),
+                          operation=(None, "join", "cut")[self.then.currentIndex()])
+        return values
 
     def _curve_values(self):
         """radius, angle and curve for the call: whichever of radius and angle was typed last drives the curve."""
@@ -1226,7 +1347,14 @@ class TextPanel(_Panel):
         self.problem = None
         try:
             values = self.settings_for_call()
-            key = tuple(values.items())
+            face = values.pop("on_face", None)
+            if face is not None:
+                values.pop("operation")
+                item = face_item(*face)
+                normal = item.normal if face.model.mesh.volume >= 0 else -item.normal
+                values["facing"], values["position"] = lettering.place_on_face(
+                    item.center, normal, values.pop("offset"), values.pop("shift"))
+            key = tuple((k, tuple(map(float, v.ravel())) if hasattr(v, "ravel") else v) for k, v in values.items())
             cached = getattr(self, "_cache", None)
             if cached is not None and cached[0] == key:
                 return cached[1]
@@ -1251,6 +1379,11 @@ class TextPanel(_Panel):
     def update_enabled(self):
         self.size_label.setText(f"Size ({self._unit()})")
         self.position_label.setText(f"Position ({self._unit()})")
+        single = len(self.project.face_selection) == 1
+        self.on_face.setEnabled(single)
+        if not single:
+            self.on_face.setChecked(False)
+        self._face_changed(redraw=False)
 
     def _typing(self):
         self.preview_paused = False
