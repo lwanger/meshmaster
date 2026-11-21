@@ -34,6 +34,14 @@ def build_parser():
     parser.add_argument("file", nargs="?",
                         help="a MeshMaster project (.meshmaster) to open when the app starts")
     parser.add_argument("--demo", action="store_true", help="start with a box, a sphere and a cone")
+    parser.add_argument("--run", metavar="FILE", action="append",
+                        help="run a Python script (it is given `project`) after opening; repeat to run several")
+    parser.add_argument("--run-stored", metavar="NAME", action="append",
+                        help="run a script stored in the opened project, by name")
+    parser.add_argument("--save", metavar="FILE",
+                        help="after the scripts, write the project (.meshmaster) or all its models (.stl)")
+    parser.add_argument("--quit", action="store_true",
+                        help="run headless: no window, then exit (0 done, 1 failed, with the reason on stderr)")
     parser.add_argument("--version", action="version", version=f"MeshMaster {__version__}")
     return parser
 
@@ -52,7 +60,30 @@ def create_window(argv):
             window.open_project_from(args.file)
         except (OSError, ValueError, KeyError) as error:
             build_parser().error(f"could not open {args.file}: {error}")
+    run_startup_scripts(window, args)
     return window
+
+
+def run_startup_scripts(window, args):
+    """Run --run and --run-stored in the window. The first script that fails is opened in the Script tool, with
+    the error and its line showing, and the rest are left alone."""
+    from meshmaster import batch
+
+    try:
+        batch.run_files(args.run or [], window.project, args.run_stored or [])
+    except batch.ScriptFailed as error:
+        window.refresh()
+        if error.source is not None:
+            window.edit_script(None)
+            window.script_panel.editor.setPlainText(error.source)
+            window.script_panel.run()  # fails the same way, and shows why
+        return
+    window.refresh()
+    if args.save:
+        try:
+            batch.save(window.project, args.save)
+        except batch.ScriptFailed as error:
+            print(f"meshmaster: {error}", file=sys.stderr)
 
 
 def splash_text():
@@ -106,6 +137,12 @@ def start(argv):
 
 def main(argv=None):
     argv = sys.argv if argv is None else argv
+    args = build_parser().parse_args(argv[1:])
+    if args.quit:
+        from meshmaster import batch
+        if args.file and not args.file.endswith(".meshmaster"):
+            build_parser().error(f"{args.file} is not a MeshMaster project (expected a .meshmaster file)")
+        return batch.run(args)
     application, _window, _splash = start(argv)
     return application.exec()
 

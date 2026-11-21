@@ -16,7 +16,7 @@ from smlibpy import KernelError, Mesh, ModelingError
 
 MAX_FACES = 5000  # beyond this, exact operations get slow: a mesh with more flat faces is refused
 REMEMBERED = 64  # solids kept; older ones are made again from their mesh if needed
-_ANGLE = 10.0  # degrees between neighboring triangles on a curved face when meshing a solid
+ANGLE = _ANGLE = 10.0  # degrees between neighboring triangles on a curved face when meshing a solid
 _known = OrderedDict()  # id(mesh) -> Solid (the Solid keeps its mesh alive, so the id stays its own)
 
 

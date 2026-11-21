@@ -1112,6 +1112,8 @@ class TextPanel(_Panel):
         self.on_preview = None  # the window redraws the preview when the values change
         self.preview_paused = False
         self._font_file = None
+        self._wanted = False   # "Place on the selected face" as the person set it
+        self._syncing = False
 
         self.text = QPlainTextEdit("Text")
         self.text.setPlaceholderText("The words to make. Enter starts a new line.")
@@ -1162,13 +1164,17 @@ class TextPanel(_Panel):
                               "cut it from a model to sink it in.")
         self.spin.setToolTip("Degrees to turn the text about the direction it faces.")
 
-        def row(*items):
+        def row(*items, reset=None):
             line = QHBoxLayout()
             for item in items:
                 if isinstance(item, str):
                     line.addWidget(QLabel(item))
                 else:
                     line.addWidget(item, 1 if isinstance(item, (QComboBox, QPlainTextEdit)) else 0)
+            if reset is not None:
+                button = reset_button(reset[0], reset[1])
+                line.addWidget(button)
+                self.size_reset = getattr(self, "size_reset", None) or button  # (any one of them, for the type)
             line.addStretch(0)
             self.layout_.addLayout(line)
             return line
@@ -1178,15 +1184,19 @@ class TextPanel(_Panel):
         hint.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(hint)
         row("Align", self.align)
-        size_row = row(f"Size ({self._unit()})", self.size, "Depth", self.depth)
+        size_row = row(f"Size ({self._unit()})", self.size, "Depth", self.depth,
+                       reset=(lambda: self._reset(self.size, "10", self.depth, "2"), "Reset size to 10 and depth to 2"))
         self.size_label = size_row.itemAt(0).widget()
-        row("Curve", self.curve, "Radius", self.radius, "Angle", self.angle)
-        row("Facing", self.facing, "Spin", self.spin)
+        row("Curve", self.curve, "Radius", self.radius, "Angle", self.angle, reset=(self._reset_curve, "Make the text flat"))
+        row("Facing", self.facing, "Spin", self.spin, reset=(self._reset_facing, "Face the front, spin 0"))
         position_row = row(f"Position ({self._unit()})", *[w for pair in zip(("X", "Y", "Z"), self.position)
-                                                         for w in pair])
+                                                         for w in pair],
+                           reset=(lambda: self._reset(*[x for e in self.position for x in (e, "0")]),
+                                  "Reset the position to 0, 0, 0"))
         self.position_label = position_row.itemAt(0).widget()
         self.layout_.addWidget(self.on_face)
-        row("Offset", self.offset, "Shift", self.shift[0], self.shift[1])
+        row("Offset", self.offset, "Shift X", self.shift[0], "Y", self.shift[1],
+            reset=(self._reset_placement, "Reset the offset and shift to 0"))
         row("Then", self.then)
 
         self.info = QLabel("")
@@ -1211,7 +1221,7 @@ class TextPanel(_Panel):
         self.align.currentIndexChanged.connect(lambda _: self.settle())
         self.facing.currentIndexChanged.connect(lambda _: self.settle())
         self.curve.currentIndexChanged.connect(lambda _: self._curve_changed())
-        self.on_face.toggled.connect(lambda _: self._face_changed())
+        self.on_face.toggled.connect(self._face_toggled)
         self.then.currentIndexChanged.connect(lambda _: self._then_changed())
         self.radius.textEdited.connect(lambda _: self._drive("radius"))
         self.angle.textEdited.connect(lambda _: self._drive("angle"))
@@ -1223,6 +1233,44 @@ class TextPanel(_Panel):
         self._curve_changed(redraw=False)
         self._face_changed(redraw=False)
         self._update_info()
+
+    def _reset(self, *pairs):
+        """Put edits back to their text: _reset(edit, "10", other, "2")."""
+        for edit, text in zip(pairs[::2], pairs[1::2]):
+            edit.setText(text)
+        self.settle()
+
+    def _reset_curve(self):
+        self._driver = "radius"
+        self.radius.setText("50")
+        self.angle.setText("")
+        self.curve.setCurrentText("Flat")  # settles
+
+    def _reset_facing(self):
+        self.spin.setText("0")
+        self.facing.setCurrentText("Front")
+        self.settle()
+
+    def _reset_placement(self):
+        self.offset.setText("0")
+        for edit in self.shift:
+            edit.setText("0")
+        self._then_changed()
+
+    def _drive(self, which):
+        self._driver = which
+
+    def _curve_changed(self, redraw=True):
+        curved = self.curve.currentText() != "Flat"
+        self.radius.setEnabled(curved)
+        self.angle.setEnabled(curved)
+        if redraw:
+            self.settle()
+
+    def _face_toggled(self, checked):
+        if not self._syncing:
+            self._wanted = checked  # the person's choice; it outlives a moment with no face selected (Undo)
+        self._face_changed()
 
     def face(self):
         """The one selected face the text is placed on, or None (the option is off, or no single face is selected)."""
@@ -1238,13 +1286,18 @@ class TextPanel(_Panel):
         for edit in self.shift:
             edit.setEnabled(placed)
         self.then.setEnabled(placed)
-        self._then_changed(redraw=False)
+        self._update_button()
         if redraw:
             self.settle()
 
+    def _update_button(self):
+        self.add_button.setText(("Add text", "Join text", "Cut text")[self.then.currentIndex()
+                                                                    if self.face() is not None else 0])
+
     def _then_changed(self, redraw=True):
-        """Cut sinks the letters flush with the face (offset = -depth); the other two stand them on it (0)."""
-        cutting = self.face() is not None and self.then.currentIndex() == 2
+        """Choosing Cut sinks the letters flush with the face (offset = -depth); choosing another puts that back to 0.
+        Only a change of this choice moves the offset: Undo and face selection leave the person's numbers alone."""
+        cutting = self.then.currentIndex() == 2
         try:
             flush = -_number(self.depth)
         except ValueError:
@@ -1253,18 +1306,7 @@ class TextPanel(_Panel):
             self.offset.setText(f"{flush:g}")
         elif not cutting and flush is not None and self.offset.text().strip() == f"{flush:g}":
             self.offset.setText("0")
-        self.add_button.setText(("Add text", "Join text", "Cut text")[self.then.currentIndex()
-                                                                    if self.face() is not None else 0])
-        if redraw:
-            self.settle()
-
-    def _drive(self, which):
-        self._driver = which
-
-    def _curve_changed(self, redraw=True):
-        curved = self.curve.currentText() != "Flat"
-        self.radius.setEnabled(curved)
-        self.angle.setEnabled(curved)
+        self._update_button()
         if redraw:
             self.settle()
 
@@ -1381,8 +1423,9 @@ class TextPanel(_Panel):
         self.position_label.setText(f"Position ({self._unit()})")
         single = len(self.project.face_selection) == 1
         self.on_face.setEnabled(single)
-        if not single:
-            self.on_face.setChecked(False)
+        self._syncing = True  # showing the choice is not making it
+        self.on_face.setChecked(self._wanted and single)
+        self._syncing = False
         self._face_changed(redraw=False)
 
     def _typing(self):

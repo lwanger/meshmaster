@@ -55,6 +55,21 @@ project.add_script("make base", "project.add_shape('box')")
 project.run_script("make base")
 ```
 
+## From the command line
+
+A plain script (no header) can be run by the program itself, which gives it `project`:
+
+```
+meshmaster part.meshmaster --run tweak.py --save result.stl --quit
+```
+
+- `--run FILE` runs a script file; repeat it to run several, in order, each as one undo step.
+- `--run-stored NAME` runs a script kept in the opened project.
+- `--save FILE` writes the project (`.meshmaster`) or all its models as one STL (`.stl`) after the scripts.
+- `--quit` runs without a window and exits: 0 when done, 1 when a script failed, with the file, line and reason on the error output. Nothing is saved after a failure.
+
+Without `--quit` the window opens with the scripts already run. A script that fails changes nothing, and opens in the Script tool with the error showing.
+
 ## Acting on named models: `on=`
 
 `translate`, `rotate`, `scale`, `move_to`, `resize_to`, `array`, `array_around`, `mirror`, `boolean` and `export_stl` take `on=`: a model, plane or group, a name, or a list of them. The call acts on those instead of the selection. The transforms put the selection back afterward; the calls that make copies leave the copies selected. Example: `project.translate(x=5, on=project.find(name="peg*"))`.

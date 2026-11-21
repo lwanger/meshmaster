@@ -6,7 +6,7 @@ from typing import Literal, Optional, Sequence, Union
 
 import numpy as np
 import smlibpy
-from smlibpy import Mesh, export_stl, import_stl
+from smlibpy import KernelError, Mesh, ModelingError, export_stl, import_stl
 
 from meshmaster.api_types import (About, Axis, Count3, Direction, GroupOrName, Item, Items, ModelOrName, Models, Path as FilePath,
                                   PlaneOrName, Point)
@@ -2029,16 +2029,10 @@ class Project:
             item = face_item(target, region)
             normal = item.normal if target.mesh.volume >= 0 else -item.normal
             facing, position = lettering.place_on_face(item.center, normal, offset, shift)
-        mesh = lettering.make(text, font, size, depth, align, facing, position, spin, line_spacing, radius, angle, curve)
+        mesh, _, letters = lettering.build(text, font, size, depth, align, facing, position, spin, line_spacing, radius,
+                                           angle, curve, want_part=True)
         if operation:
-            result = combine("union" if operation == "join" else "difference", [_outward(target)], [mesh])
-            if len(result.triangles) == 0:
-                raise ValueError("The result is empty, so nothing was changed.")
-            before = self._snapshot()
-            target.mesh = Mesh(np.asarray(result.vertices), np.asarray(result.triangles))
-            self.selection = [target]
-            self._commit(before)
-            return target
+            return self._text_on_model(target, letters, mesh, operation)
         # not remembered as a solid: matching a long text's faces is slow, and shaping the text later makes its
         # solid from the triangles like any model's
         before = self._snapshot()
@@ -2049,6 +2043,35 @@ class Project:
         self.selection = [model]
         self._commit(before)
         return model
+
+    def _text_on_model(self, target, letters, letters_mesh, operation):
+        """Join lettering to a model or cut it from it, on exact solids where the model has one, so letters that
+        touch the face exactly (or sit flush in it) combine cleanly. The model keeps its name, color and group."""
+        try:
+            solid = solids.solid_of(target.mesh)
+        except ValueError:
+            solid = None  # too many faces to make an exact solid (a scan): use the triangles
+        result = None
+        if solid is not None:
+            try:
+                part = solid.part.fuse(letters) if operation == "join" else solid.part.cut(letters)
+                result = part.mesh(angle=solids.ANGLE)
+            except (ModelingError, KernelError):
+                result = None
+        if result is None:
+            result = combine("union" if operation == "join" else "difference", [_outward(target)], [letters_mesh])
+            part = None
+        if len(result.triangles) == 0:
+            raise ValueError("The result is empty, so nothing was changed.")
+        before = self._snapshot()
+        target.mesh = Mesh(np.asarray(result.vertices), np.asarray(result.triangles))
+        if part is not None and len(target.mesh.triangles) <= self._REMEMBER_SOLID_TRIANGLES:
+            solids.adopt(part, target.mesh)  # later shaping stays exact; skipped for long texts (matching is slow)
+        self.selection = [target]
+        self._commit(before)
+        return target
+
+    _REMEMBER_SOLID_TRIANGLES = 2500
 
     # ---- the verbs: each takes models, planes and groups (or names, patterns, lists) -------------------------
 

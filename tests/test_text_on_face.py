@@ -116,3 +116,31 @@ def test_errors():
     with pytest.raises(ValueError, match="position"):
         project.add_text("A", on_face=face, position=(1, 2, 3))     # the face decides where it goes
     assert project.models == [box]
+
+
+@pytest.mark.parametrize("direction", [[0, 0, 1], [0, -1, 0], [1, 0, 0]])
+@pytest.mark.parametrize("offset", [0.0, -0.05, -0.75])
+def test_join_and_cut_work_for_the_offsets_that_touch_the_face_exactly(direction, offset):
+    """Found by hand: Join with offset 0 or -0.05 and plain 'Text' was refused ('could not be combined cleanly')."""
+    for operation in ("join", "cut"):
+        project = Project.new()
+        box = project.add_shape("box", size=(30, 30, 30), name="Block")
+        face = pick(project, box, direction)
+        before = box.volume
+        project.add_text("Text x", size=2, depth=0.75, on_face=face, offset=offset, shift=(0.5, 0.2),
+                         operation=operation)
+        assert faces.is_closed(box.mesh)
+        if operation == "join":
+            assert box.volume >= before - 1e-6 and (box.volume > before) == (offset > -0.75)
+        else:
+            assert box.volume <= before + 1e-6 and (box.volume < before) == (offset < 0)
+
+
+def test_cutting_twice_in_a_row_stays_exact_and_works():
+    project, box = block()
+    face = pick(project, box, [0, 0, 1])
+    project.add_text("One", size=4, depth=1, on_face=face, offset=-1, shift=(-12, 0), operation="cut")
+    once = box.volume
+    face = pick(project, box, [0, 0, 1])
+    project.add_text("Two x", size=4, depth=1, on_face=face, offset=-1, shift=(12, 0), operation="cut")
+    assert box.volume < once and faces.is_closed(box.mesh)

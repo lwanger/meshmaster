@@ -1,0 +1,110 @@
+import os
+import subprocess
+import sys
+
+import pytest
+
+from meshmaster import __main__ as entry
+from meshmaster import batch
+
+
+def meshmaster(*args, cwd=None):
+    return subprocess.run([sys.executable, "-m", "meshmaster", *args], capture_output=True, text=True,
+                          cwd=cwd, timeout=120, env={**os.environ, "QT_QPA_PLATFORM": "offscreen"})
+
+
+@pytest.fixture
+def box_script(tmp_path):
+    path = tmp_path / "box.py"
+    path.write_text("project.add_shape('box')\nprint('made a box')\n")
+    return path
+
+
+def test_quit_runs_a_script_and_saves_a_project(tmp_path, box_script):
+    out = tmp_path / "out.meshmaster"
+
+    result = meshmaster("--run", str(box_script), "--save", str(out), "--quit")
+
+    assert result.returncode == 0, result.stderr
+    assert "made a box" in result.stdout
+    from meshmaster.project import Project
+    assert [m.name for m in Project.open(out).models] == ["Box 1"]
+
+
+def test_save_by_extension_writes_an_stl(tmp_path, box_script):
+    out = tmp_path / "out.stl"
+
+    result = meshmaster("--run", str(box_script), "--save", str(out), "--quit")
+
+    assert result.returncode == 0, result.stderr
+    assert out.stat().st_size > 84
+
+
+def test_scripts_run_in_order_each_as_one_undo_step(tmp_path, box_script):
+    second = tmp_path / "second.py"
+    second.write_text("project.add_shape('sphere')\n")
+    project = batch.run_files([str(box_script), str(second)])
+
+    assert [m.name for m in project.models] == ["Box 1", "Sphere 1"]
+    project.undo()
+    assert [m.name for m in project.models] == ["Box 1"]
+
+
+def test_a_failing_script_reports_its_line_and_saves_nothing(tmp_path):
+    bad = tmp_path / "bad.py"
+    bad.write_text("project.add_shape('box')\n\nproject.add_shape('nonsense')\n")
+    out = tmp_path / "out.meshmaster"
+
+    result = meshmaster("--run", str(bad), "--save", str(out), "--quit")
+
+    assert result.returncode == 1
+    assert "bad.py" in result.stderr and "line 3" in result.stderr
+    assert not out.exists()
+
+
+def test_a_missing_script_file_is_an_error(tmp_path):
+    result = meshmaster("--run", str(tmp_path / "nope.py"), "--quit")
+
+    assert result.returncode == 1
+    assert "nope.py" in result.stderr
+
+
+def test_quit_never_loads_the_viewport(tmp_path, box_script):
+    code = ("import sys\nimport meshmaster.__main__ as m\n"
+            f"m.main(['meshmaster','--run',{str(box_script)!r},'--quit'])\n"
+            "print(sorted(x for x in ('pyvistaqt','meshmaster.viewport','meshmaster.app') "
+            "if x in sys.modules))")
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120)
+
+    assert result.stdout.strip().endswith("[]"), result.stdout + result.stderr
+
+
+def test_run_stored_runs_a_script_kept_in_the_project(tmp_path):
+    from meshmaster.project import Project
+    project = Project.new()
+    project.add_script("Make box", "project.add_shape('box')\n")
+    path = tmp_path / "in.meshmaster"
+    project.save(path)
+    out = tmp_path / "out.stl"
+
+    result = meshmaster(str(path), "--run-stored", "Make box", "--save", str(out), "--quit")
+
+    assert result.returncode == 0, result.stderr
+    assert out.exists()
+
+
+def test_run_stored_with_an_unknown_name_is_an_error(tmp_path):
+    result = meshmaster("--run-stored", "Nope", "--quit")
+
+    assert result.returncode == 1
+    assert "Nope" in result.stderr
+
+
+def test_quit_needs_something_to_do():
+    assert entry.build_parser().parse_args(["--run", "a.py", "--quit"]).quit is True
+
+
+def test_window_mode_runs_the_scripts_after_opening(qapp, tmp_path, box_script):
+    window = entry.create_window(["--run", str(box_script)])
+
+    assert [m.name for m in window.project.models] == ["Box 1"]

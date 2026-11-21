@@ -5,6 +5,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 ## [Unreleased]
 
 ### Added
+- Command line: `--run FILE`, `--run-stored NAME`, `--save FILE` and `--quit` run scripts headless or in the window.
 - **Text** (ticket 39, flat text): Add > Text and an Add text tool on the rail (a serif T with depth for its icon).
   - Several lines, with left, center or right alignment; `**bold**`, `*italic*` and `***both***` in the text.
   - A font list, or any `.ttf` or `.otf` file. Seven free font families come with MeshMaster, each with its open font
@@ -25,6 +26,11 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
   - Script call: `project.add_text(text, font, size, depth, align, facing, position, spin, line_spacing, radius, angle, curve, on_face, offset, shift, operation, name)`.
 
 ### Fixed
+- Text Join and Cut on a face now work for every offset (0, slightly embedded, flush): they run on exact solids,
+  the model's own and the text's true outline, so letters that touch the face exactly combine cleanly, and the
+  model stays an exact solid for later shaping (for texts up to a couple of thousand triangles).
+- Undo after adding text no longer unticks "Place on the selected face" or resets the Offset; the panel keeps what you set.
+- The Text panel's rows of numbers have × reset buttons; the shift fields are labeled Shift X and Y.
 - A font file that is not a usable font now gives a message that names the file and says what is needed (TrueType or
   OpenType: .ttf, .otf, .ttc, .woff); the Text panel checks the file when you choose it. Font files are read from the
   path chosen, not a resolved link target (a Windows system font linked into WinSxS failed to load).

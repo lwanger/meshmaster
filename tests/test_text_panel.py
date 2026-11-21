@@ -274,3 +274,58 @@ def test_installed_fonts_can_be_picked_from_a_list_without_the_file_dialog(text_
     assert panel.font.currentText() == "Lora Installed"
     panel.add()
     assert project.models and project.models[0].volume > 0
+
+
+def test_each_row_of_numbers_has_a_reset_button_that_puts_the_defaults_back(text_window):
+    window, project = text_window
+    panel = window.text_panel
+    panel.size.setText("33")
+    panel.depth.setText("7")
+    panel.spin.setText("45")
+    panel.facing.setCurrentText("Top")
+    for edit in panel.position:
+        edit.setText("9")
+    panel.curve.setCurrentText("Inward")
+    panel.radius.setText("12")
+    for button in panel.findChildren(type(panel.size_reset)):
+        button.click()
+    assert (panel.size.text(), panel.depth.text(), panel.spin.text()) == ("10", "2", "0")
+    assert [e.text() for e in panel.position] == ["0", "0", "0"]
+    assert panel.facing.currentText() == "Front" and panel.curve.currentText() == "Flat"
+    assert panel.radius.text() == "50" and panel.angle.text() == ""
+
+
+def test_the_shift_fields_are_named_x_and_y(text_window):
+    window, project = text_window
+    labels = [w.text() for w in window.text_panel.findChildren(type(window.text_panel.info)) if w.text()]
+    assert "Shift X" in labels and "Y" in labels
+
+
+def test_undo_after_adding_text_keeps_the_panels_settings(text_window):
+    window, project = text_window
+    panel = window.text_panel
+    box = _box_with_top_face(window, project)
+    panel.text.setPlainText("Keep")
+    panel.depth.setText("1.5")
+    panel.on_face.setChecked(True)
+    panel.then.setCurrentText("Join to the model (raised)")
+    panel.shift[0].setText("3")
+    panel.add()
+    project.undo()
+    window.refresh()
+    assert panel.on_face.isChecked() and panel.text.toPlainText() == "Keep" and panel.depth.text() == "1.5"
+    assert panel.then.currentText().startswith("Join") and panel.shift[0].text() == "3"
+
+
+def test_undo_does_not_reset_the_offset_after_a_cut(text_window):
+    window, project = text_window
+    panel = window.text_panel
+    _box_with_top_face(window, project)
+    panel.depth.setText("2")
+    panel.on_face.setChecked(True)
+    panel.then.setCurrentText("Cut from the model (sunk in)")
+    panel.add()
+    assert panel.offset.text() == "-2"
+    project.undo()
+    window.refresh()
+    assert panel.offset.text() == "-2" and panel.then.currentText().startswith("Cut")

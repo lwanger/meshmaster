@@ -27,7 +27,7 @@ def combine(operation, base, cutters):
         raise ValueError(f"unknown boolean: {operation}")
     try:
         return _on_meshes(operation, base, cutters)
-    except ModelingError as error:
+    except (ModelingError, KernelError) as error:
         try:
             return _on_solids(operation, base, cutters)
         except (ModelingError, KernelError, ValueError) as again:

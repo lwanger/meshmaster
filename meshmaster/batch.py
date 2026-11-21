@@ -1,0 +1,77 @@
+"""Running scripts from the command line (no Qt, no 3D view: the mesh kernel and the project only)."""
+import sys
+from pathlib import Path
+
+from meshmaster.project import Project, error_line
+
+
+class ScriptFailed(Exception):
+    """A script did not run. The message says which one and why, with the line when it is known."""
+
+    def __init__(self, message, source=None, line=None):
+        super().__init__(message)
+        self.source, self.line = source, line
+
+
+def run_source(project, source, label):
+    """Run source on the project as one undo step; a failure becomes a ScriptFailed naming the label and line."""
+    try:
+        project.run_source(source)
+    except Exception as error:
+        line = error_line(error)
+        where = f"{label}, line {line}" if line else label
+        raise ScriptFailed(f"{where}: {type(error).__name__}: {error}", source, line) from error
+    finally:
+        sys.stdout.write(project.last_output)
+
+
+def read_script(path):
+    try:
+        return Path(path).read_text()
+    except (OSError, UnicodeDecodeError) as error:
+        raise ScriptFailed(f"{path}: could not be read: {error}") from error
+
+
+def run_files(paths, project=None, stored=()):
+    """A project (new unless one is given) after running the script files, then the stored scripts named in
+    stored, each as one undo step. Raises ScriptFailed on the first that fails."""
+    project = Project.new() if project is None else project
+    for path in paths:
+        run_source(project, read_script(path), str(path))
+    for name in stored:
+        if name not in project.scripts:
+            raise ScriptFailed(f"There is no script named {name!r} in this project.")
+        run_source(project, project.scripts[name], f"script {name!r}")
+    return project
+
+
+def save(project, path):
+    """Write the project (.meshmaster) or all its models as one STL (.stl), by the file's extension."""
+    suffix = Path(path).suffix.lower()
+    if suffix == ".meshmaster":
+        project.save(path)
+    elif suffix == ".stl":
+        if not project.models:
+            raise ScriptFailed(f"{path}: there is nothing to save, the project has no models.")
+        project.select(list(project.models))
+        project.export_stl(path)
+    else:
+        raise ScriptFailed(f"{path}: --save writes .meshmaster or .stl files.")
+
+
+def run(args):
+    """The headless run for parsed arguments; returns the exit code (0, or 1 with the reason on stderr)."""
+    try:
+        project = None
+        if args.file:
+            try:
+                project = Project.open(args.file)
+            except (OSError, ValueError, KeyError) as error:
+                raise ScriptFailed(f"could not open {args.file}: {error}") from error
+        project = run_files(args.run or [], project, args.run_stored or [])
+        if args.save:
+            save(project, args.save)
+    except ScriptFailed as error:
+        print(f"meshmaster: {error}", file=sys.stderr)
+        return 1
+    return 0

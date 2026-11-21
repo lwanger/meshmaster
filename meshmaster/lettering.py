@@ -173,15 +173,26 @@ def _arc_to_origin(v, arc):
     v[:, 2] = s * u + c * w + centre_w
 
 
+def _rigid_fit(before, after):
+    """The rotation matrix R and translation t with after = before @ R.T + t, for two sets of the same points
+    (Kabsch). The lettering is only ever moved and turned after it is made, so the fit is exact."""
+    a, b = before.mean(axis=0), after.mean(axis=0)
+    u, _, vt = np.linalg.svd((before - a).T @ (after - b))
+    sign = np.sign(np.linalg.det(vt.T @ u.T))
+    rotation = vt.T @ np.diag([1.0, 1.0, sign]) @ u.T
+    return rotation, b - rotation @ a
+
+
 def make(*args, **kwargs):
     """The Mesh of lettering; see `build` for the arguments."""
     return build(*args, **kwargs)[0]
 
 
 def build(text, font=None, size=10.0, depth=2.0, align="center", facing="front", position=(0.0, 0.0, 0.0), spin=0.0,
-          line_spacing=1.5, radius=None, angle=None, curve="outward"):
+          line_spacing=1.5, radius=None, angle=None, curve="outward", want_part=False):
     """(Mesh, arc) of lettering: the arc is (radius, angle in degrees) for curved text, else None. See
-    Project.add_text for what the arguments mean.
+    Project.add_text for what the arguments mean. With want_part, (Mesh, arc, Part): the exact solid of the
+    lettering, in place.
 
     Raises:
         ValueError: for empty text, a size, depth or line_spacing that is not positive, an unknown align, facing,
@@ -248,6 +259,7 @@ def build(text, font=None, size=10.0, depth=2.0, align="center", facing="front",
         raise ValueError(f"the text could not be made with this font: {error}") from error
     top, bottom = size, -(len(lines) - 1) * step
     v = np.asarray(mesh.vertices, dtype=float).copy()
+    local = v.copy()
     v[:, 1] -= (top + bottom) / 2  # the block centered up the page
     if arc is not None:
         _arc_to_origin(v, arc)  # curved text: the middle of the arc on the origin
@@ -257,4 +269,9 @@ def build(text, font=None, size=10.0, depth=2.0, align="center", facing="front",
         v[:, 0], v[:, 1] = c * v[:, 0] - s * v[:, 1], s * v[:, 0] + c * v[:, 1]
     v = v @ turn.T + np.asarray(position, dtype=float)
     shown = None if arc is None else (arc[1], math.degrees(arc[2]))
-    return Mesh(v, np.asarray(mesh.triangles)), shown
+    result = Mesh(v, np.asarray(mesh.triangles))
+    if not want_part:
+        return result, shown
+    rotation, offset = _rigid_fit(local, v)
+    plane = smlibpy.Plane(tuple(offset), x_dir=tuple(rotation[:, 0]), z_dir=tuple(rotation[:, 2]))
+    return result, shown, part.moved(smlibpy.Location(plane))
