@@ -191,13 +191,20 @@ MeshMaster is a desktop application for editing STL meshes in a **Project**. A p
 
 ## Out of Scope
 
-- Decimation as a user feature (a later version).
+- Decimation as a user feature (ticket 45, not yet scheduled).
 - Wall-thickness check (a later addition, to be specified separately).
 - 3MF export and other formats besides STL.
-- Lay-flat orientation and support generation (done in the slicer).
+- Support generation (done in the slicer). Lay-flat orientation is in scope and built (Lay flat, Edit menu).
 - A browser-based or hosted version.
 - Persisting undo history across sessions.
 - Persisting measurements.
+
+## Built beyond the original spec
+
+- Repair: merges overlapping parts of a model into one solid (repair.py).
+- Lay flat: turns a model so a chosen face lies flat.
+- Scripting: a Python script per project, a run is one undo step, a help tree of calls and data, a filter over the help text, and a scripting guide and tutorials under Help. See docs/scripting.md, docs/scripts.md and docs/tutorials.
+- Groups: an array can put its originals and copies into one new group (ticket 42).
 - Rebuilding a project by replaying its operations.
 - Commercial distribution.
 

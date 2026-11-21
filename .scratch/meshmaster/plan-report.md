@@ -34,7 +34,7 @@ spec.md was written before building started, so some items are out of date:
   members, and the `on` rule for what a call acts on.
 - **Undo history** is not kept across sessions, as spec.md says.
 
-spec.md should be updated to match these before the next round of feature work.
+spec.md has now been updated to match these (see its "Built beyond the original spec" section).
 
 ## Open tickets
 
@@ -55,7 +55,7 @@ Done or resolved (not listed): 01-25, 27-30, 32, 44. See the ticket files for de
 | 41 | Command-line scripts | Needs triage. |
 | 42 | Array into a new group | Needs triage. Next in line. |
 | 43 | Script buttons | Needs triage ("once scripts get good"). |
-| 45 | Reduce polygons | New. Not started. Changes the model, unlike ticket 26's lower-detail display while moving. |
+| 45 | Reduce polygons | Needs a decision (tool or command, and where it goes). Not started. Changes the model, unlike ticket 26's lower-detail display while moving. |
 
 ## Decisions still open
 
