@@ -22,7 +22,7 @@ DOC = Path(__file__).resolve().parent.parent / "docs" / "scripts.md"
 
 
 EXAMPLES = {
-    "add_text": 'label = project.add_text("Shelf 3", font="Lora Bold", size=8, thickness=1.5)',
+    "add_text": 'label = project.add_text("Shelf **3**", font="Lora", size=8, depth=1.5, position=(0, -20, 30))',
     "add_shape": 'peg = project.add_shape("cylinder", diameter=2, height=6, name="peg")',
     "find": 'pegs = project.find(name="peg*")   # a wildcard, or a regular expression such as "peg \\d+"\n'
             'selected = project.find(kind="model", selected=True)',

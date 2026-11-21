@@ -5,13 +5,20 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 ## [Unreleased]
 
 ### Added
-- **Text** (ticket 39, flat text): Add > Text and an Add text tool on the rail. Type the text, choose a font, the
-  height of capital letters and the thickness; a see-through preview shows the letters before they are added. The text
-  is a closed solid, so Boolean union raises it and difference sinks it in.
-  - Eight free fonts come with MeshMaster (Lato, Bricolage Grotesque and Bold, Lora and Bold, IBM Plex Mono Bold,
-    Erica One, Nothing You Could Do), each with its open font license in `meshmaster/assets/fonts`. Any `.ttf` or
-    `.otf` file also works.
-  - Script call: `project.add_text(text, font, size, thickness, name)`.
+- **Text** (ticket 39, flat text): Add > Text and an Add text tool on the rail (a serif T with depth for its icon).
+  - Several lines, with left, center or right alignment; `**bold**`, `*italic*` and `***both***` in the text.
+  - A font list, or any `.ttf` or `.otf` file. Seven free font families come with MeshMaster, each with its open font
+    license in `meshmaster/assets/fonts`: Lato, Bricolage Grotesque, Lora, IBM Plex Serif, IBM Plex Mono, Erica One
+    and Nothing You Could Do. Bold and italic use the real font files where a family has them.
+  - Size (height of capital letters), depth, which view the text faces (Front by default, so it reads from the Front
+    view), a position and a spin. A see-through preview shows the letters before they are added; it waits for a pause
+    in typing.
+  - The text is a closed solid, so Boolean union raises it and difference sinks it in.
+  - Script call: `project.add_text(text, font, size, depth, align, facing, position, spin, line_spacing, name)`.
+
+### Fixed
+- A Boolean that the triangle engine refused (a small solid through a big flat face, such as a period of text through
+  a box) is retried on exact solids, and now works.
 
 ## [0.2.2] - 2026-11-20
 

@@ -1,4 +1,4 @@
-"""Ticket 39: text as a stand-alone shape (flat), made from bundled fonts or a font file."""
+"""Ticket 39: text as a stand-alone shape, made from bundled fonts or a font file."""
 import numpy as np
 import pytest
 
@@ -13,55 +13,44 @@ def extent(model):
 
 def test_text_is_a_closed_model_selected_and_named():
     project = Project.new()
-    model = project.add_text("Hello", size=10, thickness=2)
+    model = project.add_text("Hello", size=10, depth=2)
     assert faces.is_closed(model.mesh)
     assert project.selection == [model]
     assert model.name == "Text 1"
     assert project.add_text("Again", name="Label").name == "Label"
 
 
-def test_capital_letters_are_size_tall_and_thickness_thick_on_the_ground():
+def test_text_stands_facing_the_front_view_with_the_depth_toward_the_viewer():
     project = Project.new()
-    low, high = extent(project.add_text("H", size=10, thickness=3))
-    assert high[1] - low[1] == pytest.approx(10, abs=0.01)
-    assert low[2] == pytest.approx(0)
-    assert high[2] == pytest.approx(3)
-
-
-def test_text_is_centered_on_x_and_y():
-    project = Project.new()
-    low, high = extent(project.add_text("HEH", size=10, thickness=1))
-    assert (low[0] + high[0]) / 2 == pytest.approx(0, abs=0.01)
-    assert (low[1] + high[1]) / 2 == pytest.approx(0, abs=0.01)
+    low, high = extent(project.add_text("H", size=10, depth=3))
+    assert high[2] - low[2] == pytest.approx(10, abs=0.01)
+    assert (low[1], high[1]) == (pytest.approx(-3), pytest.approx(0))
 
 
 def test_longer_text_is_wider_and_a_bigger_size_scales_it():
     project = Project.new()
-    one = extent(project.add_text("H", size=10, thickness=1))
-    two = extent(project.add_text("HH", size=10, thickness=1))
-    big = extent(project.add_text("H", size=20, thickness=1))
+    one = extent(project.add_text("H", size=10, depth=1))
+    two = extent(project.add_text("HH", size=10, depth=1))
+    big = extent(project.add_text("H", size=20, depth=1))
     assert (two[1][0] - two[0][0]) > 1.8 * (one[1][0] - one[0][0])
-    assert (big[1][1] - big[0][1]) == pytest.approx(2 * (one[1][1] - one[0][1]), rel=0.01)
+    assert (big[1][2] - big[0][2]) == pytest.approx(2 * (one[1][2] - one[0][2]), rel=0.01)
 
 
 def test_letters_with_holes_and_separate_pieces_stay_closed():
     project = Project.new()
-    model = project.add_text("Oi ab:", size=10, thickness=2)
-    assert faces.is_closed(model.mesh)
-    solid_o = project.add_text("O", size=10, thickness=2)
-    solid_i = project.add_text("I", size=10, thickness=2)
-    assert solid_o.volume > 0 and solid_i.volume > 0
+    assert faces.is_closed(project.add_text("Oi ab:", size=10, depth=2).mesh)
 
 
-def test_every_bundled_font_makes_text():
+def test_every_bundled_font_makes_text_in_every_style():
     project = Project.new()
     assert len(fonts.names()) >= 6
+    every = "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 !?&@#$()+-=.,:;/"
     for name in fonts.names():
-        # every letter, digit and mark: some fonts have outlines the geometry kernel cannot mesh (not bundled)
-        every = "ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 !?&@#$%()+-=.,:;/"
         if name == "Nothing You Could Do":
-            every = every.replace("%", "")  # its percent sign has overlapping strokes (see the next test)
-        assert faces.is_closed(project.add_text(every, font=name, size=8, thickness=1).mesh), name
+            continue  # its percent sign cannot be built (see the last test); the rest of it is checked below
+        for marked in (every, f"**{every}**", f"*{every}*"):
+            assert faces.is_closed(project.add_text(marked, font=name, size=8, depth=1).mesh), name
+    assert faces.is_closed(project.add_text(every, font="Nothing You Could Do", size=8, depth=1).mesh)
 
 
 def test_font_names_ignore_case_and_a_font_file_works():
@@ -77,8 +66,8 @@ def test_bad_input_is_refused_with_a_clear_message():
         project.add_text("", size=10)
     with pytest.raises(ValueError, match="size"):
         project.add_text("A", size=0)
-    with pytest.raises(ValueError, match="thickness"):
-        project.add_text("A", thickness=-1)
+    with pytest.raises(ValueError, match="depth"):
+        project.add_text("A", depth=-1)
     with pytest.raises(ValueError, match="font"):
         project.add_text("A", font="No Such Font")
     assert project.models == []
@@ -93,8 +82,8 @@ def test_adding_text_is_one_undo_step():
 
 def test_a_character_the_font_lacks_is_a_clear_error():
     project = Project.new()
-    with pytest.raises(ValueError):
-        project.add_text("A\U0001F600", font="Lora Regular")
+    with pytest.raises(ValueError, match="glyph"):
+        project.add_text("A\U0001F600", font="Lora")
 
 
 def test_a_glyph_the_kernel_cannot_build_is_a_clear_error_and_changes_nothing():

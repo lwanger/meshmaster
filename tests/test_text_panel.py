@@ -37,29 +37,30 @@ def test_the_font_list_has_the_bundled_fonts_and_lato_first(text_window):
     items = [panel.font.itemText(i) for i in range(panel.font.count())]
     assert items[:len(fonts.names())] == fonts.names()
     assert panel.font.currentText() == "Lato"
+    assert panel.facing.currentText() == "Front" and panel.align.currentText() == "Center"
 
 
 def test_add_makes_the_text_with_the_values_typed(text_window):
     window, project = text_window
     panel = window.text_panel
-    panel.text.setText("Hi")
+    panel.text.setPlainText("Hi")
     panel.size.setText("12")
-    panel.thickness.setText("3")
-    panel.font.setCurrentText("Lora Bold")
+    panel.depth.setText("3")
+    panel.font.setCurrentText("Lora")
     panel.add()
     model = project.models[0]
     assert model.name == "Text 1"
-    assert model.size[1] == pytest.approx(12, abs=1)
-    assert model.size[2] == pytest.approx(3)
+    assert model.size[2] == pytest.approx(12, abs=1)   # standing up, facing the front view
+    assert model.size[1] == pytest.approx(3)
 
 
 def test_the_button_is_disabled_without_text(text_window):
     window, _ = text_window
     panel = window.text_panel
-    panel.text.setText("")
+    panel.text.setPlainText("")
     panel.settle()
     assert not panel.add_button.isEnabled()
-    panel.text.setText("A")
+    panel.text.setPlainText("A")
     panel.settle()
     assert panel.add_button.isEnabled()
 
@@ -67,7 +68,7 @@ def test_the_button_is_disabled_without_text(text_window):
 def test_the_preview_shows_the_letters_and_goes_when_added(text_window):
     window, project = text_window
     panel = window.text_panel
-    panel.text.setText("Hello")
+    panel.text.setPlainText("Hello")
     panel.settle()
     QApplication.processEvents()
     assert window.viewport.array_preview_count() == 2
@@ -102,6 +103,30 @@ def test_a_bad_character_shows_the_reason(text_window):
     window, project = text_window
     panel = window.text_panel
     panel.font.setCurrentText("Nothing You Could Do")
-    panel.text.setText("50%")
+    panel.text.setPlainText("50%")
     panel.settle()
     assert "could not be made" in panel.info.text()
+
+
+def test_position_facing_alignment_and_spin_reach_the_text(text_window):
+    window, project = text_window
+    panel = window.text_panel
+    panel.text.setPlainText("HH\nH")
+    panel.facing.setCurrentText("Top")
+    panel.align.setCurrentText("Right")
+    for edit, value in zip(panel.position, ("5", "6", "7")):
+        edit.setText(value)
+    panel.add()
+    low, high = project.models[0].bounds
+    assert low[2] == pytest.approx(7)           # facing the top view: it lies flat, depth up
+    assert high[0] == pytest.approx(5, abs=2)   # right-aligned: the lines end at x = 5
+    assert panel.TYPING_PAUSE_MS >= 900          # waits for a pause in typing, as Reduce does
+
+
+def test_several_lines_are_taller_than_one(text_window):
+    window, project = text_window
+    panel = window.text_panel
+    panel.text.setPlainText("HH")
+    panel.text.setPlainText("HH\nHH")
+    two = panel.lettering()
+    assert two.vertices[:, 2].max() - two.vertices[:, 2].min() > 20

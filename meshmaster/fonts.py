@@ -1,72 +1,90 @@
 """Fonts for text: a few free ones that come with MeshMaster, or any font file.
 
 The bundled fonts live in meshmaster/assets/fonts, each with its SIL Open Font License. Text made from a bundled
-font looks the same on every computer."""
+font looks the same on every computer. A font family has up to four files (regular, bold, italic, bold italic);
+a style a family lacks is shown in the nearest one it has."""
 from pathlib import Path
 
 FOLDER = Path(__file__).parent / "assets" / "fonts"
 DEFAULT = "Lato"
 
-# (name, file, style). Order is the order of the font list.
-BUNDLED = (
-    ("Lato", "Lato-Regular.ttf", "Sans serif"),
-    ("Bricolage Grotesque", "BricolageGrotesque-Regular.ttf", "Sans serif"),
-    ("Bricolage Grotesque Bold", "BricolageGrotesque-Bold.ttf", "Sans serif, bold"),
-    ("Lora", "Lora-Regular.ttf", "Serif"),
-    ("Lora Bold", "Lora-Bold.ttf", "Serif, bold"),
-    ("IBM Plex Mono Bold", "IBMPlexMono-Bold.ttf", "Monospace, bold"),
-    ("Erica One", "EricaOne-Regular.ttf", "Heavy display"),
-    ("Nothing You Could Do", "NothingYouCouldDo-Regular.ttf", "Handwriting"),
-)
-# Older spellings: "Lora Regular" and "Lato Regular" are the same fonts as "Lora" and "Lato".
-_ALIASES = {"lora regular": "lora", "lato regular": "lato", "bricolage grotesque regular": "bricolage grotesque"}
+# name -> (kind, {style: file}). Styles: "regular", "bold", "italic", "bolditalic".
+FAMILIES = {
+    "Lato": ("Sans serif", {"regular": "Lato-Regular.ttf", "bold": "Lato-Bold.ttf", "italic": "Lato-Italic.ttf",
+                            "bolditalic": "Lato-BoldItalic.ttf"}),
+    "Bricolage Grotesque": ("Sans serif", {"regular": "BricolageGrotesque-Regular.ttf",
+                                           "bold": "BricolageGrotesque-Bold.ttf"}),
+    "Lora": ("Serif", {"regular": "Lora-Regular.ttf", "bold": "Lora-Bold.ttf", "italic": "Lora-Italic.ttf",
+                       "bolditalic": "Lora-BoldItalic.ttf"}),
+    "IBM Plex Serif": ("Serif", {"regular": "IBMPlexSerif-Regular.ttf", "bold": "IBMPlexSerif-Bold.ttf",
+                                 "italic": "IBMPlexSerif-Italic.ttf", "bolditalic": "IBMPlexSerif-BoldItalic.ttf"}),
+    "IBM Plex Mono": ("Monospace", {"regular": "IBMPlexMono-Regular.ttf", "bold": "IBMPlexMono-Bold.ttf"}),
+    "Erica One": ("Heavy display", {"regular": "EricaOne-Regular.ttf"}),
+    "Nothing You Could Do": ("Handwriting", {"regular": "NothingYouCouldDo-Regular.ttf"}),
+}
+_FALLBACK = {"regular": ("regular",), "bold": ("bold", "regular"), "italic": ("italic", "regular"),
+             "bolditalic": ("bolditalic", "bold", "italic", "regular")}
 
 
 def names():
-    """The names of the bundled fonts, in list order."""
-    return [name for name, _, _ in BUNDLED]
+    """The names of the bundled font families, in list order."""
+    return list(FAMILIES)
 
 
 def style_of(name):
-    """The kind of a bundled font ("Serif", "Handwriting", ...)."""
-    return next(style for n, _, style in BUNDLED if n == name)
+    """The kind of a bundled family ("Serif", "Handwriting", ...)."""
+    return FAMILIES[name][0]
 
 
-def path_of(font=None):
-    """The file of a font: a bundled font by name (case does not matter), or a path to a .ttf/.otf file.
+class Face:
+    """A font as lettering uses it: the file for each of bold and italic."""
+
+    def __init__(self, files, label):
+        self._files = files  # {"regular": path, ...}
+        self.label = label
+
+    def path(self, bold=False, italic=False):
+        style = "bolditalic" if bold and italic else "bold" if bold else "italic" if italic else "regular"
+        for candidate in _FALLBACK[style]:
+            if candidate in self._files:
+                return self._files[candidate]
+        return self._files["regular"]
+
+
+def _split_style(key):
+    """("lora", bold, italic) from "lora bold italic": style words at the end of a name."""
+    words, bold, italic = key.split(), False, False
+    while words and words[-1] in ("bold", "italic", "regular"):
+        word = words.pop()
+        bold = bold or word == "bold"
+        italic = italic or word == "italic"
+    return " ".join(words), bold, italic
+
+
+def resolve(font=None):
+    """(Face, bold, italic) for a font: a bundled family by name (case does not matter; "Lora Bold" is Lora with
+    bold as the base style), or the path of a .ttf or .otf file.
 
     Raises:
         ValueError: when the font is neither.
     """
     if font is None:
         font = DEFAULT
-    key = _ALIASES.get(str(font).strip().lower(), str(font).strip().lower())
-    for name, file, _ in BUNDLED:
+    key = str(font).strip().lower()
+    for name, (_, files) in FAMILIES.items():
         if name.lower() == key:
-            return FOLDER / file
+            return Face({s: FOLDER / f for s, f in files.items()}, name), False, False
+    family, bold, italic = _split_style(key)
+    for name, (_, files) in FAMILIES.items():
+        if name.lower() == family and family != key:
+            return Face({s: FOLDER / f for s, f in files.items()}, name), bold, italic
     path = Path(str(font)).expanduser()
     if path.is_file():
-        return path
+        return Face({"regular": path}, path.name), False, False
     raise ValueError(f"unknown font {font!r}: use one of {', '.join(names())}, or the path of a .ttf or .otf file")
 
 
-def lettering(text, font=None, size=10.0, thickness=2.0):
-    """The mesh of flat lettering: letters on z = 0, centered on x and y, `thickness` tall.
-
-    Raises:
-        ValueError: for empty text, a size or thickness that is not positive, an unknown font, a character the
-            font lacks, or a glyph the geometry kernel cannot build.
-    """
-    import smlibpy
-    if not isinstance(text, str) or not text.strip():
-        raise ValueError("text must not be empty")
-    if not size > 0:
-        raise ValueError("size must be more than 0 (the height of capital letters)")
-    if not thickness > 0:
-        raise ValueError("thickness must be more than 0")
-    path = path_of(font)
-    try:
-        part = smlibpy.Text(text, float(size), font=str(path)).extrude(float(thickness))
-        return part.mesh(angle=10)
-    except (smlibpy.ModelingError, smlibpy.KernelError) as error:
-        raise ValueError(f"the text could not be made with this font: {error}") from error
+def path_of(font=None):
+    """The regular file of a font (see `resolve`)."""
+    face, bold, italic = resolve(font)
+    return face.path(bold, italic)

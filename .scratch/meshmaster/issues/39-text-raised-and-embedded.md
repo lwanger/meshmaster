@@ -4,7 +4,7 @@
 
 **Blocked by:** None. Uses the Boolean tools, the Add tool panel, and the shapes.
 
-**Status:** in progress. Slice 1 done: flat text, bundled fonts (8) plus font file, Add > Text, tool page with preview, `project.add_text`. Next: curved text (radius, angle, outward/inward), then Place on face.
+**Status:** in progress. Slice 1 done: flat text, 7 bundled font families (real bold/italic files) plus font file, Add > Text, tool page with preview, multi-line text, left/center/right alignment, **bold**/*italic* markup, facing (Front by default), position, spin, `project.add_text`. Next: curved text (radius, angle, outward/inward), then Place on face.
 (Added 2026-11-18.) Known limit: the kernel cannot mesh some glyphs (script font's %; some fonts with overlapping contours, e.g. Work Sans g), so fonts were chosen that mesh every ASCII character; a bad glyph gives a clear error.
 
 - [ ] **Add > Text** (and an Add tool page): type the text, choose a font, a size (letter height) and a thickness (how far the letters stand out). It becomes a model in the project, like Add > Box.

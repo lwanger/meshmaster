@@ -7,7 +7,7 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
-    QLineEdit,
+    QPlainTextEdit,
     QPushButton,
     QRadioButton,
     QVBoxLayout,
@@ -1046,11 +1046,14 @@ class ReducePanel(_Panel):
 
 
 class TextPanel(_Panel):
-    """Add lettering as a solid model: the text, a font (bundled, or a font file), the height of capital letters and
-    how thick the letters are. The preview shows the letters at the origin before they are added."""
+    """Add lettering as a solid model: the text (several lines, with **bold** and *italic*), a font (bundled, or a
+    font file), alignment, the height of capital letters, the depth, which view the text faces, where it goes and a
+    spin. The preview shows the letters before they are added; it waits for a pause in typing."""
 
-    TYPING_PAUSE_MS = 600
+    TYPING_PAUSE_MS = 900
     FILE_ITEM = "Font file\u2026"
+    ALIGNS = ("Left", "Center", "Right")
+    FACINGS = ("Front", "Back", "Left", "Right", "Top", "Bottom")
 
     def __init__(self, project, on_change, parent=None):
         super().__init__("Add text", parent)
@@ -1060,44 +1063,63 @@ class TextPanel(_Panel):
         self.preview_paused = False
         self._font_file = None
 
-        self.text = QLineEdit("Text")
-        self.text.setPlaceholderText("The words to make")
+        self.text = QPlainTextEdit("Text")
+        self.text.setPlaceholderText("The words to make. Enter starts a new line.")
+        self.text.setFixedHeight(64)
         self.font = QComboBox()
         for name in fonts.names():
             self.font.addItem(name)
             self.font.setItemData(self.font.count() - 1, fonts.style_of(name), Qt.ToolTipRole)
         self.font.addItem(self.FILE_ITEM)
+        self.align = QComboBox()
+        self.align.addItems(self.ALIGNS)
+        self.align.setCurrentText("Center")
+        self.facing = QComboBox()
+        self.facing.addItems(self.FACINGS)
+        self.facing.setToolTip("The view the text reads from. The letters stand out toward it.")
         self.size = FieldEdit("10")
-        self.size.setFixedWidth(60)
-        self.thickness = FieldEdit("2")
-        self.thickness.setFixedWidth(60)
+        self.depth = FieldEdit("2")
+        self.spin = FieldEdit("0")
+        self.position = [FieldEdit("0") for _ in range(3)]
+        for edit in (self.size, self.depth, self.spin, *self.position):
+            edit.setFixedWidth(56)
         self.size.setToolTip("The height of capital letters.")
-        self.thickness.setToolTip("How tall the letters stand. Join the text to a model to raise it; "
-                                  "cut it from a model to sink it in.")
+        self.depth.setToolTip("How far the letters stand out. Join the text to a model to raise it; "
+                              "cut it from a model to sink it in.")
+        self.spin.setToolTip("Degrees to turn the text about the direction it faces.")
 
-        for label, widget in (("Text", self.text), ("Font", self.font)):
-            row = QHBoxLayout()
-            row.addWidget(QLabel(label))
-            row.addWidget(widget, 1)
-            self.layout_.addLayout(row)
-        sizes = QHBoxLayout()
-        sizes.addWidget(QLabel(f"Size ({self._unit()})"))
-        sizes.addWidget(self.size)
-        sizes.addWidget(QLabel("Thickness"))
-        sizes.addWidget(self.thickness)
-        sizes.addStretch(1)
-        self.size_label = sizes.itemAt(0).widget()
-        self.layout_.addLayout(sizes)
+        def row(*items):
+            line = QHBoxLayout()
+            for item in items:
+                if isinstance(item, str):
+                    line.addWidget(QLabel(item))
+                else:
+                    line.addWidget(item, 1 if isinstance(item, (QComboBox, QPlainTextEdit)) else 0)
+            line.addStretch(0)
+            self.layout_.addLayout(line)
+            return line
+        self.layout_.addWidget(self.text)
+        row("Font", self.font)
+        hint = QLabel("Use **bold**, *italic* and ***both***.")
+        hint.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(hint)
+        row("Align", self.align)
+        size_row = row(f"Size ({self._unit()})", self.size, "Depth", self.depth)
+        self.size_label = size_row.itemAt(0).widget()
+        row("Facing", self.facing, "Spin", self.spin)
+        position_row = row(f"Position ({self._unit()})", *[w for pair in zip(("X", "Y", "Z"), self.position)
+                                                         for w in pair])
+        self.position_label = position_row.itemAt(0).widget()
 
         self.info = QLabel("")
         self.info.setWordWrap(True)
         self.info.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(self.info)
-        hint = QLabel("Flat letters on the ground plane. Size is the height of capital letters. Move the text "
-                      "onto a model, then use Boolean to join it (raised) or cut it (sunk in).")
-        hint.setWordWrap(True)
-        hint.setStyleSheet(theme.hint_style())
-        self.layout_.addWidget(hint)
+        note = QLabel("Size is the height of capital letters. To raise text, move it onto a model and use Boolean "
+                      "to join them; to sink it in, cut it from the model.")
+        note.setWordWrap(True)
+        note.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(note)
         self.layout_.addWidget(self.status)
         self.add_button = self.primary = QPushButton("Add text")
         self.add_button.clicked.connect(self.add)
@@ -1108,7 +1130,10 @@ class TextPanel(_Panel):
         self._pause.setInterval(self.TYPING_PAUSE_MS)
         self._pause.timeout.connect(self.settle)
         self.font.activated.connect(self._font_chosen)
-        for edit in (self.text, self.size, self.thickness):
+        self.align.currentIndexChanged.connect(lambda _: self.settle())
+        self.facing.currentIndexChanged.connect(lambda _: self.settle())
+        self.text.textChanged.connect(self._typing)
+        for edit in (self.size, self.depth, self.spin, *self.position):
             edit.textChanged.connect(lambda _: self._typing())
             edit.editingFinished.connect(self.settle)
         self._update_info()
@@ -1146,19 +1171,24 @@ class TextPanel(_Panel):
             self.font.setCurrentIndex(0)
             self.settle()
 
-    def _values(self):
-        return self.text.text(), self.font_choice(), _number(self.size), _number(self.thickness)
+    def settings_for_call(self):
+        """The keyword arguments of Project.add_text for the values typed; ValueError when a number is not one."""
+        return dict(text=self.text.toPlainText(), font=self.font_choice(), size=_number(self.size),
+                    depth=_number(self.depth), align=self.align.currentText().lower(),
+                    facing=self.facing.currentText().lower(), spin=_number(self.spin),
+                    position=tuple(_number(edit) for edit in self.position))
 
     def lettering(self):
         """The mesh of the letters for the values typed, or None (self.problem says why)."""
+        from meshmaster import lettering
         self.problem = None
         try:
-            text, font, size, thickness = self._values()
-            key = (text, font, size, thickness)
+            values = self.settings_for_call()
+            key = tuple(values.items())
             cached = getattr(self, "_cache", None)
             if cached is not None and cached[0] == key:
                 return cached[1]
-            mesh = fonts.lettering(text, font, size, thickness)
+            mesh = lettering.make(**values)
         except ValueError as error:
             self.problem = str(error)
             return None
@@ -1167,6 +1197,7 @@ class TextPanel(_Panel):
 
     def update_enabled(self):
         self.size_label.setText(f"Size ({self._unit()})")
+        self.position_label.setText(f"Position ({self._unit()})")
 
     def _typing(self):
         self.preview_paused = False
@@ -1181,8 +1212,9 @@ class TextPanel(_Panel):
             self.on_preview()
 
     def _update_info(self):
-        self.add_button.setEnabled(bool(self.text.text().strip()))
-        if not self.text.text().strip():
+        has_text = bool(self.text.toPlainText().strip())
+        self.add_button.setEnabled(has_text)
+        if not has_text:
             self.info.setText("Type the text to add.")
             return
         mesh = self.lettering()
@@ -1190,15 +1222,13 @@ class TextPanel(_Panel):
             self.info.setText(self.problem[:1].upper() + self.problem[1:] + ".")
             return
         size = mesh.vertices.max(axis=0) - mesh.vertices.min(axis=0)
-        unit = self._unit()
-        self.info.setText(f"{size[0]:.3g} \u00d7 {size[1]:.3g} \u00d7 {size[2]:.3g} {unit}, "
+        self.info.setText(f"{size[0]:.3g} \u00d7 {size[1]:.3g} \u00d7 {size[2]:.3g} {self._unit()}, "
                           f"{len(mesh.triangles):,} triangles.")
 
     def add(self):
         self._pause.stop()
         try:
-            text, font, size, thickness = self._values()
-            self.project.add_text(text, font=font, size=size, thickness=thickness)
+            self.project.add_text(**self.settings_for_call())
         except ValueError as error:
             self._show_error(error)
             return

@@ -102,9 +102,18 @@ def _add_shape(p):
 
 
 def _add_text(p):
-    p.drawLine(QPointF(5, 6), QPointF(19, 6))  # a capital T
-    p.drawLine(QPointF(12, 6), QPointF(12, 19))
-    p.drawLine(QPointF(9, 19), QPointF(15, 19))
+    """A filled capital T with serifs and some depth: a thin outline of the same letter shifted up and right behind it."""
+    letter = [(3, 7), (17, 7), (17, 11.5), (15.5, 11.5), (15.5, 9), (11.5, 9), (11.5, 18.5), (14, 18.5), (14, 21),
+              (6, 21), (6, 18.5), (8.5, 18.5), (8.5, 9), (4.5, 9), (4.5, 11.5), (3, 11.5)]
+    pen = p.pen()
+    thin = QPen(pen)
+    thin.setWidthF(1.0)
+    p.setPen(thin)
+    p.drawPolygon(QPolygonF([QPointF(x + 3, y - 3) for x, y in letter]))  # the back of the letter, outline only
+    p.drawLine(QPointF(17, 7), QPointF(20, 4))  # the edge that joins front and back
+    p.setPen(Qt.NoPen)  # the front: solid, no outline, so the serifs stay crisp
+    p.setBrush(pen.color())
+    p.drawPolygon(QPolygonF([QPointF(x, y) for x, y in letter]))
 
 
 def _add_plane(p):

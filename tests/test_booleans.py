@@ -226,8 +226,7 @@ def test_a_boolean_the_mesh_kernel_refuses_falls_back_to_exact_solids():
     for operation in ("difference", "union"):
         project = Project.new()
         project.add_shape("box", size=(60, 20, 5), name="B")
-        text = project.add_text("It's...", size=8, thickness=2, name="T")
-        text.mesh.vertices[:, 2] -= 1  # the letters now cross the bottom face of the box
+        project.add_text("It's...", size=8, depth=2, name="T")  # stands across the bottom face of the box
         project.select(["B", "T"])
         result = project.boolean(operation, base="B")
         assert len(result.mesh.triangles) > 12

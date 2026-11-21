@@ -10,7 +10,7 @@ from smlibpy import Mesh, export_stl, import_stl
 
 from meshmaster.api_types import (About, Axis, Count3, Direction, GroupOrName, Item, Items, ModelOrName, Models, Path as FilePath,
                                   PlaneOrName, Point)
-from meshmaster import faces, files, fonts, geometry, joints as joinery, lookup, naming, settings, shapes, solids
+from meshmaster import faces, files, geometry, lettering, joints as joinery, lookup, naming, settings, shapes, solids
 from meshmaster.booleans import combine
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.files import FILE_FORMAT, ProjectFileError  # noqa: F401  (imported from here elsewhere)
@@ -1955,34 +1955,47 @@ class Project:
         self._commit(before)
         return model
 
-    def add_text(self, text: str, font: Optional[str] = None, size: float = 10.0, thickness: float = 2.0,
-                 name: Optional[str] = None) -> Model:
+    def add_text(self, text: str, font: Optional[str] = None, size: float = 10.0, depth: float = 2.0,
+                 align: str = "center", facing: str = "front", position: Sequence[float] = (0.0, 0.0, 0.0),
+                 spin: float = 0.0, line_spacing: float = 1.5, name: Optional[str] = None) -> Model:
         """Add lettering as a solid model and select it.
 
-        The letters lie flat on z = 0, centered on x and y, and stand `thickness` tall. Join the model to another
-        with `combine` to raise text, or cut it from one to sink the text in. Letters with holes (O, A, B) and
-        separate pieces (i, a word) come out right.
+        The letters stand `depth` deep and face one of the standard views (the Front view by default, so they read
+        left to right from the front). Join the model to another with `boolean` to raise text, or cut it from one to
+        sink the text in. Letters with holes (O, A, B) and separate pieces (i, a word) come out right.
+
+        Markup in the text: `**bold**`, `*italic*` and `***both***`; `\\*` is a plain star. A new line ("\\n")
+        starts another line.
 
         Args:
-            text: the text; a new line ("\\n") starts another line of letters.
-            font: a bundled font by name (see `fonts.names()`: Lato, Bricolage Grotesque, Lora, Lora Bold, ...) or the path of
-                a .ttf or .otf file; None: Lato.
+            text: the text, with optional markup and new lines.
+            font: a bundled font family by name (`fonts.names()`: Lato, Bricolage Grotesque, Lora, IBM Plex Serif,
+                IBM Plex Mono, Erica One, Nothing You Could Do; "Lora Bold" is Lora with bold as the base style) or
+                the path of a .ttf or .otf file; None: Lato. A style a family lacks shows in the nearest one.
             size: the height of capital letters, in the project's unit.
-            thickness: how tall the letters stand (their depth), in the project's unit.
+            depth: how far the letters stand out, in the project's unit.
+            align: how lines sit against each other and the origin: "left" (lines start at it), "center" or "right"
+                (lines end at it).
+            facing: the view the text reads from: "front", "back", "left", "right", "top" or "bottom"; the letters
+                stand out toward that view.
+            position: where the middle of the text goes (x, y, z) in the project's unit.
+            spin: degrees to turn the text about the direction it faces, counterclockwise as the viewer sees it.
+            line_spacing: the distance between lines, as a multiple of `size`.
             name: the name of the model, made unique; None: "Text" and a number.
 
         Returns:
             The new model.
 
         Raises:
-            ValueError: for an empty text, a size or thickness that is not positive, an unknown font, or a character
-                the font does not have.
+            ValueError: for empty text, a size, depth or line_spacing that is not positive, an unknown font, align or
+                facing, a character the font lacks, or a glyph the geometry kernel cannot build.
 
         Example:
-            label = project.add_text("Shelf 3", font="Lora Bold", size=8, thickness=1.5)
+            label = project.add_text("Shelf **3**", font="Lora", size=8, depth=1.5, position=(0, -20, 30))
         """
-        mesh = fonts.lettering(text, font, size, thickness)  # not remembered as a solid: matching a long text's
-        # faces is slow, and shaping the text later makes its solid from the triangles like any model's
+        mesh = lettering.make(text, font, size, depth, align, facing, position, spin, line_spacing)
+        # not remembered as a solid: matching a long text's faces is slow, and shaping the text later makes its
+        # solid from the triangles like any model's
         before = self._snapshot()
         model = Model(mesh, load_unit=self.unit,
                       name=naming.unique_name(name.strip(), self.models) if name and name.strip()
