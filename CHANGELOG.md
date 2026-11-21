@@ -1,0 +1,73 @@
+# Changelog
+
+All notable changes to MeshMaster. Newest first. Each version is tagged in git (for example `v0.2.2`).
+
+## [0.2.2] - 2026-11-20
+
+### Added
+- **Reduce tool** (ticket 45): fewer triangles for the selected models while keeping their shape. It is on the tool
+  rail after Array, with a panel like Array's.
+  - Keep a percentage (1 to 99) or a number of triangles; with several models, the count is the total, shared out in
+    proportion to each model's triangles.
+  - An optional limit on how far the surface may move (a check box and a Max move field).
+  - The panel says how many triangles remain, how far the surface moves and how the volume changes.
+  - A preview shows the reduced shape see-through with its edges, in place of the original.
+  - A closed model stays closed; a reduction that would open it, or pass the limit, is refused with the reason.
+  - A note appears when a selected model was shaped with push, chamfer or split, since reducing drops its exact faces.
+  - Typing waits for a pause (or Enter or Tab) before working out the reduction.
+  - Script call: `project.reduce_polygons(on, keep, count, tolerance)`.
+- **Array into a group** (ticket 42): a "Put the result in a new group" check box (remembered) on the Array page, and
+  `group=True` or `group="name"` on `array` and `array_around`. The group holds the originals and the copies.
+- **Tutorials**: three walkthroughs (getting around and basic geometry; other shapes, cutting and measuring; scripting)
+  in `docs/tutorials/` and under **Help > Tutorials**.
+- This changelog, and a README with the features, scripting pointers and development notes.
+
+### Changed
+- Cancel and the tool's main button sit under the page title, so they stay in view without scrolling.
+- Without the group option, array copies are ungrouped, the same as Duplicate (they used to join the group of their
+  original).
+- spec.md matches the built app (lay flat and decimation are no longer out of scope).
+
+## [0.2.1] - 2026-11-19
+
+Version 0.2.0 was developed from 2026-11-14 and released as 0.2.1; there is no 0.2.0 tag. This entry covers both.
+
+### Added
+- **Scripting.** A Python script per project that does what the window does: one undo step per run; run, save, export
+  and import scripts; a Scripts menu; a script editor in the right panel with line numbers and auto-indent; a one-line
+  box with history and variables that stay between runs; example scripts; `docs/scripts.md` (reference) and
+  `docs/scripting.md` (guide, under **Help > Scripting**).
+  - Calls return what they make, take names or patterns (`"peg*"`), and share one vocabulary: `on` names what to act on,
+    `about` means one thing, one call per verb (`delete`, `duplicate`, `group`, `set_appearance`, ...).
+  - Every call is annotated (PEP 484) and documented (Google style); the help is read from them.
+  - Script help is a tree of calls and data (project, model, plane, group), with a filter over all help text.
+- **Tool rail and right panel**: one tool at a time, with a page of settings for each.
+- **Shapes**: tube, torus, capsule; sides field for pyramids; **array around an axis** with a rise (spirals).
+- **Editing**: push or pull a face, chamfer or fillet edges, split a face along two points, split with joints (round
+  pegs or dovetails), trim in Split; exact solids are kept behind models and saved with the project.
+- **Positioning**: position and size by number, center on the origin, lay flat, pivot choice for Rotate and Scale,
+  snapping, quarter-turn buttons, typed values during drags.
+- **Views**: section view with caps, saved views, a project opens looking where it was left.
+- **Interface**: toolbar, status line, facts card (size, volume, triangles, surface), Ctrl+K command search,
+  Preferences window, a dark theme, a start-up window, drop files on the window.
+- **Project file format 2**: a zip of project.json and the exact geometry of each model.
+
+### Changed
+- American spelling throughout the code, the app's text and the tests.
+- Faster measurement, cached face tables, single-triangle picking, a faster closed-surface check; only what changed is
+  redrawn.
+- The model list became a project list with a filter; one Export box and one Import box.
+- Removed the teapot shape.
+
+### Fixed
+- Project bugs from the review: units and planes, damaged files, selection, display undo, arrays.
+- The Windows taskbar icon.
+
+## [0.1.0] - 2026-11-13
+
+First version.
+- Projects with versions and notes; save and open; undo and redo; units (millimeter, centimeter, inch).
+- STL import and export (binary and text), export of the selection or each model separately.
+- Shapes (box, sphere, cylinder, cone, pyramid); move, rotate and scale; planes; split and mirror.
+- Boolean union, difference and intersection; arrays; hide and show; watertight check and polygon counts.
+- Selection by list and by click; measurement between faces and planes; an About box.

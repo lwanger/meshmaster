@@ -1,6 +1,6 @@
 # MeshMaster plan report
 
-Status at version 0.2.1 (tag "scripting added"). This compares the specification (`spec.md`) with what is built,
+Status at version 0.2.2. This compares the specification (`spec.md`) with what is built,
 lists the open tickets, and names the decisions still to make.
 
 ## What is built
@@ -51,11 +51,12 @@ Done or resolved (not listed): 01-25, 27-30, 32, 44. See the ticket files for de
 | 37 | Push and pull on round surfaces | Needs triage. Deferred. |
 | 38 | AI can drive MeshMaster | Needs triage. Not to start yet. |
 | 39 | Text, raised and embedded | Needs triage. Not to start yet. |
-| 40 | Script API returns, queries, names | Needs triage. |
+| 40 | Script API returns, queries, names | Done (with ticket 44, version 0.2.1). |
 | 41 | Command-line scripts | Needs triage. |
-| 42 | Array into a new group | Needs triage. Next in line. |
+| 42 | Array into a new group | Done (version 0.2.2). |
 | 43 | Script buttons | Needs triage ("once scripts get good"). |
-| 45 | Reduce polygons | Done for the first version: Reduce tool after Array, percentage or triangle count, preview, one undo step, script call. No distance tolerance yet. Unlike ticket 26's lower-detail display, it changes the model. |
+| 45 | Reduce polygons | Done (version 0.2.2): Reduce tool after Array, percentage or total count, optional distance limit, change info, preview. Unlike ticket 26's lower-detail display, it changes the model. |
+| 46 | Reduce in a background thread | Possible future task. Not scheduled. |
 
 ## Decisions still open
 
@@ -67,7 +68,7 @@ Done or resolved (not listed): 01-25, 27-30, 32, 44. See the ticket files for de
 ## Suggested order
 
 1. Update spec.md to match what is built (the differences above).
-2. Ticket 42 (array into a group).
+2. (Done) Ticket 42, array into a group.
 3. Tutorials for basic geometry, more involved operations, and scripting.
 4. Ticket 41 (command-line scripts), then 43 (script buttons in Preferences), then 39 (text).
 5. Ticket 45 (reduce polygons), after a decision on whether it is in the next version.

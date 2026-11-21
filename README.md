@@ -70,6 +70,10 @@ project.set_view("fit")
 - The **Help > Scripting** menu item shows the guide inside the app.
 - The `examples/scripts` folder has complete scripts: `box_with_hole.py`, `pegged_split.py` and `spiral_stair.py`.
 
+## Changes
+
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+
 ## Development
 
 Run the tests with:
