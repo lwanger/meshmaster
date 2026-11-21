@@ -91,3 +91,21 @@ def test_a_glyph_the_kernel_cannot_build_is_a_clear_error_and_changes_nothing():
     with pytest.raises(ValueError, match="could not be made"):
         project.add_text("50%", font="Nothing You Could Do")
     assert project.models == []
+
+
+def test_a_file_that_is_not_a_font_gives_a_clear_error_naming_the_file(tmp_path):
+    bad = tmp_path / "arial.ttf"
+    bad.write_bytes(b"this is not a font at all, just text" * 10)
+    project = Project.new()
+    with pytest.raises(ValueError, match="arial.ttf is not a font"):
+        project.add_text("A", font=str(bad))
+    with pytest.raises(ValueError, match="nothing.ttf"):
+        project.add_text("A", font=str(tmp_path / "nothing.ttf"))
+    assert project.models == []
+
+
+def test_a_font_file_is_read_from_the_path_given_even_through_a_link(tmp_path):
+    link = tmp_path / "linked.ttf"
+    link.symlink_to(fonts.path_of("Lora"))
+    project = Project.new()
+    assert project.add_text("A", font=str(link)).volume > 0

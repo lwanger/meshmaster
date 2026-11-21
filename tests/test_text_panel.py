@@ -130,3 +130,14 @@ def test_several_lines_are_taller_than_one(text_window):
     panel.text.setPlainText("HH\nHH")
     two = panel.lettering()
     assert two.vertices[:, 2].max() - two.vertices[:, 2].min() > 20
+
+
+def test_choosing_a_file_that_is_not_a_font_says_so_and_keeps_the_font(text_window, tmp_path):
+    window, project = text_window
+    panel = window.text_panel
+    bad = tmp_path / "arial.ttf"
+    bad.write_bytes(b"not a font" * 20)
+    panel.set_font_file(str(bad))
+    assert "arial.ttf is not a font" in panel.status.text()
+    assert panel.font.currentText() == "Lato"
+    assert panel.font.findText("arial.ttf") < 0

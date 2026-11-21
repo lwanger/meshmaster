@@ -17,6 +17,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
   - Script call: `project.add_text(text, font, size, depth, align, facing, position, spin, line_spacing, name)`.
 
 ### Fixed
+- A font file that is not a usable font now gives a message that names the file and says what is needed (TrueType or
+  OpenType: .ttf, .otf, .ttc, .woff); the Text panel checks the file when you choose it. Font files are read from the
+  path chosen, not a resolved link target (a Windows system font linked into WinSxS failed to load).
 - A Boolean that the triangle engine refused (a small solid through a big flat face, such as a period of text through
   a box) is retried on exact solids, and now works.
 

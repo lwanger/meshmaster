@@ -1151,6 +1151,14 @@ class TextPanel(_Panel):
         """Use a font file: it is listed (by its file name) and chosen."""
         from pathlib import Path
         path = str(path)
+        try:
+            fonts.load(path)  # say now if the file is no font, not when the text is made
+        except ValueError as error:
+            self._show_error(error)
+            self.font.setCurrentIndex(0)
+            self.settle()
+            return
+        self.status.setText("")
         index = self.font.findData(path, Qt.UserRole)
         if index < 0:
             index = self.font.count() - 1  # before "Font file..."

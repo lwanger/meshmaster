@@ -8,7 +8,6 @@ from functools import reduce
 import numpy as np
 import smlibpy
 from smlibpy import Align, KernelError, Mesh, ModelingError
-from smlibpy.font import load_font
 
 from meshmaster import fonts
 
@@ -139,7 +138,7 @@ def make(text, font=None, size=10.0, depth=2.0, align="center", facing="front", 
             x, line_pieces = 0.0, []
             for string, bold, italic in runs:
                 path = str(face.path(bold or base_bold, italic or base_italic))
-                loaded = load_font(path)
+                loaded = fonts.load(path)
                 if string.strip():
                     sketch = smlibpy.Text(string, float(size), font=loaded, align=Align.MIN)
                     line_pieces.append((x, sketch))

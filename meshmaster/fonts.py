@@ -88,3 +88,26 @@ def path_of(font=None):
     """The regular file of a font (see `resolve`)."""
     face, bold, italic = resolve(font)
     return face.path(bold, italic)
+
+
+_loaded = {}  # (path, modified time, size) -> Font
+
+
+def load(path):
+    """The smlibpy Font for a font file. The file is read from the path as given (not a resolved link target), and
+    a file that is not a usable font gives a ValueError that names the file and says what is needed."""
+    from smlibpy.font import FontError, load_font
+    path = Path(path).expanduser()
+    try:
+        stat = path.stat()
+        key = (str(path), stat.st_mtime_ns, stat.st_size)
+        if key not in _loaded:
+            _loaded[key] = load_font(path.read_bytes())
+        return _loaded[key]
+    except OSError as error:
+        raise ValueError(f"the font file {path.name} cannot be read: {error.strerror or error}") from error
+    except FontError as error:
+        reason = str(error).split(": ", 1)[-1]
+        raise ValueError(f"{path.name} is not a font MeshMaster can use ({reason}). It must be a TrueType or "
+                         "OpenType file (.ttf, .otf, .ttc or .woff). If it came from a system folder, try a copy "
+                         "of the font file from another place.") from error
