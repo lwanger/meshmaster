@@ -1730,6 +1730,43 @@ class Project:
         """
         return len(model.mesh.triangles)
 
+    def reduce_polygons(self, on: Optional[Items] = None, keep: Optional[float] = None,
+                        count: Optional[int] = None) -> list[Model]:
+        """Reduce the triangles of models while keeping their shape. One undo step.
+
+        The surface stays closed: a closed model stays closed. The shape moves a little where the surface curves.
+        Give keep or count, not both. Nothing changes if any model would be refused.
+
+        Args:
+            on: a model, group, name or pattern, or a list of them; None: the selection.
+            keep: the fraction of triangles to keep, between 0 and 1, such as 0.5 for half. None with count None: 0.5.
+            count: the number of triangles wanted for each model. It must be less than each model's count.
+
+        Returns:
+            The models that were reduced, as a list.
+
+        Raises:
+            ValueError: when nothing is selected, when keep is not between 0 and 1, or when a count is not less than
+                a model's triangles.
+
+        Example:
+            project.reduce_polygons(keep=0.25)
+            project.reduce_polygons("Scan*", count=20000)
+        """
+        from meshmaster.decimate import reduce_mesh
+        if keep is None and count is None:
+            keep = 0.5
+        models, planes, groups = self._split_items(on, "reduce")
+        targets = [m for m in self._models_in(models, groups) if len(m.mesh.triangles)]
+        if not targets:
+            raise ValueError("nothing selected to reduce: select models, or pass the models to reduce")
+        reduced = [(model, reduce_mesh(model.mesh, keep=keep, count=count)) for model in targets]
+        before = self._snapshot()
+        for model, mesh in reduced:
+            model.mesh = mesh
+        self._commit(before)
+        return [model for model, _ in reduced]
+
     def project_polygon_count(self) -> int:
         """Count the triangles of all the models in the project.
 

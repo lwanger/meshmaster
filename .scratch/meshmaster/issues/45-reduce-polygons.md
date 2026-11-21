@@ -1,6 +1,6 @@
 # 45 Reduce the number of polygons (decimate)
 
-Status: needs-decision (added 2026-11-20). Not started. Not the same as ticket 26's lower-detail display while moving (on hold): this changes the model.
+Status: done for the first version (2026-11-20). Decided: a tool on the rail after Array, with a right panel like Array's and a wireframe preview; percentage or triangle count. Not built: a distance tolerance (percentage and count only), and the exact-solid warning (the app has no exact-solid record yet, so nothing needs the warning). Not the same as ticket 26's lower-detail display while moving (on hold): this changes the model.
 
 ## What
 A tool and a script call that make a model with fewer triangles while keeping its shape: for dense scans and

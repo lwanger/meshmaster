@@ -55,7 +55,7 @@ Done or resolved (not listed): 01-25, 27-30, 32, 44. See the ticket files for de
 | 41 | Command-line scripts | Needs triage. |
 | 42 | Array into a new group | Needs triage. Next in line. |
 | 43 | Script buttons | Needs triage ("once scripts get good"). |
-| 45 | Reduce polygons | Needs a decision (tool or command, and where it goes). Not started. Changes the model, unlike ticket 26's lower-detail display while moving. |
+| 45 | Reduce polygons | Done for the first version: Reduce tool after Array, percentage or triangle count, preview, one undo step, script call. No distance tolerance yet. Unlike ticket 26's lower-detail display, it changes the model. |
 
 ## Decisions still open
 

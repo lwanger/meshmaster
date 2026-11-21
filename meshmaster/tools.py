@@ -37,6 +37,8 @@ TOOLS = (
     Tool("split", "Split", None, "Select one plane and the models to cut with it."),
     Tool("mirror", "Mirror", None, "Select one plane and the models to mirror across it."),
     Tool("array", "Array", None, "Select the models to copy."),
+    Tool("reduce", "Reduce", None, "Select the models. Keep a percentage of their triangles, or a number, with the "
+         "shape kept."),
     Tool("measure", "Measure", "M", "Click two faces or planes. Click a third to start again."),
     Tool("script", "Script", None, "Write a script and run it: every run is one undo step. The calls are listed "
          "below the code."),
@@ -162,6 +164,16 @@ def _split_face(p):
     p.drawEllipse(QRectF(14.5, 16.5, 3, 3))
 
 
+def _reduce(p):
+    p.drawLine(QPointF(4, 19), QPointF(20, 5))  # a triangle's edges, with fewer of them
+    p.drawLine(QPointF(4, 19), QPointF(20, 19))
+    p.drawLine(QPointF(4, 19), QPointF(4, 5))
+    p.drawLine(QPointF(4, 5), QPointF(20, 19))
+    p.drawEllipse(QRectF(2.5, 17.5, 3, 3))
+    p.drawEllipse(QRectF(18.5, 17.5, 3, 3))
+    p.drawEllipse(QRectF(2.5, 3.5, 3, 3))
+
+
 def _script(p):
     p.drawPolyline(QPolygonF([QPointF(9, 7), QPointF(4, 12), QPointF(9, 17)]))  # < / >
     p.drawPolyline(QPolygonF([QPointF(15, 7), QPointF(20, 12), QPointF(15, 17)]))
@@ -172,6 +184,7 @@ _DRAW = {"select": _select, "move": _move, "rotate": _rotate, "scale": _scale, "
          "chamfer": _chamfer, "split_face": _split_face,
          "add_shape": _add_shape,
          "add_plane": _add_plane, "boolean": _boolean, "split": _split, "mirror": _mirror, "array": _array,
+         "reduce": _reduce,
          "measure": _measure, "script": _script}
 
 
@@ -201,7 +214,7 @@ class ToolRail(QWidget):
             self._group.addButton(button)
             layout.addWidget(button)
             self._buttons[tool.name] = button
-            if tool.name in ("split_face", "array", "measure"):
+            if tool.name in ("split_face", "reduce", "measure"):
                 layout.addSpacing(8)  # select and transform; making things; checking
         layout.addStretch(1)
 

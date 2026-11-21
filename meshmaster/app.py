@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
 
 
 from meshmaster.booleans import BooleanWorker
-from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ShapePanel,
+from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ReducePanel, ShapePanel,
                                          SplitPanel)
 from meshmaster import __version__, settings, theme
 from meshmaster.command_search import CommandSearch
@@ -109,6 +109,8 @@ class MainWindow(QMainWindow):
         self.script_panel = ScriptPanel(self.project, on_change=self.refresh)
         self.array_panel = ArrayPanel(self.project, on_change=self.refresh)
         self.array_panel.on_preview = self._show_array_preview
+        self.reduce_panel = ReducePanel(self.project, on_change=self.refresh)
+        self.reduce_panel.on_preview = self._show_reduce_preview
         self.push_pull_panel = PushPullPanel(self.project, on_change=self.refresh)
         self.chamfer_panel = ChamferFilletPanel(self.project, on_change=self.refresh)
         self.split_face_panel = SplitFacePanel(self.project, on_change=self.refresh)
@@ -139,7 +141,8 @@ class MainWindow(QMainWindow):
                   "scale": self.transform_panel, "push_pull": self.push_pull_panel, "chamfer": self.chamfer_panel,
                   "split_face": self.split_face_panel, "add_shape": self.shape_panel, "add_plane": self.plane_panel,
                   "boolean": self.boolean_panel, "split": self.split_panel, "mirror": self.mirror_panel,
-                  "array": self.array_panel, "measure": self.measure_panel, "script": self.script_panel}
+                  "array": self.array_panel, "reduce": self.reduce_panel, "measure": self.measure_panel,
+                  "script": self.script_panel}
         made = {}
         for tool in TOOLS:
             body = bodies[tool.name]
@@ -672,6 +675,8 @@ class MainWindow(QMainWindow):
             self.viewport.waiting_for_pivot = False  # a pick for the pivot only happens on those pages
         self.array_panel.preview_paused = False
         self._show_array_preview()
+        self.reduce_panel.preview_paused = False
+        self._show_reduce_preview()
         self._update_status()
 
     def _show_array_preview(self):
@@ -682,6 +687,14 @@ class MainWindow(QMainWindow):
                 self.viewport.clear_array_preview()
             return
         self.viewport.show_array_preview(self.project.selection, panel.layout())
+
+    def _show_reduce_preview(self):
+        """While the Reduce tool is open, wireframe drawings of the models as they would be reduced."""
+        panel = self.reduce_panel
+        if self._tool != "reduce" or panel.preview_paused:
+            self.viewport.clear_array_preview()
+            return
+        self.viewport.show_mesh_preview([mesh for _, mesh in panel.reduced_meshes()])
 
     def tool_page(self, name):
         return self._tool_pages[name]

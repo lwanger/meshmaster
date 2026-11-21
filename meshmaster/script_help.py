@@ -297,7 +297,8 @@ SECTIONS = {
     "Combining and cutting": ["boolean", "split", "split_face"],
     "Shaping exact solids": ["push_pull", "fillet", "chamfer"],
     "Display and view": ["set_appearance", "set_view", "set_section", "toggle_section", "flip_section"],
-    "Measuring and checking": ["measurement", "is_watertight", "polygon_count", "project_polygon_count"],
+    "Measuring and checking": ["measurement", "is_watertight", "polygon_count", "project_polygon_count",
+                               "reduce_polygons"],
 }
 
 

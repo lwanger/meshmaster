@@ -25,7 +25,7 @@ ANY = ("many", ORDER)  # models, planes and groups, or names or patterns; None s
 RESOLVING = {
     "select": {"on": ("items", ORDER)},
     "select_face": {"model": MODEL}, "select_vertex": {"model": MODEL}, "select_edge": {"model": MODEL},
-    "duplicate": {"on": ANY}, "delete": {"on": ANY}, "set_appearance": {"on": ANY}, "rename": {"item": ("one", ORDER)},
+    "duplicate": {"on": ANY}, "delete": {"on": ANY}, "reduce_polygons": {"on": ANY}, "set_appearance": {"on": ANY}, "rename": {"item": ("one", ORDER)},
     "group": {"on": ANY}, "ungroup": {"on": ANY}, "move_to_group": {"on": ANY, "group": GROUP},
     "split": {"plane": PLANE, "on": ("many", ("model", "group"))}, "mirror": {"plane": PLANE}, "split_face": {"model": MODEL},
     "boolean": {"base": ("one", ("model", "group"))},

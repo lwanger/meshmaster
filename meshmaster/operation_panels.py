@@ -796,3 +796,134 @@ class ArrayPanel(_Panel):
         self.status.setText("")
         self.preview_paused = True
         self._on_change()
+
+
+class ReducePanel(_Panel):
+    """Fewer triangles for the selected models, keeping their shape: by a percentage to keep, or a number of
+    triangles. The preview draws the reduced models in wireframe over the originals."""
+
+    PERCENT, COUNT = 0, 1
+
+    def __init__(self, project, on_change, parent=None):
+        super().__init__("Reduce", parent)
+        self.project = project
+        self._on_change = on_change
+        self.mode = QComboBox()
+        self.mode.addItems(["Keep a percentage", "Keep a number of triangles"])
+        mode_row = QHBoxLayout()
+        mode_row.addWidget(QLabel("Mode"))
+        mode_row.addWidget(self.mode, 1)
+        self.layout_.addLayout(mode_row)
+
+        self.percent = FieldEdit("50")
+        self.count_edit = FieldEdit("1000")
+        self.percent.setFixedWidth(70)
+        self.count_edit.setFixedWidth(90)
+        self.value_label = QLabel("Keep (%)")
+        value_row = QHBoxLayout()
+        value_row.addWidget(self.value_label)
+        value_row.addWidget(self.percent)
+        value_row.addWidget(self.count_edit)
+        value_row.addStretch(1)
+        value_row.setContentsMargins(0, 0, 0, 0)
+        value_box = QWidget()
+        value_box.setLayout(value_row)
+        self.layout_.addWidget(value_box)
+
+        self.info = QLabel("")
+        self.info.setWordWrap(True)
+        self.info.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(self.info)
+        self._hint = QLabel(
+            "Fewer triangles, the same shape. A closed model stays closed; the surface moves a little where it "
+            "curves. Undo takes the reduction back.")
+        self._hint.setWordWrap(True)
+        self._hint.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(self._hint)
+        self.layout_.addWidget(self.status)
+        self.apply_button = self.primary = QPushButton("Reduce")
+        self.apply_button.clicked.connect(self.apply)
+        self.layout_.addWidget(self.apply_button, alignment=Qt.AlignLeft)
+        self.on_preview = None  # the window redraws the preview when the values change
+        self.preview_paused = False
+
+        self.mode.currentIndexChanged.connect(lambda _: self._values_changed())
+        for edit in (self.percent, self.count_edit):
+            edit.textChanged.connect(lambda _: self._values_changed())
+        self._values_changed(redraw=False)
+
+    def _counting(self):
+        return self.mode.currentIndex() == self.COUNT
+
+    def _values(self):
+        """(keep, count) as the project call takes them; raises ValueError when a value is not usable."""
+        if self._counting():
+            return None, int(_number(self.count_edit))
+        return _number(self.percent) / 100.0, None
+
+    def _selected_models(self):
+        return [m for m in self.project.selection if len(m.mesh.triangles)]
+
+    def reduced_meshes(self):
+        """The reduced mesh of each selected model, for the values typed; [] when they are not usable.
+        The last answer is kept while the models and values stay the same, so typing does not redo the work."""
+        from meshmaster.decimate import reduce_mesh
+        try:
+            keep, count = self._values()
+            models = self._selected_models()
+        except ValueError:
+            return []
+        key = (keep, count, tuple((id(m), id(m.mesh)) for m in models))
+        cached = getattr(self, "_reduced_cache", None)
+        if cached is not None and cached[0] == key:
+            return cached[1]
+        try:
+            result = [(m, reduce_mesh(m.mesh, keep=keep, count=count)) for m in models]
+        except ValueError:  # a count that would not reduce some model: nothing to draw
+            return []
+        self._reduced_cache = (key, result)
+        return result
+
+    def _values_changed(self, redraw=True):
+        self.value_label.setText("Count" if self._counting() else "Keep (%)")
+        self.percent.setVisible(not self._counting())
+        self.count_edit.setVisible(self._counting())
+        self.preview_paused = False
+        self._update_info()
+        if redraw and self.on_preview is not None:
+            self.on_preview()
+
+    def _update_info(self):
+        models = self._selected_models()
+        if not models:
+            self.info.setText("Select the models to reduce.")
+            self.apply_button.setEnabled(False)
+            return
+        self.apply_button.setEnabled(True)
+        now = sum(len(m.mesh.triangles) for m in models)
+        try:
+            keep, count = self._values()
+        except ValueError as error:
+            self.info.setText(f"Now {now:,} triangles. {error}")
+            return
+        from meshmaster.decimate import reduction_for
+        try:
+            for model in models:
+                reduction_for(len(model.mesh.triangles), keep=keep, count=count)
+        except ValueError as error:  # a count that is not less than a model's triangles
+            self.info.setText(f"Now {now:,} triangles. {error}")
+            return
+        after = sum(len(mesh.triangles) for _, mesh in self.reduced_meshes())
+        self.info.setText(f"Now {now:,} triangles, after {after:,}.")
+
+    def apply(self):
+        try:
+            keep, count = self._values()
+            self.project.reduce_polygons(keep=keep, count=count)
+        except ValueError as error:
+            self._show_error(error)
+            return
+        self.status.setText("")
+        self.preview_paused = True
+        self._update_info()
+        self._on_change()

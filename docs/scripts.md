@@ -245,6 +245,12 @@ Each heading is a call on `project`.
 ### array_around_layout
 `project.array_around_layout(axis="z", count=2, angle=360.0, radius=None, rise=0.0, about=None)` : the same for `array_around`.
 
+
+## Reducing triangles
+
+### reduce_polygons
+`project.reduce_polygons(on=None, keep=None, count=None)` : fewer triangles for the models, keeping their shape; one undo step. Give `keep` (a fraction, such as 0.5) or `count` (triangles for each model), not both; with neither it keeps half. A closed model stays closed. Returns the models reduced. Raises `ValueError` when nothing is selected, when `keep` is not between 0 and 1, or when a `count` is not less than a model's triangles. Example: `project.reduce_polygons(keep=0.25)`.
+
 ## Combining and cutting
 
 ### boolean

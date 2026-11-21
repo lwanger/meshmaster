@@ -441,6 +441,27 @@ class Viewport(QtInteractor):
                 self._array_axis_actor = self._lines([np.array(ends)], axis_color, 3)
         self.render()
 
+    def show_mesh_preview(self, meshes):
+        """Wireframe drawings of the meshes given, where they are (for the Reduce tool). None or [] takes it away."""
+        self.clear_array_preview(render=False)
+        color = _hex_to_rgb(theme.current.selected)
+        for mesh in meshes or []:
+            if not len(mesh.triangles):
+                continue
+            actor, mapper = vtkActor(), vtkPolyDataMapper()
+            mapper.SetInputData(build_display(mesh))
+            mapper.ScalarVisibilityOff()
+            actor.SetMapper(mapper)
+            prop = actor.GetProperty()
+            prop.SetRepresentationToWireframe()
+            prop.SetColor(*color)
+            prop.SetOpacity(0.6)
+            prop.SetLighting(False)
+            actor.PickableOff()
+            self.renderer.AddActor(actor)
+            self._array_actors.append(actor)
+        self.render()
+
     def clear_array_preview(self, render=True):
         for actor in self._array_actors:
             self.renderer.RemoveActor(actor)
