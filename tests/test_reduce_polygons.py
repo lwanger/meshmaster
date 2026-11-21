@@ -70,7 +70,7 @@ def test_it_is_one_undo_step_for_several_models():
 def test_a_count_not_below_the_current_count_is_refused_and_changes_nothing():
     project, ball = sphere_project()
     before = project.polygon_count(ball)
-    with pytest.raises(ValueError, match="would not reduce"):
+    with pytest.raises(ValueError, match="not more than"):
         project.reduce_polygons(count=before * 2)
     assert project.polygon_count(ball) == before
 
@@ -107,3 +107,19 @@ def test_a_box_with_flat_faces_reduces_hard_without_changing_its_shape():
     assert project.is_watertight(box)
     low, high = box.mesh.vertices.min(axis=0), box.mesh.vertices.max(axis=0)
     assert np.allclose(high - low, 10)
+
+
+def test_a_count_that_would_move_the_surface_too_far_is_refused_and_changes_nothing():
+    project, ball = sphere_project()
+    before = project.polygon_count(ball)
+    with pytest.raises(ValueError, match="would move the surface"):
+        project.reduce_polygons(count=1)
+    assert project.polygon_count(ball) == before
+
+
+def test_one_triangle_is_never_the_result_of_a_sphere():
+    project, ball = sphere_project()
+    with pytest.raises(ValueError):
+        project.reduce_polygons(count=20)
+    assert project.polygon_count(ball) == 960
+

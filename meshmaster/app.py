@@ -691,6 +691,7 @@ class MainWindow(QMainWindow):
     def _show_reduce_preview(self):
         """While the Reduce tool is open, wireframe drawings of the models as they would be reduced."""
         panel = self.reduce_panel
+        panel.update_enabled()
         if self._tool != "reduce" or panel.preview_paused:
             self.viewport.clear_array_preview()
             return
@@ -1379,6 +1380,7 @@ class MainWindow(QMainWindow):
             self.chamfer_panel.update_enabled()
             self.split_face_panel.update_enabled()
             self.array_panel.update_enabled()
+            self.reduce_panel.update_enabled()
             self.script_panel.update_enabled()
             self._update_section_actions()
             self._sync_saved_views()

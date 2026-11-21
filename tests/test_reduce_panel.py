@@ -37,7 +37,7 @@ def test_switching_to_a_count_updates_the_preview_and_the_count(reduce_window):
     panel.count_edit.setText("200")
     QApplication.processEvents()
     assert panel.info.text() == "Now 960 triangles, after 200."
-    assert window.viewport.array_preview_count() == 1
+    assert window.viewport.array_preview_count() == 2  # the see-through shape and its edges
 
 
 def test_a_count_that_would_not_reduce_shows_why_and_no_preview(reduce_window):
@@ -46,7 +46,7 @@ def test_a_count_that_would_not_reduce_shows_why_and_no_preview(reduce_window):
     panel.mode.setCurrentIndex(1)
     panel.count_edit.setText("5000")
     QApplication.processEvents()
-    assert "would not reduce" in panel.info.text()
+    assert "not more than" in panel.info.text()
     assert window.viewport.array_preview_count() == 0
 
 

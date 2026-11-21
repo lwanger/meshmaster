@@ -834,9 +834,9 @@ class ReducePanel(_Panel):
         self.info.setWordWrap(True)
         self.info.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(self.info)
-        self._hint = QLabel(
-            "Fewer triangles, the same shape. A closed model stays closed; the surface moves a little where it "
-            "curves. Undo takes the reduction back.")
+        self._plain_hint = ("Fewer triangles, the same shape. A closed model stays closed. Undo takes the reduction "
+                            "back.")
+        self._hint = QLabel(self._plain_hint)
         self._hint.setWordWrap(True)
         self._hint.setStyleSheet(theme.hint_style())
         self.layout_.addWidget(self._hint)
@@ -856,10 +856,14 @@ class ReducePanel(_Panel):
         return self.mode.currentIndex() == self.COUNT
 
     def _values(self):
-        """(keep, count) as the project call takes them; raises ValueError when a value is not usable."""
+        """(keep, count) as the project call takes them; raises ValueError when a value is not usable. The
+        percentage is typed as 1 to 99, and is a fraction of the triangles for the call."""
         if self._counting():
             return None, int(_number(self.count_edit))
-        return _number(self.percent) / 100.0, None
+        percent = _number(self.percent)
+        if not 0 < percent < 100:
+            raise ValueError("Keep must be more than 0% and less than 100%.")
+        return percent / 100.0, None
 
     def _selected_models(self):
         return [m for m in self.project.selection if len(m.mesh.triangles)]
@@ -868,21 +872,30 @@ class ReducePanel(_Panel):
         """The reduced mesh of each selected model, for the values typed; [] when they are not usable.
         The last answer is kept while the models and values stay the same, so typing does not redo the work."""
         from meshmaster.decimate import reduce_mesh
+        self.problem = None
         try:
             keep, count = self._values()
             models = self._selected_models()
-        except ValueError:
+        except ValueError as error:
+            self.problem = str(error)
             return []
         key = (keep, count, tuple((id(m), id(m.mesh)) for m in models))
         cached = getattr(self, "_reduced_cache", None)
         if cached is not None and cached[0] == key:
+            self.problem = cached[2]
             return cached[1]
         try:
             result = [(m, reduce_mesh(m.mesh, keep=keep, count=count)) for m in models]
-        except ValueError:  # a count that would not reduce some model: nothing to draw
-            return []
-        self._reduced_cache = (key, result)
+            problem = None
+        except ValueError as error:  # a count that would not reduce some model, or a shape that would change too much
+            result, problem = [], str(error)
+        self.problem = problem
+        self._reduced_cache = (key, result, problem)
         return result
+
+    def update_enabled(self):
+        """Called when the selection changes: the button needs a model, and the counts follow the models."""
+        self._update_info()
 
     def _values_changed(self, redraw=True):
         self.value_label.setText("Count" if self._counting() else "Keep (%)")
@@ -901,19 +914,25 @@ class ReducePanel(_Panel):
             return
         self.apply_button.setEnabled(True)
         now = sum(len(m.mesh.triangles) for m in models)
+        from meshmaster import solids
+        if any(solids.known(m.mesh) is not None for m in models):
+            self._hint.setText("Some of these models were shaped with push, chamfer or split: their exact faces are "
+                               "dropped by reducing. Undo brings them back.")
+        else:
+            self._hint.setText(self._plain_hint)
         try:
-            keep, count = self._values()
+            self._values()
         except ValueError as error:
             self.info.setText(f"Now {now:,} triangles. {error}")
             return
-        from meshmaster.decimate import reduction_for
-        try:
-            for model in models:
-                reduction_for(len(model.mesh.triangles), keep=keep, count=count)
-        except ValueError as error:  # a count that is not less than a model's triangles
-            self.info.setText(f"Now {now:,} triangles. {error}")
+        reduced = self.reduced_meshes()
+        if self.problem:
+            self.info.setText(f"Now {now:,} triangles. {self.problem}")
             return
-        after = sum(len(mesh.triangles) for _, mesh in self.reduced_meshes())
+        after = sum(len(mesh.triangles) for _, mesh in reduced)
+        if after >= now:
+            self.info.setText(f"Now {now:,} triangles, and no fewer keep the shape. Nothing to reduce.")
+            return
         self.info.setText(f"Now {now:,} triangles, after {after:,}.")
 
     def apply(self):

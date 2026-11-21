@@ -165,13 +165,15 @@ def _split_face(p):
 
 
 def _reduce(p):
-    p.drawLine(QPointF(4, 19), QPointF(20, 5))  # a triangle's edges, with fewer of them
-    p.drawLine(QPointF(4, 19), QPointF(20, 19))
-    p.drawLine(QPointF(4, 19), QPointF(4, 5))
-    p.drawLine(QPointF(4, 5), QPointF(20, 19))
-    p.drawEllipse(QRectF(2.5, 17.5, 3, 3))
-    p.drawEllipse(QRectF(18.5, 17.5, 3, 3))
-    p.drawEllipse(QRectF(2.5, 3.5, 3, 3))
+    """A dense mesh on the left, an arrow, and a few big triangles on the right: many triangles become few."""
+    for x in (2.5, 5.5, 8.5):
+        p.drawLine(QPointF(x, 5), QPointF(x, 19))
+    for y in (5, 9, 13, 17):
+        p.drawLine(QPointF(2.5, y), QPointF(8.5, y))
+    p.drawLine(QPointF(10.5, 12), QPointF(13.5, 12))  # the arrow
+    p.drawPolyline(QPolygonF([QPointF(12, 10), QPointF(13.5, 12), QPointF(12, 14)]))
+    p.drawPolygon(QPolygonF([QPointF(15, 18.5), QPointF(22, 18.5), QPointF(18.5, 5.5)]))
+    p.drawLine(QPointF(18.5, 5.5), QPointF(16.5, 12.5))
 
 
 def _script(p):

@@ -442,24 +442,32 @@ class Viewport(QtInteractor):
         self.render()
 
     def show_mesh_preview(self, meshes):
-        """Wireframe drawings of the meshes given, where they are (for the Reduce tool). None or [] takes it away."""
+        """The meshes given, where they are, as a see-through shape with its edges drawn in another color (for
+        the Reduce tool). None or [] takes it away."""
         self.clear_array_preview(render=False)
-        color = _hex_to_rgb(theme.current.selected)
+        edge = _hex_to_rgb(theme.current.selected)
         for mesh in meshes or []:
             if not len(mesh.triangles):
                 continue
-            actor, mapper = vtkActor(), vtkPolyDataMapper()
-            mapper.SetInputData(build_display(mesh))
-            mapper.ScalarVisibilityOff()
-            actor.SetMapper(mapper)
-            prop = actor.GetProperty()
-            prop.SetRepresentationToWireframe()
-            prop.SetColor(*color)
-            prop.SetOpacity(0.6)
-            prop.SetLighting(False)
-            actor.PickableOff()
-            self.renderer.AddActor(actor)
-            self._array_actors.append(actor)
+            display = build_display(mesh)
+            for representation, color, opacity, lighting in (
+                    ("surface", (0.55, 0.75, 1.0), 0.35, True),
+                    ("wireframe", edge, 1.0, False)):
+                actor, mapper = vtkActor(), vtkPolyDataMapper()
+                mapper.SetInputData(display)
+                mapper.ScalarVisibilityOff()
+                actor.SetMapper(mapper)
+                prop = actor.GetProperty()
+                if representation == "wireframe":
+                    prop.SetRepresentationToWireframe()
+                else:
+                    prop.SetRepresentationToSurface()
+                prop.SetColor(*color)
+                prop.SetOpacity(opacity)
+                prop.SetLighting(lighting)
+                actor.PickableOff()
+                self.renderer.AddActor(actor)
+                self._array_actors.append(actor)
         self.render()
 
     def clear_array_preview(self, render=True):
