@@ -1,5 +1,5 @@
 """Add shape, Boolean and Array sections of the right panel. Each one calls the Project and nothing else."""
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
@@ -807,6 +807,7 @@ class ReducePanel(_Panel):
 
     PERCENT, COUNT = 0, 1
     DEFAULT_SHARE = 0.05  # the limit offered when the field is first switched on: 5% of the largest size
+    TYPING_PAUSE_MS = 900  # how long after the last key before the reduction is worked out
 
     def __init__(self, project, on_change, parent=None):
         super().__init__("Reduce", parent)
@@ -865,10 +866,17 @@ class ReducePanel(_Panel):
         self.on_preview = None  # the window redraws the preview when the values change
         self.preview_paused = False
 
-        self.mode.currentIndexChanged.connect(lambda _: self._values_changed())
+        # Typing waits until you pause (or press Enter or Tab) before working out the reduction, which can take
+        # seconds on a big model. Choosing a mode or the limit box works it out at once.
+        self._pause = QTimer(self)
+        self._pause.setSingleShot(True)
+        self._pause.setInterval(self.TYPING_PAUSE_MS)
+        self._pause.timeout.connect(self.settle)
+        self.mode.currentIndexChanged.connect(lambda _: self.settle())
+        self.limit.toggled.connect(lambda _: self.settle())
         for edit in (self.percent, self.count_edit, self.max_move):
-            edit.textChanged.connect(lambda _: self._values_changed())
-        self.limit.toggled.connect(lambda _: self._values_changed())
+            edit.textChanged.connect(lambda _: self._typing())
+            edit.editingFinished.connect(self.settle)
         self._values_changed(redraw=False)
 
     def _row(self, row):
@@ -956,6 +964,18 @@ class ReducePanel(_Panel):
         """Called when the selection changes: the button needs a model, and the counts follow the models."""
         self._update_info()
 
+    def _typing(self):
+        """A key was pressed in a field: wait for the pause before working anything out."""
+        self.preview_paused = False
+        if self._selected_models():
+            self.info.setText("Working it out when you stop typing (or press Enter)\u2026")
+        self._pause.start()
+
+    def settle(self):
+        """Work out the reduction and its preview now, for the values as they stand."""
+        self._pause.stop()
+        self._values_changed()
+
     def _values_changed(self, redraw=True):
         self.value_label.setText("Count" if self._counting() else "Keep (%)")
         self.percent.setVisible(not self._counting())
@@ -1010,6 +1030,7 @@ class ReducePanel(_Panel):
                 f"Volume {before:.4g} \u2192 {after:.4g} {unit}\u00b3 ({share:+.1f}%).")
 
     def apply(self):
+        self._pause.stop()
         try:
             keep, count = self._values()
             self.project.reduce_polygons(keep=keep, count=count, tolerance=self._tolerance())

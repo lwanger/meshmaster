@@ -6,7 +6,6 @@ given, refuses a reduction that moves the surface further than it allows.
 """
 import numpy as np
 import pyvista as pv
-import vtk
 from smlibpy import Mesh
 
 
@@ -47,16 +46,8 @@ def _samples(poly):
 
 def _distances(points, surface):
     """The distance from each point to the nearest place on the surface."""
-    locator = vtk.vtkCellLocator()
-    locator.SetDataSet(surface)
-    locator.BuildLocator()
-    closest = [0.0, 0.0, 0.0]
-    cell, sub, dist2 = vtk.mutable(0), vtk.mutable(0), vtk.mutable(0.0)
-    out = np.empty(len(points))
-    for i, point in enumerate(points):
-        locator.FindClosestPoint(point, closest, cell, sub, dist2)
-        out[i] = float(dist2) ** 0.5
-    return out
+    out = pv.PolyData(np.asarray(points, dtype=float)).compute_implicit_distance(surface)
+    return np.abs(np.asarray(out["implicit_distance"]))
 
 
 def farthest_move(original, reduced):

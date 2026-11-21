@@ -35,6 +35,7 @@ def test_switching_to_a_count_updates_the_preview_and_the_count(reduce_window):
     panel = window.reduce_panel
     panel.mode.setCurrentIndex(1)
     panel.count_edit.setText("200")
+    panel.settle()
     QApplication.processEvents()
     assert panel.info.text().startswith("Now 960 triangles, after 200. Surface moves up to")
     assert window.viewport.array_preview_count() == 2  # the see-through shape and its edges
@@ -45,6 +46,7 @@ def test_a_count_that_would_not_reduce_shows_why_and_no_preview(reduce_window):
     panel = window.reduce_panel
     panel.mode.setCurrentIndex(1)
     panel.count_edit.setText("5000")
+    panel.settle()
     QApplication.processEvents()
     assert "not more than" in panel.info.text()
     assert window.viewport.array_preview_count() == 0
@@ -85,7 +87,53 @@ def test_a_limit_the_reduction_passes_hides_nothing_and_applies(reduce_window):
     panel = window.reduce_panel
     panel.limit.setChecked(True)
     panel.max_move.setText("5")
+    panel.settle()
     QApplication.processEvents()
     assert window.viewport.array_preview_count() == 2
     panel.apply()
     assert project.polygon_count(ball) == 480
+
+
+def test_typing_waits_for_a_pause_before_working_out_the_reduction(reduce_window, monkeypatch):
+    window, project, ball = reduce_window
+    panel = window.reduce_panel
+    calls = []
+    monkeypatch.setattr(panel, "reduced_meshes", lambda: calls.append(1) or [])
+    panel.mode.setCurrentIndex(1)
+    calls.clear()
+    for text in ("2", "20", "200"):
+        panel.count_edit.setText(text)
+    assert calls == []  # nothing worked out while keys were still coming
+    assert "stop typing" in panel.info.text()
+    panel.settle()
+    assert calls  # worked out once the user settled
+
+
+def test_enter_or_tab_settles_at_once(reduce_window):
+    window, project, ball = reduce_window
+    panel = window.reduce_panel
+    panel.mode.setCurrentIndex(1)
+    panel.count_edit.setText("200")
+    panel.count_edit.editingFinished.emit()
+    assert panel.info.text().startswith("Now 960 triangles, after 200.")
+
+
+def test_a_pause_in_typing_settles_by_itself(reduce_window):
+    from PySide6.QtTest import QTest
+    window, project, ball = reduce_window
+    panel = window.reduce_panel
+    panel._pause.setInterval(20)
+    panel.mode.setCurrentIndex(1)
+    panel.count_edit.setText("200")
+    QTest.qWait(150)
+    assert panel.info.text().startswith("Now 960 triangles, after 200.")
+
+
+def test_pressing_reduce_while_the_pause_is_pending_uses_the_typed_value(reduce_window):
+    window, project, ball = reduce_window
+    panel = window.reduce_panel
+    panel.mode.setCurrentIndex(1)
+    panel.count_edit.setText("200")
+    panel.apply()
+    assert project.polygon_count(ball) == 200
+    assert not panel._pause.isActive()
