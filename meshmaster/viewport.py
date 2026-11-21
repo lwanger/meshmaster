@@ -176,6 +176,7 @@ class Viewport(QtInteractor):
         self._split_actor = None
         self._split_count = 0
         self._array_actors = []  # the copies an array would make, in wireframe (see show_array_preview)
+        self._preview_hidden = []  # the models' drawings hidden while the Reduce preview shows
         self._array_axis_actor = None
         self._hover_edge = (None, None)
         self._hover_edge_actor = None
@@ -441,17 +442,23 @@ class Viewport(QtInteractor):
                 self._array_axis_actor = self._lines([np.array(ends)], axis_color, 3)
         self.render()
 
-    def show_mesh_preview(self, meshes):
-        """The meshes given, where they are, as a see-through shape with its edges drawn in another color (for
-        the Reduce tool). None or [] takes it away."""
+    def show_mesh_preview(self, meshes, originals=()):
+        """The meshes given, where they are, as a see-through shape with its edges drawn in dark lines (for the
+        Reduce tool). The `originals` are hidden while the preview shows, and shown again when it is taken away.
+        None or [] takes it away."""
         self.clear_array_preview(render=False)
-        edge = _hex_to_rgb(theme.current.selected)
+        for model in originals or ():
+            actor = self._actors.get(id(model))
+            if actor is not None and actor.GetVisibility():
+                actor.SetVisibility(False)
+                self._preview_hidden.append(actor)
+        edge = (0.08, 0.08, 0.1)
         for mesh in meshes or []:
             if not len(mesh.triangles):
                 continue
             display = build_display(mesh)
             for representation, color, opacity, lighting in (
-                    ("surface", (0.55, 0.75, 1.0), 0.35, True),
+                    ("surface", (0.55, 0.75, 1.0), 0.45, True),
                     ("wireframe", edge, 1.0, False)):
                 actor, mapper = vtkActor(), vtkPolyDataMapper()
                 mapper.SetInputData(display)
@@ -474,6 +481,9 @@ class Viewport(QtInteractor):
         for actor in self._array_actors:
             self.renderer.RemoveActor(actor)
         self._array_actors = []
+        for actor in self._preview_hidden:
+            actor.SetVisibility(True)
+        self._preview_hidden = []
         if self._array_axis_actor is not None:
             self._overlay.RemoveActor(self._array_axis_actor)
             self._array_axis_actor = None

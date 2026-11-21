@@ -1,6 +1,6 @@
 # 45 Reduce the number of polygons (decimate)
 
-Status: done for the first version (2026-11-20). Decided: a tool on the rail after Array, with a right panel like Array's and a wireframe preview; percentage or triangle count. Not built: a distance tolerance (percentage and count only), and the exact-solid warning (the app has no exact-solid record yet, so nothing needs the warning). Not the same as ticket 26's lower-detail display while moving (on hold): this changes the model.
+Status: done (2026-11-20). A tool on the rail after Array, right panel like Array's; percentage or total triangle count (shared among the selected models); optional distance limit (check box plus a Max move field); the info line shows triangles, how far the surface moves and the volume change; a preview that hides the originals and shows the reduced shape see-through with dark edges. Quadric decimation (vtkQuadricDecimation); a reduction that would open a closed surface is refused. The exact-solid note shows when a selected model was shaped by push, chamfer or split.
 
 ## What
 A tool and a script call that make a model with fewer triangles while keeping its shape: for dense scans and

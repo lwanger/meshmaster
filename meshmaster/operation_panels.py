@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+import numpy as np
 from meshmaster import settings, theme
 from meshmaster.project import Group
 from meshmaster.status import UNIT_SHORT
@@ -800,9 +801,12 @@ class ArrayPanel(_Panel):
 
 class ReducePanel(_Panel):
     """Fewer triangles for the selected models, keeping their shape: by a percentage to keep, or a number of
-    triangles. The preview draws the reduced models in wireframe over the originals."""
+    triangles. An optional limit on how far the surface may move. The info line says how many triangles remain,
+    how far the surface moves and how the volume changes. The preview shows the reduced models in see-through
+    shading with their edges drawn, in place of the originals."""
 
     PERCENT, COUNT = 0, 1
+    DEFAULT_SHARE = 0.05  # the limit offered when the field is first switched on: 5% of the largest size
 
     def __init__(self, project, on_change, parent=None):
         super().__init__("Reduce", parent)
@@ -825,10 +829,24 @@ class ReducePanel(_Panel):
         value_row.addWidget(self.percent)
         value_row.addWidget(self.count_edit)
         value_row.addStretch(1)
-        value_row.setContentsMargins(0, 0, 0, 0)
-        value_box = QWidget()
-        value_box.setLayout(value_row)
-        self.layout_.addWidget(value_box)
+        value_box = self._row(value_row)
+
+        self.limit = QCheckBox("Limit how far the surface moves")
+        self.limit.toggled.connect(self._limit_toggled)
+        self.max_move = FieldEdit("")
+        self.max_move.setFixedWidth(90)
+        self.max_move.setEnabled(False)
+        self.max_move_label = QLabel("Max move")
+        limit_row = QHBoxLayout()
+        limit_row.addWidget(self.max_move_label)
+        limit_row.addWidget(self.max_move)
+        limit_row.addStretch(1)
+        limit_row.setContentsMargins(0, 0, 0, 0)
+        self._limit_box = QWidget()
+        self._limit_box.setLayout(limit_row)
+        after_value = self.layout_.indexOf(value_box) + 1
+        self.layout_.insertWidget(after_value, self.limit)
+        self.layout_.insertWidget(after_value + 1, self._limit_box)
 
         self.info = QLabel("")
         self.info.setWordWrap(True)
@@ -848,12 +866,38 @@ class ReducePanel(_Panel):
         self.preview_paused = False
 
         self.mode.currentIndexChanged.connect(lambda _: self._values_changed())
-        for edit in (self.percent, self.count_edit):
+        for edit in (self.percent, self.count_edit, self.max_move):
             edit.textChanged.connect(lambda _: self._values_changed())
+        self.limit.toggled.connect(lambda _: self._values_changed())
         self._values_changed(redraw=False)
+
+    def _row(self, row):
+        row.setContentsMargins(0, 0, 0, 0)
+        box = QWidget()
+        box.setLayout(row)
+        self.layout_.addWidget(box)
+        return box
 
     def _counting(self):
         return self.mode.currentIndex() == self.COUNT
+
+    def _unit(self):
+        return UNIT_SHORT.get(self.project.unit, self.project.unit)
+
+    def _limit_toggled(self, on):
+        self.max_move.setEnabled(on)
+        if on and not self.max_move.text().strip():
+            size = self._largest_size()
+            if size:
+                self.max_move.setText(f"{size * self.DEFAULT_SHARE:.3g}")
+
+    def _largest_size(self):
+        models = self._selected_models() or list(self.project.models)
+        if not models:
+            return 0.0
+        low = np.min([m.mesh.vertices.min(axis=0) for m in models], axis=0)
+        high = np.max([m.mesh.vertices.max(axis=0) for m in models], axis=0)
+        return float(np.max(high - low))
 
     def _values(self):
         """(keep, count) as the project call takes them; raises ValueError when a value is not usable. The
@@ -865,32 +909,47 @@ class ReducePanel(_Panel):
             raise ValueError("Keep must be more than 0% and less than 100%.")
         return percent / 100.0, None
 
+    def _tolerance(self):
+        """The most the surface may move, or None when the limit is off; raises ValueError when it is not a
+        positive number."""
+        if not self.limit.isChecked():
+            return None
+        value = _number(self.max_move)
+        if value <= 0:
+            raise ValueError("Max move must be more than 0.")
+        return value
+
     def _selected_models(self):
         return [m for m in self.project.selection if len(m.mesh.triangles)]
 
     def reduced_meshes(self):
-        """The reduced mesh of each selected model, for the values typed; [] when they are not usable.
-        The last answer is kept while the models and values stay the same, so typing does not redo the work."""
-        from meshmaster.decimate import reduce_all
+        """The reduced mesh of each selected model, for the values typed; [] when they are not usable or a limit
+        would be passed. The answer is kept while the models and values stay the same, so typing does not redo
+        the work. self.problem says why there is no answer; self.changes has how each model changes."""
+        from meshmaster.decimate import change_of, reduce_all
         self.problem = None
+        self.changes = []
         try:
             keep, count = self._values()
+            tolerance = self._tolerance()
             models = self._selected_models()
         except ValueError as error:
             self.problem = str(error)
             return []
-        key = (keep, count, tuple((id(m), id(m.mesh)) for m in models))
+        key = (keep, count, tolerance, tuple((id(m), id(m.mesh)) for m in models))
         cached = getattr(self, "_reduced_cache", None)
         if cached is not None and cached[0] == key:
-            self.problem = cached[2]
+            self.problem, self.changes = cached[2], cached[3]
             return cached[1]
         try:
-            result = list(zip(models, reduce_all([m.mesh for m in models], keep=keep, count=count)))
+            meshes = reduce_all([m.mesh for m in models], keep=keep, count=count, tolerance=tolerance)
+            result = list(zip(models, meshes))
+            changes = [change_of(m.mesh, mesh) for m, mesh in result if mesh is not m.mesh]
             problem = None
-        except ValueError as error:  # a count that would not reduce some model, or a shape that would change too much
-            result, problem = [], str(error)
-        self.problem = problem
-        self._reduced_cache = (key, result, problem)
+        except ValueError as error:  # a count that would not reduce some model, a limit passed, or an opened surface
+            result, changes, problem = [], [], str(error)
+        self.problem, self.changes = problem, changes
+        self._reduced_cache = (key, result, problem, changes)
         return result
 
     def update_enabled(self):
@@ -901,6 +960,7 @@ class ReducePanel(_Panel):
         self.value_label.setText("Count" if self._counting() else "Keep (%)")
         self.percent.setVisible(not self._counting())
         self.count_edit.setVisible(self._counting())
+        self.max_move_label.setText(f"Max move ({self._unit()})")
         self.preview_paused = False
         self._update_info()
         if redraw and self.on_preview is not None:
@@ -922,6 +982,7 @@ class ReducePanel(_Panel):
             self._hint.setText(self._plain_hint)
         try:
             self._values()
+            self._tolerance()
         except ValueError as error:
             self.info.setText(f"Now {now:,} triangles. {error}")
             return
@@ -933,12 +994,25 @@ class ReducePanel(_Panel):
         if after >= now:
             self.info.setText(f"Now {now:,} triangles, and no fewer keep the shape. Nothing to reduce.")
             return
-        self.info.setText(f"Now {now:,} triangles, after {after:,}.")
+        self.info.setText(f"Now {now:,} triangles, after {after:,}. " + self._change_text())
+
+    def _change_text(self):
+        """How far the surface moves and how the volume changes, over the models reduced."""
+        if not self.changes:
+            return ""
+        unit = self._unit()
+        moved = max(c["moved"] for c in self.changes)
+        before = sum(c["volume_before"] for c in self.changes)
+        after = sum(c["volume_after"] for c in self.changes)
+        share = 100.0 * (after - before) / before if before else 0.0
+        size = self._largest_size() or 1.0
+        return (f"Surface moves up to {moved:.3g} {unit} ({100.0 * moved / size:.1f}% of size). "
+                f"Volume {before:.4g} \u2192 {after:.4g} {unit}\u00b3 ({share:+.1f}%).")
 
     def apply(self):
         try:
             keep, count = self._values()
-            self.project.reduce_polygons(keep=keep, count=count)
+            self.project.reduce_polygons(keep=keep, count=count, tolerance=self._tolerance())
         except ValueError as error:
             self._show_error(error)
             return

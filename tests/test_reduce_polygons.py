@@ -113,15 +113,29 @@ def test_a_count_that_would_move_the_surface_too_far_is_refused_and_changes_noth
     project, ball = sphere_project()
     before = project.polygon_count(ball)
     with pytest.raises(ValueError, match="would move the surface"):
-        project.reduce_polygons(count=1)
+        project.reduce_polygons(keep=0.1, tolerance=0.1)
     assert project.polygon_count(ball) == before
 
 
-def test_one_triangle_is_never_the_result_of_a_sphere():
+def test_a_closed_model_is_never_opened_by_a_reduction():
     project, ball = sphere_project()
-    with pytest.raises(ValueError):
-        project.reduce_polygons(count=20)
+    with pytest.raises(ValueError, match="open the surface"):
+        project.reduce_polygons(count=1)
     assert project.polygon_count(ball) == 960
+
+
+def test_a_tolerance_refuses_a_reduction_that_moves_the_surface_further():
+    project, ball = sphere_project()
+    with pytest.raises(ValueError, match="would move the surface"):
+        project.reduce_polygons(keep=0.1, tolerance=0.05)
+    project.reduce_polygons(keep=0.5, tolerance=1.0)
+    assert project.polygon_count(ball) < 960
+
+
+def test_without_a_tolerance_the_reduction_is_not_limited_by_movement():
+    project, ball = sphere_project()
+    project.reduce_polygons(keep=0.1)
+    assert project.polygon_count(ball) < 200
 
 
 
@@ -144,3 +158,12 @@ def test_a_total_count_not_below_the_models_together_is_refused():
     with pytest.raises(ValueError, match="together"):
         project.reduce_polygons(count=5000)
     assert project.polygon_count(a) == 960
+
+
+def test_a_cone_reduces_a_long_way_and_stays_closed():
+    project = Project.new()
+    cone = project.add_shape("cone", diameter=20, height=30, name="Cone")
+    project.select(cone)
+    project.reduce_polygons(keep=0.1)
+    assert project.polygon_count(cone) <= 10
+    assert project.is_watertight(cone)

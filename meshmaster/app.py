@@ -695,7 +695,8 @@ class MainWindow(QMainWindow):
         if self._tool != "reduce" or panel.preview_paused:
             self.viewport.clear_array_preview()
             return
-        self.viewport.show_mesh_preview([mesh for _, mesh in panel.reduced_meshes()])
+        reduced = panel.reduced_meshes()
+        self.viewport.show_mesh_preview([mesh for _, mesh in reduced], originals=[m for m, _ in reduced])
 
     def tool_page(self, name):
         return self._tool_pages[name]

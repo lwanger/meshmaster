@@ -1731,7 +1731,7 @@ class Project:
         return len(model.mesh.triangles)
 
     def reduce_polygons(self, on: Optional[Items] = None, keep: Optional[float] = None,
-                        count: Optional[int] = None) -> list[Model]:
+                        count: Optional[int] = None, tolerance: Optional[float] = None) -> list[Model]:
         """Reduce the triangles of models while keeping their shape. One undo step.
 
         The surface stays closed: a closed model stays closed. The shape moves a little where the surface curves.
@@ -1743,17 +1743,20 @@ class Project:
             keep: the fraction of triangles to keep, between 0 and 1, such as 0.5 for half. None with count None: 0.5.
             count: the number of triangles wanted in total, shared among the models. It must be less than their
                 triangles together.
+            tolerance: the most the surface may move, in the project unit. None: no limit. Each model's surface
+                moves no more than this, or the reduction is refused.
 
         Returns:
             The models that were reduced, as a list.
 
         Raises:
-            ValueError: when nothing is selected, when keep is not between 0 and 1, or when a count is not less than
-                the triangles together.
+            ValueError: when nothing is selected, when keep is not between 0 and 1, when a count is not less than
+                the triangles together, when a closed model would be opened, or when the surface would move more
+                than the tolerance.
 
         Example:
             project.reduce_polygons(keep=0.25)
-            project.reduce_polygons("Scan*", count=20000)
+            project.reduce_polygons("Scan*", count=20000, tolerance=0.1)
         """
         from meshmaster.decimate import reduce_all
         if keep is None and count is None:
@@ -1762,7 +1765,7 @@ class Project:
         targets = [m for m in self._models_in(models, groups) if len(m.mesh.triangles)]
         if not targets:
             raise ValueError("nothing selected to reduce: select models, or pass the models to reduce")
-        meshes = reduce_all([m.mesh for m in targets], keep=keep, count=count)
+        meshes = reduce_all([m.mesh for m in targets], keep=keep, count=count, tolerance=tolerance)
         reduced = list(zip(targets, meshes))
         before = self._snapshot()
         for model, mesh in reduced:

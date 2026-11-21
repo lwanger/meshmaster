@@ -27,7 +27,7 @@ def test_reduce_is_a_tool_on_the_rail_after_array(qapp):
 
 def test_the_panel_shows_the_triangles_now_and_after(reduce_window):
     window, project, ball = reduce_window
-    assert window.reduce_panel.info.text() == "Now 960 triangles, after 480."
+    assert window.reduce_panel.info.text().startswith("Now 960 triangles, after 480. Surface moves up to")
 
 
 def test_switching_to_a_count_updates_the_preview_and_the_count(reduce_window):
@@ -36,7 +36,7 @@ def test_switching_to_a_count_updates_the_preview_and_the_count(reduce_window):
     panel.mode.setCurrentIndex(1)
     panel.count_edit.setText("200")
     QApplication.processEvents()
-    assert panel.info.text() == "Now 960 triangles, after 200."
+    assert panel.info.text().startswith("Now 960 triangles, after 200. Surface moves up to")
     assert window.viewport.array_preview_count() == 2  # the see-through shape and its edges
 
 
@@ -64,3 +64,28 @@ def test_the_reduce_page_puts_its_button_under_the_title(reduce_window):
     window, project, ball = reduce_window
     page = window.tool_page("reduce")
     assert page.cancel_button.geometry().top() < page.body.geometry().top()  # the buttons sit above the settings
+
+
+def test_the_info_line_says_how_far_the_surface_moves_and_how_the_volume_changes(reduce_window):
+    window, project, ball = reduce_window
+    text = window.reduce_panel.info.text()
+    assert "Surface moves up to" in text and "Volume" in text
+
+
+def test_the_limit_field_is_off_until_its_box_is_checked(reduce_window):
+    window, project, ball = reduce_window
+    panel = window.reduce_panel
+    assert not panel.max_move.isEnabled()
+    panel.limit.setChecked(True)
+    assert panel.max_move.isEnabled() and panel.max_move.text() != ""
+
+
+def test_a_limit_the_reduction_passes_hides_nothing_and_applies(reduce_window):
+    window, project, ball = reduce_window
+    panel = window.reduce_panel
+    panel.limit.setChecked(True)
+    panel.max_move.setText("5")
+    QApplication.processEvents()
+    assert window.viewport.array_preview_count() == 2
+    panel.apply()
+    assert project.polygon_count(ball) == 480

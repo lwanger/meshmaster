@@ -1,14 +1,13 @@
 """Reduce the number of triangles in a mesh while keeping its shape (ticket 45).
 
-The reduction keeps the surface closed: a closed mesh stays closed, and an open one keeps its edges. The result is
-a plain mesh with fewer triangles; the shape moves a little on flat-to-curved faces.
+The reduction uses quadric error decimation (VTK's vtkQuadricDecimation), which removes the triangles whose removal
+moves the surface least. A closed mesh stays closed: a reduction that would open it is refused. A tolerance, when
+given, refuses a reduction that moves the surface further than it allows.
 """
 import numpy as np
 import pyvista as pv
 import vtk
 from smlibpy import Mesh
-
-TOLERANCE_SHARE = 0.05  # the surface may move this share of the model's largest size; more is refused
 
 
 def reduction_for(triangles, keep=None, count=None):
@@ -30,6 +29,12 @@ def reduction_for(triangles, keep=None, count=None):
         raise ValueError(f"the model has {triangles:,} triangles, not more than {count:,}, so there is nothing to "
                          "remove")
     return 1.0 - count / triangles
+
+
+def _poly(mesh):
+    triangles = np.asarray(mesh.triangles)
+    faces = np.hstack([np.full((len(triangles), 1), 3), triangles]).ravel()
+    return pv.PolyData(np.asarray(mesh.vertices, dtype=float), faces)
 
 
 def _samples(poly):
@@ -62,34 +67,41 @@ def farthest_move(original, reduced):
                      _distances(_samples(original), reduced).max()))
 
 
+def change_of(mesh, reduced):
+    """What reducing `mesh` to `reduced` changed: the farthest the surface moved, and the volume before and after."""
+    original, result = _poly(mesh), _poly(reduced)
+    return {"moved": farthest_move(original, result), "volume_before": float(mesh.volume),
+            "volume_after": float(reduced.volume)}
+
+
 def reduce_mesh(mesh, keep=None, count=None, tolerance=None):
     """A new mesh with fewer triangles (see reduction_for). The input mesh is not changed.
 
-    The surface may move from the original by at most `tolerance` (in the model's units); None allows
-    TOLERANCE_SHARE of the model's largest size. Asking for fewer triangles than that allows is refused, with the
-    distance it would move, rather than making a shape that is no longer the same.
+    Args:
+        tolerance: the most the surface may move, in the model's units; None means no limit.
 
     Raises:
-        ValueError: as reduction_for, or when the surface would move more than the tolerance.
+        ValueError: as reduction_for; when a closed mesh would be opened; or when the surface would move more than
+            the tolerance.
     """
     triangles = np.asarray(mesh.triangles)
-    vertices = np.asarray(mesh.vertices, dtype=float)
     reduction = reduction_for(len(triangles), keep=keep, count=count)
-    faces = np.hstack([np.full((len(triangles), 1), 3), triangles]).ravel()
-    poly = pv.PolyData(vertices, faces)
-    reduced = poly.decimate_pro(reduction, preserve_topology=True)
-    if tolerance is None:
-        tolerance = TOLERANCE_SHARE * float(np.ptp(vertices, axis=0).max())
-    moved = farthest_move(poly, reduced)
-    if moved > tolerance:
-        wanted = f"{keep:.0%} of the triangles" if keep is not None else f"{count:,} triangle{'s' if count != 1 else ''}"
-        raise ValueError(f"keeping {wanted} would move the surface {moved:.3g} units, more than the "
-                         f"{tolerance:.3g} allowed; keep more triangles")
+    poly = _poly(mesh)
+    reduced = poly.decimate(reduction)
+    if poly.is_manifold and not reduced.is_manifold:
+        raise ValueError("this reduction would open the surface; keep more triangles")
+    if tolerance is not None:
+        moved = farthest_move(poly, reduced)
+        if moved > tolerance:
+            wanted = f"{keep:.0%} of the triangles" if keep is not None else (
+                f"{count:,} triangle{'s' if count != 1 else ''}")
+            raise ValueError(f"keeping {wanted} would move the surface {moved:.3g}, more than the "
+                             f"{tolerance:.3g} allowed; keep more triangles")
     out = reduced.faces.reshape(-1, 4)[:, 1:]
     return Mesh(np.asarray(reduced.points, dtype=float), out)
 
 
-def reduce_all(meshes, keep=None, count=None):
+def reduce_all(meshes, keep=None, count=None, tolerance=None):
     """The reduced meshes of several models, one for each, in the same order.
 
     With keep, each model keeps that fraction of its own triangles. With count, the count is the total for all of
@@ -101,7 +113,8 @@ def reduce_all(meshes, keep=None, count=None):
     """
     counts = [len(m.triangles) for m in meshes]
     if count is None:
-        return [reduce_mesh(m, keep=keep) if t > 1 else m for m, t in zip(meshes, counts)]
+        return [reduce_mesh(m, keep=keep, tolerance=tolerance) if t > 1 else m
+                for m, t in zip(meshes, counts)]
     total = sum(counts)
     if count < 1:
         raise ValueError("the count must be at least 1 triangle")
@@ -114,5 +127,5 @@ def reduce_all(meshes, keep=None, count=None):
             out.append(mesh)
             continue
         share = max(1, min(t - 1, round(count * t / total)))
-        out.append(reduce_mesh(mesh, count=share))
+        out.append(reduce_mesh(mesh, count=share, tolerance=tolerance))
     return out
