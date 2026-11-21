@@ -13,8 +13,10 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
   - Size (height of capital letters), depth, which view the text faces (Front by default, so it reads from the Front
     view), a position and a spin. A see-through preview shows the letters before they are added; it waits for a pause
     in typing.
+  - Curved text: Curve (Flat, Outward, Inward) with a Radius or an Angle (type one, the other follows). The letters
+    wrap a cylinder exactly: outward on its outside (readable from outside), inward on its inside.
   - The text is a closed solid, so Boolean union raises it and difference sinks it in.
-  - Script call: `project.add_text(text, font, size, depth, align, facing, position, spin, line_spacing, name)`.
+  - Script call: `project.add_text(text, font, size, depth, align, facing, position, spin, line_spacing, radius, angle, curve, name)`.
 
 ### Fixed
 - A font file that is not a usable font now gives a message that names the file and says what is needed (TrueType or

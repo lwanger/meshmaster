@@ -109,3 +109,16 @@ def test_a_font_file_is_read_from_the_path_given_even_through_a_link(tmp_path):
     link.symlink_to(fonts.path_of("Lora"))
     project = Project.new()
     assert project.add_text("A", font=str(link)).volume > 0
+
+
+def test_curved_text_through_add_text_wraps_a_cylinder_and_reports_clear_errors():
+    project = Project.new()
+    band = project.add_text("AROUND THE JAR", size=6, depth=1, radius=30, position=(0, -30, 20))
+    assert faces.is_closed(band.mesh)
+    low, high = extent(band)
+    assert low[1] < -30 and high[1] > -30  # the middle of the text sits at y = -30 around the jar
+    with pytest.raises(ValueError, match="not both"):
+        project.add_text("A", radius=10, angle=45)
+    with pytest.raises(ValueError, match="curve"):
+        project.add_text("A", radius=10, curve="sideways")
+    assert len(project.models) == 1

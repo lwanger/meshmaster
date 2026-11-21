@@ -1957,7 +1957,8 @@ class Project:
 
     def add_text(self, text: str, font: Optional[str] = None, size: float = 10.0, depth: float = 2.0,
                  align: str = "center", facing: str = "front", position: Sequence[float] = (0.0, 0.0, 0.0),
-                 spin: float = 0.0, line_spacing: float = 1.5, name: Optional[str] = None) -> Model:
+                 spin: float = 0.0, line_spacing: float = 1.5, radius: Optional[float] = None,
+                 angle: Optional[float] = None, curve: str = "outward", name: Optional[str] = None) -> Model:
         """Add lettering as a solid model and select it.
 
         The letters stand `depth` deep and face one of the standard views (the Front view by default, so they read
@@ -1981,19 +1982,27 @@ class Project:
             position: where the middle of the text goes (x, y, z) in the project's unit.
             spin: degrees to turn the text about the direction it faces, counterclockwise as the viewer sees it.
             line_spacing: the distance between lines, as a multiple of `size`.
+            radius: None: flat text. A number: bend the text around a cylinder of this radius (the project's unit),
+                measured at the back of the letters. The text is centered on `position`.
+            angle: None, or the degrees of arc the text should cover; the radius follows from the text's length. Give
+                `radius` or `angle`, not both.
+            curve: "outward": the letters stand on the outside of the cylinder (it lies behind the text, readable
+                from outside); "inward": on the inside (the cylinder lies in front of the text, readable from inside).
             name: the name of the model, made unique; None: "Text" and a number.
 
         Returns:
             The new model.
 
         Raises:
-            ValueError: for empty text, a size, depth or line_spacing that is not positive, an unknown font, align or
-                facing, a character the font lacks, or a glyph the geometry kernel cannot build.
+            ValueError: for empty text, a size, depth or line_spacing that is not positive, an unknown font, align,
+                facing or curve, a radius or angle that does not fit (a text that would wrap a full turn, a radius not
+                bigger than the depth inside), a character the font lacks, or a glyph the geometry kernel cannot build.
 
         Example:
             label = project.add_text("Shelf **3**", font="Lora", size=8, depth=1.5, position=(0, -20, 30))
+            band = project.add_text("AROUND THE JAR", size=6, depth=1, radius=30, position=(0, -30, 20))
         """
-        mesh = lettering.make(text, font, size, depth, align, facing, position, spin, line_spacing)
+        mesh = lettering.make(text, font, size, depth, align, facing, position, spin, line_spacing, radius, angle, curve)
         # not remembered as a solid: matching a long text's faces is slow, and shaping the text later makes its
         # solid from the triangles like any model's
         before = self._snapshot()

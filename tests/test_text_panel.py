@@ -141,3 +141,44 @@ def test_choosing_a_file_that_is_not_a_font_says_so_and_keeps_the_font(text_wind
     assert "arial.ttf is not a font" in panel.status.text()
     assert panel.font.currentText() == "Lato"
     assert panel.font.findText("arial.ttf") < 0
+
+
+def test_curve_choice_enables_radius_and_angle_and_each_gives_the_other(text_window):
+    window, project = text_window
+    panel = window.text_panel
+    panel.text.setPlainText("HELLO")
+    assert panel.curve.currentText() == "Flat"
+    assert not panel.radius.isEnabled() and not panel.angle.isEnabled()
+    panel.curve.setCurrentText("Outward")
+    assert panel.radius.isEnabled() and panel.angle.isEnabled()
+    panel.radius.setText("40")
+    panel.settle()
+    shown = float(panel.angle.text())
+    assert 30 < shown < 90          # the angle the text covers on a radius of 40
+    panel.angle.setText("45")
+    panel.angle.textEdited.emit("45")  # typed by the user: the angle now decides the radius
+    panel.settle()
+    assert float(panel.radius.text()) > 40  # a smaller angle needs a bigger radius
+
+
+def test_adding_curved_text_makes_a_wrapped_model(text_window):
+    window, project = text_window
+    panel = window.text_panel
+    panel.text.setPlainText("HELLO")
+    panel.curve.setCurrentText("Inward")
+    panel.radius.setText("30")
+    panel.settle()
+    panel.add()
+    low, high = project.models[0].bounds
+    assert low[1] < -2  # inward: the ends come toward the viewer, past the depth of the text
+
+
+def test_a_radius_too_small_for_the_text_shows_why_and_no_preview(text_window):
+    window, project = text_window
+    panel = window.text_panel
+    panel.text.setPlainText("A LONG LINE OF TEXT")
+    panel.curve.setCurrentText("Outward")
+    panel.radius.setText("3")
+    panel.settle()
+    assert "would wrap" in panel.info.text()
+    assert window.viewport.array_preview_count() == 0

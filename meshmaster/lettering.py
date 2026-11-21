@@ -109,13 +109,58 @@ def _advance(font, run, size):
     return total * scale
 
 
-def make(text, font=None, size=10.0, depth=2.0, align="center", facing="front", position=(0.0, 0.0, 0.0), spin=0.0,
-         line_spacing=1.5):
-    """The Mesh of lettering. See Project.add_text for what the arguments mean.
+CURVES = ("outward", "inward")
+
+
+def _bend(part, depth, radius, angle, curve):
+    """The part bent around a cylinder, and what `_arc_to_origin` needs to put the middle of the arc on the origin.
+    Outward: the letters stand on the outside (the cylinder is behind the text); inward: on the inside (the
+    cylinder is in front of it). The bend keeps the start of the text where it is and runs the arc from there."""
+    box = part.bbox()
+    length = box.max.x - box.min.x
+    start = box.min.x
+    if angle is not None:
+        radius = length / math.radians(angle)
+    else:
+        angle = math.degrees(length / radius)
+    if angle >= 360:
+        raise ValueError(f"the text is {length:.4g} long: on a radius of {radius:.4g} it would wrap {angle:.0f} "
+                         "degrees. Use a bigger radius, a smaller size or less text")
+    if curve == "inward" and radius <= depth:
+        raise ValueError(f"radius must be more than the depth ({depth:.4g}) for text on the inside of a curve")
+    plane = smlibpy.Plane((start, 0, 0), x_dir=(1, 0, 0), z_dir=(0, -1, 0))
+    bent = smlibpy.bend(part, angle if curve == "inward" else -angle, radius=radius, plane=plane,
+                        start=0.0, end=length)
+    return bent, (curve, radius, math.radians(angle), start)
+
+
+def _arc_to_origin(v, arc):
+    """Turn and move bent vertices (columns u, v, w) so the middle of the arc is at u = 0, w = 0 with the text
+    running along u there, the cylinder's axis lying along v at w = -radius (outward) or +radius (inward)."""
+    curve, radius, alpha, start = arc
+    sign = 1.0 if curve == "outward" else -1.0
+    centre_w = -radius if curve == "outward" else radius
+    u, w = v[:, 0] - start, v[:, 2] - centre_w
+    a = sign * alpha / 2  # outward: counterclockwise in (u, w); inward: clockwise
+    c, s = math.cos(a), math.sin(a)
+    v[:, 0] = c * u - s * w
+    v[:, 2] = s * u + c * w + centre_w
+
+
+def make(*args, **kwargs):
+    """The Mesh of lettering; see `build` for the arguments."""
+    return build(*args, **kwargs)[0]
+
+
+def build(text, font=None, size=10.0, depth=2.0, align="center", facing="front", position=(0.0, 0.0, 0.0), spin=0.0,
+          line_spacing=1.5, radius=None, angle=None, curve="outward"):
+    """(Mesh, arc) of lettering: the arc is (radius, angle in degrees) for curved text, else None. See
+    Project.add_text for what the arguments mean.
 
     Raises:
-        ValueError: for empty text, a size, depth or line_spacing that is not positive, an unknown align, facing or
-            font, a character the font lacks, or a glyph the geometry kernel cannot build.
+        ValueError: for empty text, a size, depth or line_spacing that is not positive, an unknown align, facing,
+            curve or font, a radius or angle that does not fit, a character the font lacks, or a glyph the geometry
+            kernel cannot build.
     """
     if not isinstance(text, str) or not text.strip():
         raise ValueError("text must not be empty")
@@ -129,6 +174,15 @@ def make(text, font=None, size=10.0, depth=2.0, align="center", facing="front", 
         raise ValueError(f"align must be one of {', '.join(ALIGNS)}")
     if facing not in _FACINGS:
         raise ValueError(f"facing must be one of {', '.join(FACINGS)}")
+    if curve not in CURVES:
+        raise ValueError(f"curve must be one of {', '.join(CURVES)}")
+    if radius is not None and angle is not None:
+        raise ValueError("give a radius or an angle for curved text, not both")
+    if radius is not None and not radius > 0:
+        raise ValueError("radius must be more than 0")
+    if angle is not None and not 0 < angle < 360:
+        raise ValueError("angle must be more than 0 and less than 360 degrees")
+    curved = radius is not None or angle is not None
     face, base_bold, base_italic = fonts.resolve(font)
     lines = parse(text)
     step = line_spacing * size
@@ -153,15 +207,22 @@ def make(text, font=None, size=10.0, depth=2.0, align="center", facing="front", 
             for x, sketch in line_pieces:
                 sketches.append(sketch.translate(x + shift, -row * step))
         flat = reduce(lambda a, b: a.fuse(b), sketches)
-        mesh = flat.extrude(float(depth)).mesh(angle=_ANGLE)
+        part = flat.extrude(float(depth))
+        arc = None
+        if curved:
+            part, arc = _bend(part, float(depth), radius, angle, curve)
+        mesh = part.mesh(angle=_ANGLE)
     except (ModelingError, KernelError) as error:
         raise ValueError(f"the text could not be made with this font: {error}") from error
     top, bottom = size, -(len(lines) - 1) * step
     v = np.asarray(mesh.vertices, dtype=float).copy()
     v[:, 1] -= (top + bottom) / 2  # the block centered up the page
+    if arc is not None:
+        _arc_to_origin(v, arc)  # curved text: the middle of the arc on the origin
     if spin:
         a = math.radians(spin)
         c, s = math.cos(a), math.sin(a)
         v[:, 0], v[:, 1] = c * v[:, 0] - s * v[:, 1], s * v[:, 0] + c * v[:, 1]
     v = v @ np.array(_FACINGS[facing], dtype=float).T + np.asarray(position, dtype=float)
-    return Mesh(v, np.asarray(mesh.triangles))
+    shown = None if arc is None else (arc[1], math.degrees(arc[2]))
+    return Mesh(v, np.asarray(mesh.triangles)), shown

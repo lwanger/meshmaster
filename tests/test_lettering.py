@@ -107,3 +107,52 @@ def test_bad_input():
                          ({"text": "A", "line_spacing": 0}, "line_spacing"), ({"text": "A", "font": "Nope"}, "font")):
         with pytest.raises(ValueError, match=word):
             lettering.make(**kwargs)
+
+
+def _distances_from_axis(mesh, axis_y):
+    v = np.asarray(mesh.vertices, dtype=float)
+    return np.hypot(v[:, 0], v[:, 1] - axis_y)
+
+
+def test_outward_curved_text_wraps_the_outside_of_a_cylinder_behind_it():
+    radius, depth = 40.0, 2.0
+    mesh = lettering.make("HELLO", size=10, depth=depth, radius=radius)  # facing front: the axis is behind, at +Y
+    assert faces.is_closed(mesh)
+    d = _distances_from_axis(mesh, radius)
+    assert d.min() == pytest.approx(radius, abs=0.2) and d.max() == pytest.approx(radius + depth, abs=0.2)
+    low, high = box(mesh)
+    assert high[1] > 1.0 and low[1] == pytest.approx(-depth, abs=0.1)  # the ends curve away, the middle stays at y 0
+
+
+def test_inward_curved_text_wraps_the_inside_of_a_cylinder_in_front_of_it():
+    radius, depth = 40.0, 2.0
+    mesh = lettering.make("HELLO", size=10, depth=depth, radius=radius, curve="inward")
+    assert faces.is_closed(mesh)
+    d = _distances_from_axis(mesh, -radius)  # the axis is in front, at -Y; the letters stand toward it
+    assert d.min() == pytest.approx(radius - depth, abs=0.2) and d.max() == pytest.approx(radius, abs=0.2)
+    assert box(mesh)[0][1] < -depth - 1.0  # the ends come toward the viewer
+
+
+def test_an_angle_gives_the_radius_that_makes_the_text_cover_it():
+    flat = box(lettering.make("HELLO", size=10, depth=2))
+    length = flat[1][0] - flat[0][0]
+    by_radius = lettering.make("HELLO", size=10, depth=2, radius=30)
+    by_angle = lettering.make("HELLO", size=10, depth=2, angle=np.degrees(length / 30))
+    # the ink width differs a little from the layout width the angle is measured over, so allow a small gap
+    assert by_angle.volume == pytest.approx(by_radius.volume, rel=0.03)
+
+
+def test_curved_text_is_centered_on_the_position_whatever_the_alignment():
+    for align in ("left", "right"):
+        low, high = box(lettering.make("HELLO", size=10, depth=2, radius=40, align=align))
+        assert (low[0] + high[0]) / 2 == pytest.approx(0, abs=0.5)
+
+
+def test_curve_errors():
+    for kwargs, word in (({"radius": 0}, "radius"), ({"radius": 30, "angle": 90}, "not both"),
+                         ({"angle": 400}, "angle"), ({"angle": 0}, "angle"),
+                         ({"radius": 30, "curve": "up"}, "curve"), ({"radius": 1.5, "curve": "inward", "depth": 2},
+                                                                    "radius"),
+                         ({"radius": 5}, "would wrap")):  # a text that would wrap past a full circle
+        with pytest.raises(ValueError, match=word):
+            lettering.make("HELLO WORLD LONG TEXT", size=10, **{"depth": 2, **kwargs})

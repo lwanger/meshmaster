@@ -1053,6 +1053,7 @@ class TextPanel(_Panel):
     TYPING_PAUSE_MS = 900
     FILE_ITEM = "Font file\u2026"
     ALIGNS = ("Left", "Center", "Right")
+    CURVES = ("Flat", "Outward", "Inward")
     FACINGS = ("Front", "Back", "Left", "Right", "Top", "Bottom")
 
     def __init__(self, project, on_change, parent=None):
@@ -1077,11 +1078,20 @@ class TextPanel(_Panel):
         self.facing = QComboBox()
         self.facing.addItems(self.FACINGS)
         self.facing.setToolTip("The view the text reads from. The letters stand out toward it.")
+        self.curve = QComboBox()
+        self.curve.addItems(self.CURVES)
+        self.curve.setToolTip("Flat, or bent around a cylinder: Outward lets the letters stand on the outside of "
+                              "it (readable from outside), Inward on the inside.")
+        self.radius = FieldEdit("50")
+        self.angle = FieldEdit("")
+        self.radius.setToolTip("The radius of the cylinder, at the back of the letters.")
+        self.angle.setToolTip("The degrees of arc the text covers. Type one of radius or angle; the other follows.")
+        self._driver = "radius"  # which of the two was typed last
         self.size = FieldEdit("10")
         self.depth = FieldEdit("2")
         self.spin = FieldEdit("0")
         self.position = [FieldEdit("0") for _ in range(3)]
-        for edit in (self.size, self.depth, self.spin, *self.position):
+        for edit in (self.size, self.depth, self.spin, self.radius, self.angle, *self.position):
             edit.setFixedWidth(56)
         self.size.setToolTip("The height of capital letters.")
         self.depth.setToolTip("How far the letters stand out. Join the text to a model to raise it; "
@@ -1106,6 +1116,7 @@ class TextPanel(_Panel):
         row("Align", self.align)
         size_row = row(f"Size ({self._unit()})", self.size, "Depth", self.depth)
         self.size_label = size_row.itemAt(0).widget()
+        row("Curve", self.curve, "Radius", self.radius, "Angle", self.angle)
         row("Facing", self.facing, "Spin", self.spin)
         position_row = row(f"Position ({self._unit()})", *[w for pair in zip(("X", "Y", "Z"), self.position)
                                                          for w in pair])
@@ -1132,11 +1143,25 @@ class TextPanel(_Panel):
         self.font.activated.connect(self._font_chosen)
         self.align.currentIndexChanged.connect(lambda _: self.settle())
         self.facing.currentIndexChanged.connect(lambda _: self.settle())
+        self.curve.currentIndexChanged.connect(lambda _: self._curve_changed())
+        self.radius.textEdited.connect(lambda _: self._drive("radius"))
+        self.angle.textEdited.connect(lambda _: self._drive("angle"))
         self.text.textChanged.connect(self._typing)
-        for edit in (self.size, self.depth, self.spin, *self.position):
+        for edit in (self.size, self.depth, self.spin, self.radius, self.angle, *self.position):
             edit.textChanged.connect(lambda _: self._typing())
             edit.editingFinished.connect(self.settle)
+        self._curve_changed(redraw=False)
         self._update_info()
+
+    def _drive(self, which):
+        self._driver = which
+
+    def _curve_changed(self, redraw=True):
+        curved = self.curve.currentText() != "Flat"
+        self.radius.setEnabled(curved)
+        self.angle.setEnabled(curved)
+        if redraw:
+            self.settle()
 
     def _unit(self):
         return UNIT_SHORT.get(self.project.unit, self.project.unit)
@@ -1184,7 +1209,16 @@ class TextPanel(_Panel):
         return dict(text=self.text.toPlainText(), font=self.font_choice(), size=_number(self.size),
                     depth=_number(self.depth), align=self.align.currentText().lower(),
                     facing=self.facing.currentText().lower(), spin=_number(self.spin),
-                    position=tuple(_number(edit) for edit in self.position))
+                    position=tuple(_number(edit) for edit in self.position), **self._curve_values())
+
+    def _curve_values(self):
+        """radius, angle and curve for the call: whichever of radius and angle was typed last drives the curve."""
+        curve = self.curve.currentText().lower()
+        if curve == "flat":
+            return {}
+        if self._driver == "angle" and self.angle.text().strip():
+            return {"angle": _number(self.angle), "curve": curve}
+        return {"radius": _number(self.radius), "curve": curve}
 
     def lettering(self):
         """The mesh of the letters for the values typed, or None (self.problem says why)."""
@@ -1196,12 +1230,23 @@ class TextPanel(_Panel):
             cached = getattr(self, "_cache", None)
             if cached is not None and cached[0] == key:
                 return cached[1]
-            mesh = lettering.make(**values)
+            mesh, arc = lettering.build(**values)
         except ValueError as error:
             self.problem = str(error)
             return None
         self._cache = (key, mesh)
+        self._show_arc(arc)
         return mesh
+
+    def _show_arc(self, arc):
+        """Fill in the one of radius and angle the other one decided."""
+        if arc is None:
+            return
+        radius, angle = arc
+        if self._driver == "radius":
+            self.angle.setText(f"{angle:.1f}")
+        else:
+            self.radius.setText(f"{radius:.4g}")
 
     def update_enabled(self):
         self.size_label.setText(f"Size ({self._unit()})")
