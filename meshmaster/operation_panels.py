@@ -871,7 +871,7 @@ class ReducePanel(_Panel):
     def reduced_meshes(self):
         """The reduced mesh of each selected model, for the values typed; [] when they are not usable.
         The last answer is kept while the models and values stay the same, so typing does not redo the work."""
-        from meshmaster.decimate import reduce_mesh
+        from meshmaster.decimate import reduce_all
         self.problem = None
         try:
             keep, count = self._values()
@@ -885,7 +885,7 @@ class ReducePanel(_Panel):
             self.problem = cached[2]
             return cached[1]
         try:
-            result = [(m, reduce_mesh(m.mesh, keep=keep, count=count)) for m in models]
+            result = list(zip(models, reduce_all([m.mesh for m in models], keep=keep, count=count)))
             problem = None
         except ValueError as error:  # a count that would not reduce some model, or a shape that would change too much
             result, problem = [], str(error)

@@ -249,7 +249,7 @@ Each heading is a call on `project`.
 ## Reducing triangles
 
 ### reduce_polygons
-`project.reduce_polygons(on=None, keep=None, count=None)` : fewer triangles for the models, keeping their shape; one undo step. Give `keep` (a fraction, such as 0.5) or `count` (triangles for each model), not both; with neither it keeps half. A closed model stays closed. Returns the models reduced. Raises `ValueError` when nothing is selected, when `keep` is not between 0 and 1, or when a `count` is not less than a model's triangles. Example: `project.reduce_polygons(keep=0.25)`.
+`project.reduce_polygons(on=None, keep=None, count=None)` : fewer triangles for the models, keeping their shape; one undo step. Give `keep` (a fraction, such as 0.5, kept by each model) or `count` (the total for all the models, shared out in proportion to their triangles), not both; with neither it keeps half. The surface may not move more than 5% of the model's largest size: a reduction that would move it further is refused. A closed model stays closed. Returns the models reduced. Raises `ValueError` when nothing is selected, when `keep` is not between 0 and 1, or when a `count` is not less than a model's triangles. Example: `project.reduce_polygons(keep=0.25)`.
 
 ## Combining and cutting
 

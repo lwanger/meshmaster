@@ -123,3 +123,24 @@ def test_one_triangle_is_never_the_result_of_a_sphere():
         project.reduce_polygons(count=20)
     assert project.polygon_count(ball) == 960
 
+
+
+def test_a_count_with_several_models_is_the_total_shared_out_among_them():
+    project = Project.new()
+    big = project.add_shape("sphere", diameter=20, name="Big")
+    small = project.add_shape("sphere", diameter=10, name="Small")
+    project.select([big, small])
+    project.reduce_polygons(count=300)
+    total = project.polygon_count(big) + project.polygon_count(small)
+    assert abs(total - 300) <= 20
+    assert abs(project.polygon_count(big) - project.polygon_count(small)) <= 2  # equal models, equal shares
+
+
+def test_a_total_count_not_below_the_models_together_is_refused():
+    project = Project.new()
+    a = project.add_shape("sphere", diameter=20, name="A")
+    b = project.add_shape("sphere", diameter=10, name="B")
+    project.select([a, b])
+    with pytest.raises(ValueError, match="together"):
+        project.reduce_polygons(count=5000)
+    assert project.polygon_count(a) == 960

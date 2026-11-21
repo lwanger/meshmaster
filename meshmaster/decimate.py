@@ -87,3 +87,32 @@ def reduce_mesh(mesh, keep=None, count=None, tolerance=None):
                          f"{tolerance:.3g} allowed; keep more triangles")
     out = reduced.faces.reshape(-1, 4)[:, 1:]
     return Mesh(np.asarray(reduced.points, dtype=float), out)
+
+
+def reduce_all(meshes, keep=None, count=None):
+    """The reduced meshes of several models, one for each, in the same order.
+
+    With keep, each model keeps that fraction of its own triangles. With count, the count is the total for all of
+    them, shared out in proportion to each model's triangles (every model keeps at least one). A model with a single
+    triangle is left as it is.
+
+    Raises:
+        ValueError: as reduce_mesh, or when the count is not less than the triangles together.
+    """
+    counts = [len(m.triangles) for m in meshes]
+    if count is None:
+        return [reduce_mesh(m, keep=keep) if t > 1 else m for m, t in zip(meshes, counts)]
+    total = sum(counts)
+    if count < 1:
+        raise ValueError("the count must be at least 1 triangle")
+    if count >= total:
+        raise ValueError(f"the models have {total:,} triangles together, not more than {count:,}, so there is "
+                         "nothing to remove")
+    out = []
+    for mesh, t in zip(meshes, counts):
+        if t <= 1:
+            out.append(mesh)
+            continue
+        share = max(1, min(t - 1, round(count * t / total)))
+        out.append(reduce_mesh(mesh, count=share))
+    return out
