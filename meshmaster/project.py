@@ -1981,19 +1981,8 @@ class Project:
         Example:
             label = project.add_text("Shelf 3", font="Lora Bold", size=8, thickness=1.5)
         """
-        if not isinstance(text, str) or not text.strip():
-            raise ValueError("text must not be empty")
-        if not size > 0:
-            raise ValueError("size must be more than 0 (the height of capital letters)")
-        if not thickness > 0:
-            raise ValueError("thickness must be more than 0")
-        path = fonts.path_of(font)
-        try:
-            part = smlibpy.Text(text, float(size), font=str(path)).extrude(float(thickness))
-            mesh = part.mesh(angle=10)  # not remembered as a solid: matching a long text's faces is slow, and
-            # shaping the text later makes its solid from the triangles like any model's
-        except (smlibpy.ModelingError, smlibpy.KernelError) as error:
-            raise ValueError(f"the text could not be made with this font: {error}") from error
+        mesh = fonts.lettering(text, font, size, thickness)  # not remembered as a solid: matching a long text's
+        # faces is slow, and shaping the text later makes its solid from the triangles like any model's
         before = self._snapshot()
         model = Model(mesh, load_unit=self.unit,
                       name=naming.unique_name(name.strip(), self.models) if name and name.strip()

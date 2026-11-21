@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (
 
 
 from meshmaster.booleans import BooleanWorker
-from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ReducePanel, ShapePanel,
+from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ReducePanel, ShapePanel, TextPanel,
                                          SplitPanel)
 from meshmaster import __version__, settings, theme
 from meshmaster.command_search import CommandSearch
@@ -96,6 +96,8 @@ class MainWindow(QMainWindow):
                                               on_pivot=self._pivot_choice_changed)
         self.shape_panel = ShapePanel(self.project, on_change=self.refresh,
                                       kinds=[k for k in SHAPE_KINDS if k != "Plane"])
+        self.text_panel = TextPanel(self.project, on_change=self.refresh)
+        self.text_panel.on_preview = self._show_text_preview
         self.plane_panel = ShapePanel(self.project, on_change=self.refresh, kinds=["Plane"],
                                       on_plane_added=self._frame_after_plane_added)
         self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh, run=self._run_boolean)
@@ -139,7 +141,8 @@ class MainWindow(QMainWindow):
         self._tool_pages = {}
         bodies = {"select": self.select_panel, "move": self.transform_panel, "rotate": self.transform_panel,
                   "scale": self.transform_panel, "push_pull": self.push_pull_panel, "chamfer": self.chamfer_panel,
-                  "split_face": self.split_face_panel, "add_shape": self.shape_panel, "add_plane": self.plane_panel,
+                  "split_face": self.split_face_panel, "add_shape": self.shape_panel, "add_text": self.text_panel,
+                  "add_plane": self.plane_panel,
                   "boolean": self.boolean_panel, "split": self.split_panel, "mirror": self.mirror_panel,
                   "array": self.array_panel, "reduce": self.reduce_panel, "measure": self.measure_panel,
                   "script": self.script_panel}
@@ -286,6 +289,8 @@ class MainWindow(QMainWindow):
             action = QAction(label, self, triggered=lambda c=False, k=kind: self._add_shape_from_menu(k))
             shapes.addAction(action)
             self.shape_actions[kind] = action
+        self.add_text_action = QAction("Text...", self, triggered=lambda c=False: self.choose_tool("add_text"))
+        shapes.addAction(self.add_text_action)
         shapes.addSeparator()
         self.add_plane_action = QAction("Plane...", self, triggered=lambda c=False: self._add_plane_dialog())
         shapes.addAction(self.add_plane_action)
@@ -674,10 +679,30 @@ class MainWindow(QMainWindow):
         if name not in ("rotate", "scale"):
             self.viewport.waiting_for_pivot = False  # a pick for the pivot only happens on those pages
         self.array_panel.preview_paused = False
-        self._show_array_preview()
         self.reduce_panel.preview_paused = False
-        self._show_reduce_preview()
+        self.text_panel.preview_paused = False
+        self._show_previews()
         self._update_status()
+
+    def _show_previews(self):
+        """Draw the preview of the open tool (Array, Reduce or Text), or take any preview away."""
+        if self._tool == "array":
+            self._show_array_preview()
+        elif self._tool == "reduce":
+            self._show_reduce_preview()
+        elif self._tool == "add_text":
+            self._show_text_preview()
+        else:
+            self.viewport.clear_array_preview()
+
+    def _show_text_preview(self):
+        """While the Add text tool is open, the letters as they would be added, see-through with their edges."""
+        panel = self.text_panel
+        if self._tool != "add_text" or panel.preview_paused:
+            self.viewport.clear_array_preview()
+            return
+        mesh = panel.lettering()
+        self.viewport.show_mesh_preview([mesh] if mesh is not None else [])
 
     def _show_array_preview(self):
         """While the Array tool is open, wireframe copies where the array would put them, and its axis."""
@@ -1387,7 +1412,7 @@ class MainWindow(QMainWindow):
             self._sync_saved_views()
             self._update_status()
             self.viewport.show_project(self.project, kept=kept, cut=cut)
-            self._show_array_preview()
+            self._show_previews()
             self.empty_view.setVisible(not self.project.models and not self.project.planes)
             self.empty_view.fit_parent()
         finally:

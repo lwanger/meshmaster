@@ -2,6 +2,17 @@
 
 All notable changes to MeshMaster. Newest first. Each version is tagged in git (for example `v0.2.2`).
 
+## [Unreleased]
+
+### Added
+- **Text** (ticket 39, flat text): Add > Text and an Add text tool on the rail. Type the text, choose a font, the
+  height of capital letters and the thickness; a see-through preview shows the letters before they are added. The text
+  is a closed solid, so Boolean union raises it and difference sinks it in.
+  - Eight free fonts come with MeshMaster (Lato, Bricolage Grotesque and Bold, Lora and Bold, IBM Plex Mono Bold,
+    Erica One, Nothing You Could Do), each with its open font license in `meshmaster/assets/fonts`. Any `.ttf` or
+    `.otf` file also works.
+  - Script call: `project.add_text(text, font, size, thickness, name)`.
+
 ## [0.2.2] - 2026-11-20
 
 ### Added

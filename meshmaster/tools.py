@@ -32,6 +32,8 @@ TOOLS = (
     Tool("split_face", "Split a face", "K", "Click two points on the outline of a face, each a corner or a place "
          "along an edge. The face divides along the line between them."),
     Tool("add_shape", "Add shape", None, "Choose a shape and its size."),
+    Tool("add_text", "Add text", None, "Type the text, choose a font and a size. The letters are a solid model: "
+         "join it to raise the text, cut it to sink the text in."),
     Tool("add_plane", "Add plane", None, "A plane across X, Y or Z, or parallel to a selected face or plane."),
     Tool("boolean", "Boolean", None, "Select two or more models to combine."),
     Tool("split", "Split", None, "Select one plane and the models to cut with it."),
@@ -97,6 +99,12 @@ def _add_shape(p):
     _poly(p, (4, 8), (12, 4), (20, 8), (20, 17), (12, 21), (4, 17), closed=True)
     _poly(p, (4, 8), (12, 12), (20, 8))
     p.drawLine(QPointF(12, 12), QPointF(12, 21))
+
+
+def _add_text(p):
+    p.drawLine(QPointF(5, 6), QPointF(19, 6))  # a capital T
+    p.drawLine(QPointF(12, 6), QPointF(12, 19))
+    p.drawLine(QPointF(9, 19), QPointF(15, 19))
 
 
 def _add_plane(p):
@@ -184,7 +192,7 @@ def _script(p):
 
 _DRAW = {"select": _select, "move": _move, "rotate": _rotate, "scale": _scale, "push_pull": _push_pull,
          "chamfer": _chamfer, "split_face": _split_face,
-         "add_shape": _add_shape,
+         "add_shape": _add_shape, "add_text": _add_text,
          "add_plane": _add_plane, "boolean": _boolean, "split": _split, "mirror": _mirror, "array": _array,
          "reduce": _reduce,
          "measure": _measure, "script": _script}

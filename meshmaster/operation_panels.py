@@ -4,8 +4,10 @@ from PySide6.QtWidgets import (
     QButtonGroup,
     QCheckBox,
     QComboBox,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QPushButton,
     QRadioButton,
     QVBoxLayout,
@@ -13,7 +15,7 @@ from PySide6.QtWidgets import (
 )
 
 import numpy as np
-from meshmaster import settings, theme
+from meshmaster import fonts, settings, theme
 from meshmaster.project import Group
 from meshmaster.status import UNIT_SHORT
 from meshmaster.widgets import FieldEdit, reset_button
@@ -1040,4 +1042,166 @@ class ReducePanel(_Panel):
         self.status.setText("")
         self.preview_paused = True
         self._update_info()
+        self._on_change()
+
+
+class TextPanel(_Panel):
+    """Add lettering as a solid model: the text, a font (bundled, or a font file), the height of capital letters and
+    how thick the letters are. The preview shows the letters at the origin before they are added."""
+
+    TYPING_PAUSE_MS = 600
+    FILE_ITEM = "Font file\u2026"
+
+    def __init__(self, project, on_change, parent=None):
+        super().__init__("Add text", parent)
+        self.project = project
+        self._on_change = on_change
+        self.on_preview = None  # the window redraws the preview when the values change
+        self.preview_paused = False
+        self._font_file = None
+
+        self.text = QLineEdit("Text")
+        self.text.setPlaceholderText("The words to make")
+        self.font = QComboBox()
+        for name in fonts.names():
+            self.font.addItem(name)
+            self.font.setItemData(self.font.count() - 1, fonts.style_of(name), Qt.ToolTipRole)
+        self.font.addItem(self.FILE_ITEM)
+        self.size = FieldEdit("10")
+        self.size.setFixedWidth(60)
+        self.thickness = FieldEdit("2")
+        self.thickness.setFixedWidth(60)
+        self.size.setToolTip("The height of capital letters.")
+        self.thickness.setToolTip("How tall the letters stand. Join the text to a model to raise it; "
+                                  "cut it from a model to sink it in.")
+
+        for label, widget in (("Text", self.text), ("Font", self.font)):
+            row = QHBoxLayout()
+            row.addWidget(QLabel(label))
+            row.addWidget(widget, 1)
+            self.layout_.addLayout(row)
+        sizes = QHBoxLayout()
+        sizes.addWidget(QLabel(f"Size ({self._unit()})"))
+        sizes.addWidget(self.size)
+        sizes.addWidget(QLabel("Thickness"))
+        sizes.addWidget(self.thickness)
+        sizes.addStretch(1)
+        self.size_label = sizes.itemAt(0).widget()
+        self.layout_.addLayout(sizes)
+
+        self.info = QLabel("")
+        self.info.setWordWrap(True)
+        self.info.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(self.info)
+        hint = QLabel("Flat letters on the ground plane. Size is the height of capital letters. Move the text "
+                      "onto a model, then use Boolean to join it (raised) or cut it (sunk in).")
+        hint.setWordWrap(True)
+        hint.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(hint)
+        self.layout_.addWidget(self.status)
+        self.add_button = self.primary = QPushButton("Add text")
+        self.add_button.clicked.connect(self.add)
+        self.layout_.addWidget(self.add_button, alignment=Qt.AlignLeft)
+
+        self._pause = QTimer(self)
+        self._pause.setSingleShot(True)
+        self._pause.setInterval(self.TYPING_PAUSE_MS)
+        self._pause.timeout.connect(self.settle)
+        self.font.activated.connect(self._font_chosen)
+        for edit in (self.text, self.size, self.thickness):
+            edit.textChanged.connect(lambda _: self._typing())
+            edit.editingFinished.connect(self.settle)
+        self._update_info()
+
+    def _unit(self):
+        return UNIT_SHORT.get(self.project.unit, self.project.unit)
+
+    def font_choice(self):
+        """The font for the call: a bundled font's name, or the path of the font file chosen."""
+        if self._font_file is not None and self.font.currentIndex() == self.font.findData(self._font_file, Qt.UserRole):
+            return self._font_file
+        return self.font.currentText()
+
+    def set_font_file(self, path):
+        """Use a font file: it is listed (by its file name) and chosen."""
+        from pathlib import Path
+        path = str(path)
+        index = self.font.findData(path, Qt.UserRole)
+        if index < 0:
+            index = self.font.count() - 1  # before "Font file..."
+            self.font.insertItem(index, Path(path).name, path)
+            self.font.setItemData(index, path, Qt.UserRole)
+        self._font_file = path
+        self.font.setCurrentIndex(index)
+        self.settle()
+
+    def _font_chosen(self, index):
+        if self.font.itemText(index) != self.FILE_ITEM:
+            self.settle()
+            return
+        path, _ = QFileDialog.getOpenFileName(self, "Choose a font file", "", "Fonts (*.ttf *.otf)")
+        if path:
+            self.set_font_file(path)
+        else:
+            self.font.setCurrentIndex(0)
+            self.settle()
+
+    def _values(self):
+        return self.text.text(), self.font_choice(), _number(self.size), _number(self.thickness)
+
+    def lettering(self):
+        """The mesh of the letters for the values typed, or None (self.problem says why)."""
+        self.problem = None
+        try:
+            text, font, size, thickness = self._values()
+            key = (text, font, size, thickness)
+            cached = getattr(self, "_cache", None)
+            if cached is not None and cached[0] == key:
+                return cached[1]
+            mesh = fonts.lettering(text, font, size, thickness)
+        except ValueError as error:
+            self.problem = str(error)
+            return None
+        self._cache = (key, mesh)
+        return mesh
+
+    def update_enabled(self):
+        self.size_label.setText(f"Size ({self._unit()})")
+
+    def _typing(self):
+        self.preview_paused = False
+        self._pause.start()
+
+    def settle(self):
+        """Make the letters and their preview now, for the values as they stand."""
+        self._pause.stop()
+        self.preview_paused = False
+        self._update_info()
+        if self.on_preview is not None:
+            self.on_preview()
+
+    def _update_info(self):
+        self.add_button.setEnabled(bool(self.text.text().strip()))
+        if not self.text.text().strip():
+            self.info.setText("Type the text to add.")
+            return
+        mesh = self.lettering()
+        if mesh is None:
+            self.info.setText(self.problem[:1].upper() + self.problem[1:] + ".")
+            return
+        size = mesh.vertices.max(axis=0) - mesh.vertices.min(axis=0)
+        unit = self._unit()
+        self.info.setText(f"{size[0]:.3g} \u00d7 {size[1]:.3g} \u00d7 {size[2]:.3g} {unit}, "
+                          f"{len(mesh.triangles):,} triangles.")
+
+    def add(self):
+        self._pause.stop()
+        try:
+            text, font, size, thickness = self._values()
+            self.project.add_text(text, font=font, size=size, thickness=thickness)
+        except ValueError as error:
+            self._show_error(error)
+            return
+        self.status.setText("")
+        self.preview_paused = True
         self._on_change()

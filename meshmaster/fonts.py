@@ -48,3 +48,25 @@ def path_of(font=None):
     if path.is_file():
         return path
     raise ValueError(f"unknown font {font!r}: use one of {', '.join(names())}, or the path of a .ttf or .otf file")
+
+
+def lettering(text, font=None, size=10.0, thickness=2.0):
+    """The mesh of flat lettering: letters on z = 0, centered on x and y, `thickness` tall.
+
+    Raises:
+        ValueError: for empty text, a size or thickness that is not positive, an unknown font, a character the
+            font lacks, or a glyph the geometry kernel cannot build.
+    """
+    import smlibpy
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("text must not be empty")
+    if not size > 0:
+        raise ValueError("size must be more than 0 (the height of capital letters)")
+    if not thickness > 0:
+        raise ValueError("thickness must be more than 0")
+    path = path_of(font)
+    try:
+        part = smlibpy.Text(text, float(size), font=str(path)).extrude(float(thickness))
+        return part.mesh(angle=10)
+    except (smlibpy.ModelingError, smlibpy.KernelError) as error:
+        raise ValueError(f"the text could not be made with this font: {error}") from error
