@@ -215,3 +215,20 @@ def test_a_boolean_the_kernel_refuses_becomes_a_clear_message(monkeypatch):
     with pytest.raises(ValueError, match="could not be combined cleanly"):
         project.boolean("difference", base=project.models[0])
     assert len(project.models) == 2
+
+
+def test_a_boolean_the_mesh_kernel_refuses_falls_back_to_exact_solids():
+    """A small solid through a big flat face (a period of text through a box) can defeat the triangle boolean;
+    the exact-solid route handles it (found with Text, ticket 39)."""
+    import numpy as np
+    from meshmaster import fonts
+    from meshmaster.project import Project
+    for operation in ("difference", "union"):
+        project = Project.new()
+        project.add_shape("box", size=(60, 20, 5), name="B")
+        text = project.add_text("It's...", size=8, thickness=2, name="T")
+        text.mesh.vertices[:, 2] -= 1  # the letters now cross the bottom face of the box
+        project.select(["B", "T"])
+        result = project.boolean(operation, base="B")
+        assert len(result.mesh.triangles) > 12
+        assert (result.volume < 6000) if operation == "difference" else (result.volume > 6000)

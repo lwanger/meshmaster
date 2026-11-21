@@ -6,28 +6,60 @@ import multiprocessing
 from functools import reduce
 
 import numpy as np
-from smlibpy import Mesh, ModelingError
+from smlibpy import KernelError, Mesh, ModelingError
+
+_ANGLE = 10.0  # degrees between neighboring triangles on a curved face when an exact solid is meshed
 
 CLEAN_FAILURE = ("These models could not be combined cleanly, often because their surfaces almost touch. "
                  "Move them slightly apart and try again.")
 
 
+EXACT_FACES = 5000  # the most flat faces a mesh may have to be tried as an exact solid
+
+
 def combine(operation, base, cutters):
     """Combine Meshes. Union and intersection fold over base and cutters; difference joins the base
-    meshes and then subtracts each cutter. Raises ValueError when the kernel refuses."""
+    meshes and then subtracts each cutter. Raises ValueError when the kernel refuses.
+
+    The triangle boolean sometimes refuses what is a clean job (a small solid through a big flat face); then the
+    meshes are tried again as exact solids."""
+    if operation not in ("union", "intersection", "difference"):
+        raise ValueError(f"unknown boolean: {operation}")
     try:
-        if operation == "union":
-            return reduce(lambda a, b: a + b, [*base, *cutters])
-        if operation == "intersection":
-            return reduce(lambda a, b: a & b, [*base, *cutters])
-        if operation == "difference":
-            result = reduce(lambda a, b: a + b, base)
-            for other in cutters:
-                result = result - other
-            return result
+        return _on_meshes(operation, base, cutters)
     except ModelingError as error:
-        raise ValueError(CLEAN_FAILURE) from error
-    raise ValueError(f"unknown boolean: {operation}")
+        try:
+            return _on_solids(operation, base, cutters)
+        except (ModelingError, KernelError, ValueError) as again:
+            raise ValueError(CLEAN_FAILURE) from again
+
+
+def _on_meshes(operation, base, cutters):
+    if operation == "union":
+        return reduce(lambda a, b: a + b, [*base, *cutters])
+    if operation == "intersection":
+        return reduce(lambda a, b: a & b, [*base, *cutters])
+    result = reduce(lambda a, b: a + b, base)
+    for other in cutters:
+        result = result - other
+    return result
+
+
+def _on_solids(operation, base, cutters):
+    """The same boolean on exact solids made from the meshes, meshed again for the answer."""
+    def solid(mesh):
+        return mesh.to_part(max_faces=EXACT_FACES)
+    if operation == "union":
+        parts = [solid(m) for m in [*base, *cutters]]
+        result = reduce(lambda a, b: a.fuse(b), parts)
+    elif operation == "intersection":
+        parts = [solid(m) for m in [*base, *cutters]]
+        result = reduce(lambda a, b: a.intersect(b), parts)
+    else:
+        result = reduce(lambda a, b: a.fuse(b), [solid(m) for m in base])
+        for other in cutters:
+            result = result.cut(solid(other))
+    return result.mesh(angle=_ANGLE)
 
 
 def _work(connection, operation, base_arrays, cutter_arrays):
