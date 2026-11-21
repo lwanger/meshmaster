@@ -46,9 +46,19 @@ def build_parser():
     return parser
 
 
+def parse_args(argv):
+    """The parsed command-line arguments; mistakes (including a --save file of a kind we cannot write) answer
+    before anything runs."""
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.save and not args.save.lower().endswith((".meshmaster", ".stl")):
+        parser.error(f"--save writes .meshmaster or .stl files, so {args.save} needs one of those endings")
+    return args
+
+
 def create_window(argv):
     """The main window for the command-line arguments in argv (without the program name). Nothing is shown yet."""
-    args = build_parser().parse_args(argv)
+    args = parse_args(argv)
     if args.file and not args.file.endswith(".meshmaster"):
         build_parser().error(f"{args.file} is not a MeshMaster project (expected a .meshmaster file)")
     from meshmaster import app  # the slow part: the 3D view, pyvista and the mesh kernel
@@ -121,7 +131,7 @@ def build_splash():
 def start(argv):
     """Show the start-up window, load the app behind it, then show the main window. Returns
     (application, window, start-up window)."""
-    build_parser().parse_args(argv[1:])  # --version and mistakes answer before anything loads
+    parse_args(argv[1:])  # --version and mistakes answer before anything loads
     claim_taskbar_entry()  # before any window: the taskbar shows our icon, not Python's
     application = QApplication.instance() or QApplication(argv)
     application.setWindowIcon(app_icon())
@@ -137,7 +147,7 @@ def start(argv):
 
 def main(argv=None):
     argv = sys.argv if argv is None else argv
-    args = build_parser().parse_args(argv[1:])
+    args = parse_args(argv[1:])
     if args.quit:
         from meshmaster import batch
         if args.file and not args.file.endswith(".meshmaster"):

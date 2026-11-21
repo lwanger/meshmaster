@@ -108,3 +108,12 @@ def test_window_mode_runs_the_scripts_after_opening(qapp, tmp_path, box_script):
     window = entry.create_window(["--run", str(box_script)])
 
     assert [m.name for m in window.project.models] == ["Box 1"]
+
+
+@pytest.mark.parametrize("name", ["scripted", "scripted.txt"])
+def test_a_save_file_we_cannot_write_fails_before_any_script_runs(tmp_path, box_script, name):
+    result = meshmaster("--run", str(box_script), "--save", str(tmp_path / name), "--quit")
+
+    assert result.returncode == 2
+    assert ".meshmaster or .stl" in result.stderr
+    assert "made a box" not in result.stdout
