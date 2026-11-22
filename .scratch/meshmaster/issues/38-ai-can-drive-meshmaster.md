@@ -4,7 +4,7 @@
 
 **Blocked by:** 31 (scripts and `docs/scripts.md`: the calls an AI uses are the calls a script uses)
 
-**Status:** needs-triage (added 2026-11-18; not to start yet)
+**Status:** phase 1 done (describe, render, skill, docs/ai.md, tested with a spiral-stair run by a fresh agent 2026-11-21); MCP server and attach-to-window not started
 
 ## MCP server or skill?
 

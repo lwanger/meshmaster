@@ -38,8 +38,9 @@ def build_parser():
                         help="run a Python script (it is given `project`) after opening; repeat to run several")
     parser.add_argument("--run-stored", metavar="NAME", action="append",
                         help="run a script stored in the opened project, by name")
-    parser.add_argument("--save", metavar="FILE",
-                        help="after the scripts, write the project (.meshmaster) or all its models (.stl)")
+    parser.add_argument("--save", metavar="FILE", action="append",
+                        help="after the scripts, write the project (.meshmaster) or all its models (.stl); repeat "
+                             "to write several")
     parser.add_argument("--quit", action="store_true",
                         help="run headless: no window, then exit (0 done, 1 failed, with the reason on stderr)")
     parser.add_argument("--version", action="version", version=f"MeshMaster {__version__}")
@@ -51,8 +52,9 @@ def parse_args(argv):
     before anything runs."""
     parser = build_parser()
     args = parser.parse_args(argv)
-    if args.save and not args.save.lower().endswith((".meshmaster", ".stl")):
-        parser.error(f"--save writes .meshmaster or .stl files, so {args.save} needs one of those endings")
+    for name in args.save or []:
+        if not name.lower().endswith((".meshmaster", ".stl")):
+            parser.error(f"--save writes .meshmaster or .stl files, so {name} needs one of those endings")
     return args
 
 
@@ -89,11 +91,11 @@ def run_startup_scripts(window, args):
             window.script_panel.run()  # fails the same way, and shows why
         return
     window.refresh()
-    if args.save:
-        try:
-            batch.save(window.project, args.save)
-        except batch.ScriptFailed as error:
-            print(f"meshmaster: {error}", file=sys.stderr)
+    try:
+        for name in args.save or []:
+            batch.save(window.project, name)
+    except batch.ScriptFailed as error:
+        print(f"meshmaster: {error}", file=sys.stderr)
 
 
 def splash_text():

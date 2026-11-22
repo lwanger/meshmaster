@@ -69,8 +69,8 @@ def run(args):
             except (OSError, ValueError, KeyError) as error:
                 raise ScriptFailed(f"could not open {args.file}: {error}") from error
         project = run_files(args.run or [], project, args.run_stored or [])
-        if args.save:
-            save(project, args.save)
+        for name in args.save or []:
+            save(project, name)
     except ScriptFailed as error:
         print(f"meshmaster: {error}", file=sys.stderr)
         return 1

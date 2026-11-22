@@ -65,7 +65,7 @@ meshmaster part.meshmaster --run tweak.py --save result.stl --quit
 
 - `--run FILE` runs a script file; repeat it to run several, in order, each as one undo step.
 - `--run-stored NAME` runs a script kept in the opened project.
-- `--save FILE` writes the project (`.meshmaster`) or all its models as one STL (`.stl`) after the scripts.
+- `--save FILE` (repeat it to write several) writes the project (`.meshmaster`) or all its models as one STL (`.stl`) after the scripts.
 - `--quit` runs without a window and exits: 0 when done, 1 when a script failed, with the file, line and reason on the error output. Nothing is saved after a failure.
 
 Without `--quit` the window opens with the scripts already run. A script that fails changes nothing, and opens in the Script tool with the error showing.

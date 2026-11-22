@@ -117,3 +117,12 @@ def test_a_save_file_we_cannot_write_fails_before_any_script_runs(tmp_path, box_
     assert result.returncode == 2
     assert ".meshmaster or .stl" in result.stderr
     assert "made a box" not in result.stdout
+
+
+def test_save_can_be_given_more_than_once(tmp_path, box_script):
+    first, second = tmp_path / "a.meshmaster", tmp_path / "b.stl"
+
+    result = meshmaster("--run", str(box_script), "--save", str(first), "--save", str(second), "--quit")
+
+    assert result.returncode == 0, result.stderr
+    assert first.exists() and second.exists()

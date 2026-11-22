@@ -10,7 +10,7 @@ An assistant with a shell (Claude Code, or the Claude desktop app linked to your
 
 ## What it does
 
-- Writes a script against `project` (the calls are in [scripts.md](scripts.md)), runs `meshmaster --run work.py --save result.meshmaster --quit`.
+- Writes a script against `project` (the calls are in [scripts.md](scripts.md)), runs `meshmaster --run work.py --save result.meshmaster --quit` (`--save` can be repeated for several files).
 - Reads `project.describe()` (sizes, volume, closed or not) and looks at a picture from `project.render(...)`.
 - Saves a new file; your original is never overwritten.
 - If an operation is refused it tries up to three different ways, then stops and reports what it tried and suggests a change.
