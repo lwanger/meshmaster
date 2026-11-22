@@ -1,0 +1,60 @@
+---
+name: meshmaster
+description: Make or change 3D models (STL meshes, .meshmaster projects) with MeshMaster from a shell. Use when asked to build, modify, check, repair or render a 3D-printable model, such as a box with a hole, a split with pegs, text on a part, or a spiral stair.
+---
+
+# Working with MeshMaster
+
+MeshMaster is driven by a Python script that is given a variable called `project`. You write the script, run it from the command line, look at the picture it renders, and save.
+
+## The loop
+
+1. Write `work.py` (the calls are listed in `docs/scripts.md` in the MeshMaster repo; `project.set_unit("millimeter")` first).
+2. Run it:
+   ```
+   meshmaster base.meshmaster --run work.py --save result.meshmaster --quit
+   ```
+   Leave out the file to start from an empty project. `--save result.stl` writes all models as one STL. `--run` can be repeated. Output ends with exit code 0, or 1 with the file, line and reason on stderr, and nothing is saved on a failure.
+3. Check what you made. End the script with:
+   ```python
+   print(project.describe())          # sizes, volume, closed or not, groups, planes
+   project.render("look.png", view="iso")   # then look at the picture: also "front", "top", "right"
+   ```
+   Check the sizes against the request, and that every model you mean to print is `closed`.
+4. Report: what was made, its size, the file written, anything that differs from the request.
+
+## Rules
+
+- Always write a new file (`result.meshmaster`, `result.stl`). Never overwrite the user's own file.
+- Every length is in the project's unit. Angles are in degrees.
+- Most calls act on the selection: `project.select([a, b])` then call. Calls that make something return it; keep it in a variable. A Boolean replaces its inputs, so use the model it returns, not the old variables.
+- A call that cannot be done raises `ValueError` in plain words and changes nothing. A failed `--run` saves nothing.
+- Opening a project never runs its stored scripts.
+
+## When the kernel refuses
+
+A fillet that is too big, a push through the whole model, a Boolean the kernel cannot do: read the reason, then try up to 3 *different* ways (a smaller value, another order of steps, a different method). Not the same call again. If none works, stop with the project as it was before the failed step, and report what was asked, what you tried, and each reason you were given. Suggest a changed request that might work ("a 0.5 mm fillet instead of 1 mm") for the user to approve. Report any difference from the request even on success ("used 0.5 mm because 1 mm was refused").
+
+## Examples
+
+A block with a hole (`examples/scripts/box_with_hole.py`):
+
+```python
+project.set_unit("millimeter")
+box = project.add_shape("box", size=(40, 20, 20))
+hole = project.add_shape("cylinder", diameter=8, height=30)
+project.move_to(x=0, y=0, z=10)      # through the middle, poking out of both faces
+project.select([box, hole])
+part = project.boolean("difference")   # gives back the result; the two inputs are replaced by it
+```
+
+Text sunk into the top face (pick the face first):
+
+```python
+top = next(i for i, t in enumerate(part.mesh.triangles)
+           if abs(part.mesh.vertices[t][:, 2].min() - 20) < 1e-6)   # a triangle on the top
+project.select_face(part, top)
+project.add_text("No. 7", size=5, depth=1, on_face=project.face_selection[0], offset=-1, operation="cut")
+```
+
+See also `examples/scripts/pegged_split.py` and `examples/scripts/spiral_stair.py`. For curved text on a round wall, the radius is taken from the wall when the face is picked in the window; in a script pass `radius=` and `curve="outward"`.
