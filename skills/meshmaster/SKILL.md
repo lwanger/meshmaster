@@ -31,11 +31,23 @@ MeshMaster is driven by a Python script that is given a variable called `project
 - A shape from `add_shape` is centered on x and y with its bottom on z=0. `project.split` names its pieces `<name> low` and `<name> high` and replaces the original.
 - `project.move_to(x=, y=, z=)` puts the middle of the selection's bounding box there, not its bottom: to stand a 30 mm tall model on a surface at z=40, use z=55.
 - Pick a face with `project.select_face_toward(model, "top")` (or "bottom", "front", "back", "left", "right", or an (x, y, z) direction); all edges with `project.select_all_edges(model)`.
+- All sizes in `describe()` are in the project's unit (volume in unit³: mm³ for millimeter, so cm³ is mm³ / 1000). Read `describe()["models"][i]["size"]` to check a part against a print bed.
+- Edges: `project.select_edges_of_face(model, "top", outer_only=True)` takes the rim of a face (the outer top edge of a tube, leaving its bore), then `project.chamfer(1)` or `project.fillet(1)`.
+- A new model's name gets a number when taken, even by the inputs of the Boolean making it (`ring` becomes `ring 2`); use `project.rename(model, "ring")` afterward.
+- Shapes stand along z. For a horizontal cylinder, `project.rotate("y", 90)` straight after `add_shape`.
+- `project.array_around(axis="z", count=8, about="origin")` makes `count - 1` new copies and keeps the original; without `about` it turns around the middle of the selection.
+- A Boolean can fail with "surfaces almost touch" when two surfaces are tangent or flush. Make a cutter overshoot (a hole cylinder taller than the part, a groove axis 0.2 mm off the face) rather than end exactly on a surface, and cut before joining the next part.
+- `project.split(..., joints={"kind": "pegs", "count": 2})` chooses small pegs from the cut (about 1.6 mm across on a 10 mm part). Give `"diameter"` and `"length"` for sturdy ones, and look at where they land: a cut through the middle can cross holes.
+- Curved text follows the surface it sits on: its width is an arc, so check it. Text of width `w` on radius `r` spans `w / r` radians; keep it under about 2 radians (115°) or letters wrap out of sight. Make `describe()` or the render confirm it.
 - Always write a new file (`result.meshmaster`, `result.stl`). Never overwrite the user's own file.
 - Every length is in the project's unit. Angles are in degrees.
 - Most calls act on the selection: `project.select([a, b])` then call. Calls that make something return it; keep it in a variable. A Boolean replaces its inputs, so use the model it returns, not the old variables.
 - A call that cannot be done raises `ValueError` in plain words and changes nothing. A failed `--run` saves nothing.
 - Opening a project never runs its stored scripts.
+
+## When the request cannot be met as written
+
+Some requests contradict themselves (a 6 mm groove in front of cups that leave only 4 mm; a rounded 3 mm groove in a 3 mm plate). Do not quietly bend them: build the closest sensible version, say plainly which parts of the request could not be met and what you changed, and ask before treating it as done. Say honestly when a part will not fit what the user said (a half still 120 mm long does not fit a 70 mm bed) and suggest what would.
 
 ## When the kernel refuses
 
@@ -69,4 +81,12 @@ project.select_all_edges(part)
 project.fillet(0.9)
 ```
 
-See also `examples/scripts/pegged_split.py` and `examples/scripts/spiral_stair.py`. For curved text on a round wall, the radius is taken from the wall when the face is picked in the window; in a script pass `radius=` and `curve="outward"`.
+See also `examples/scripts/pegged_split.py` and `examples/scripts/spiral_stair.py`. Curved text raised on the -y side of a tube whose outer radius is 25 (use the real radius). Join it to the tube in the same step, and sink the letters' backs 0.3 mm (`offset=-0.3`): flush on a faceted wall can leave an open seam.
+
+```python
+project.select_face_toward(ring, "front")
+project.add_text("WELCOME", size=5, depth=1.5, radius=25, curve="outward",
+                 on_face=project.face_selection[0], offset=-0.3, operation="join")
+```
+
+In the window, picking a face on a round wall fills in its radius.

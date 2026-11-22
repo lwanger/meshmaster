@@ -65,7 +65,7 @@ SOURCE_NAME = "<script>"
 
 def _short(value):
     """A number rounded to 6 significant digits, so printed descriptions are readable."""
-    return float(f"{float(value):.6g}")
+    return 0.0 if abs(value) < 1e-9 else float(f"{float(value):.6g}")
 
 
 def error_line(error):
@@ -969,7 +969,8 @@ class Project:
         self._transform(geometry.scale_matrix(f, center))
 
     def select_face_toward(self, model: ModelOrName, side: Side, add: bool = False) -> None:
-        """Select the largest flat face of a model that points toward a side.
+        """Select the largest flat face of a model that points toward a side (within 2 degrees; on a round wall
+        made of strips, the strip that points nearest, within 20 degrees).
 
         Args:
             model: the model, or its name.
@@ -983,6 +984,11 @@ class Project:
         Example:
             project.select_face_toward(cake, "top")
         """
+        self.select_face(model, self._triangle_toward(model, side), add)
+
+    @staticmethod
+    def _triangle_toward(model, side):
+        """The largest triangle of a model that points toward a side (a name or a direction)."""
         sides = {"top": (0, 0, 1), "bottom": (0, 0, -1), "front": (0, -1, 0), "back": (0, 1, 0),
                  "left": (-1, 0, 0), "right": (1, 0, 0)}
         if isinstance(side, str):
@@ -998,10 +1004,38 @@ class Project:
         cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
         area = np.linalg.norm(cross, axis=1)
         facing = (cross @ direction) / np.where(area > 0, area, 1.0)
-        candidates = np.flatnonzero((facing >= np.cos(np.radians(2.0))) & (area > 0))
-        if not len(candidates):
-            raise ValueError(f"{model.name} has no face pointing {side}")
-        self.select_face(model, int(candidates[np.argmax(area[candidates])]), add)
+        for tolerance in (2.0, 20.0):  # exactly that way; else the nearest, as on a round wall made of strips
+            candidates = np.flatnonzero((facing >= np.cos(np.radians(tolerance))) & (area > 0))
+            if len(candidates):
+                best = facing[candidates].max()
+                close = candidates[facing[candidates] >= best - 1e-6] if tolerance > 2.0 else candidates
+                return int(close[np.argmax(area[close])])
+        raise ValueError(f"{model.name} has no face pointing {side}")
+
+    def select_edges_of_face(self, model: ModelOrName, side: Side, outer_only: bool = False) -> None:
+        """Select the edges around the largest face that points toward a side, replacing the selected edges.
+
+        For a tube's top, the edges of both rims; with `outer_only` just the outer one.
+
+        Args:
+            model: the model, or its name.
+            side: "top", "bottom", "front", "back", "left", "right", or a direction (x, y, z).
+            outer_only: True for the face's outer outline only, leaving the edges of holes in it.
+
+        Raises:
+            ValueError: for a side that is not one of those, or when no face of the model points that way.
+
+        Example:
+            project.select_edges_of_face(ring, "top", outer_only=True)
+            project.chamfer(1)
+        """
+        triangle = self._triangle_toward(model, side)
+        solid = solids.solid_of(model.mesh)
+        face = solid.face_at_triangle(triangle)
+        wanted = face.outer_wire().edges() if outer_only else face.edges()
+        index_of = {edge: i for i, edge in enumerate(solid.edges())}
+        indexes = sorted({index_of[edge] for edge in wanted if edge in index_of})
+        self.selected.replace([Edge(model, i, model.mesh) for i in indexes], kinds={"edge"})
 
     def select_all_edges(self, model: ModelOrName) -> None:
         """Select every edge of a model's solid, replacing the selected edges (for fillet or chamfer).

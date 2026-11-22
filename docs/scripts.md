@@ -207,6 +207,9 @@ Each heading is a call on `project`.
 ### select_all_edges
 `project.select_all_edges(model)` : select every edge of the model's solid, ready for `fillet` or `chamfer`.
 
+### select_edges_of_face
+`project.select_edges_of_face(model, side, outer_only=False)` : select the edges around the largest face that points toward `side` (as in `select_face_toward`). `outer_only=True` takes just its outer outline, leaving the edges of holes in it: the outer rim of a tube's top, for a chamfer.
+
 ### select_vertex
 `project.select_vertex(model, index, add=False)`
 

@@ -78,3 +78,49 @@ def test_select_all_edges_can_add_to_the_selection():
     project.select_all_edges(plate)
 
     assert len(project.edge_selection) == 12
+
+
+def tube():
+    project = Project.new()
+    outer = project.add_shape("cylinder", diameter=50, height=30, name="Tube")
+    inner = project.add_shape("cylinder", diameter=40, height=40)
+    project.select([outer, inner])
+    return project, project.boolean("difference")
+
+
+def test_select_edges_of_face_picks_the_rim_of_the_face_on_a_side():
+    project, ring = tube()
+
+    project.select_edges_of_face(ring, "top")
+
+    edges = project.edge_selection
+    assert 0 < len(edges) < 192
+    zs = {round(float(e.model.mesh.vertices[:, 2].max()), 3) for e in edges}
+    assert zs == {30.0}
+
+
+def test_select_edges_of_face_can_take_only_the_outer_rim_and_then_chamfer_it():
+    project, ring = tube()
+    both = project.select_edges_of_face(ring, "top") or len(project.edge_selection)
+    project.select_edges_of_face(ring, "top", outer_only=True)
+    assert 0 < len(project.edge_selection) < both
+
+    project.chamfer(1)
+
+    model = project.models[0]
+    assert project.describe()["models"][0]["closed"]
+    # the inner bore keeps its sharp top edge: the hole is still 40 wide at the very top
+    top = model.mesh.vertices[model.mesh.vertices[:, 2] > 29.99]
+    inner = np.hypot(top[:, 0], top[:, 1]).min()
+    assert inner == pytest.approx(20, abs=0.1)
+    assert np.hypot(top[:, 0], top[:, 1]).max() < 24.2  # the outer top edge was cut back by the chamfer
+
+
+def test_select_face_toward_takes_the_nearest_strip_of_a_round_wall():
+    project = Project.new()
+    ring = project.add_shape("cylinder", diameter=50, height=30)
+
+    project.select_face_toward(ring, "front")
+
+    facing = normal_of(ring, project.face_selection[0])
+    assert np.dot(facing, (0, -1, 0)) > 0.98
