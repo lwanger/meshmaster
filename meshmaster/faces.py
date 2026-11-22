@@ -94,3 +94,41 @@ def is_closed(mesh):
     if known is None:
         known = _remember(_closed, mesh, bool(np.all(_edge_counts(mesh) == 2)))
     return known
+
+
+def wall_radius(model, region, max_turn=30.0):
+    """The radius of the round wall (a cylinder or cone-like wall made of flat strips) a picked flat face is one
+    strip of, or None when the face is not part of one. The two neighbors across the face's long edges must turn
+    away from it by the same small angle."""
+    from meshmaster.measure import face_item
+
+    mesh = model.mesh
+    item = face_item(model, region)
+    vertices = np.asarray(mesh.vertices, dtype=float)
+    triangles = np.asarray(mesh.triangles)
+    inside = set(int(i) for i in region)
+    owners = {}
+    for index, triangle in enumerate(triangles):
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            owners.setdefault(frozenset((int(triangle[a]), int(triangle[b]))), []).append(index)
+    turns = []
+    for edge in item.outline:
+        key = [int(np.argmin(np.linalg.norm(vertices - point, axis=1))) for point in edge]
+        others = [i for i in owners.get(frozenset(key), []) if i not in inside]
+        if len(others) != 1:
+            return None
+        n = triangles[others[0]]
+        normal2 = np.cross(vertices[n[1]] - vertices[n[0]], vertices[n[2]] - vertices[n[0]])
+        normal2 /= np.linalg.norm(normal2)
+        turn = np.degrees(np.arccos(np.clip(np.dot(item.normal, normal2), -1.0, 1.0)))
+        direction = edge[1] - edge[0]
+        turns.append((turn, direction / np.linalg.norm(direction), edge))
+    smooth = [t for t in turns if 0.5 < t[0] <= max_turn]
+    if len(smooth) != 2 or abs(smooth[0][0] - smooth[1][0]) > 0.05 * smooth[0][0]:
+        return None
+    if abs(float(np.dot(smooth[0][1], smooth[1][1]))) < 0.999:
+        return None  # not parallel edges: a cone or a sphere, not a cylinder wall
+    axis = smooth[0][1]
+    gap = smooth[1][2][0] - smooth[0][2][0]
+    width = float(np.linalg.norm(gap - np.dot(gap, axis) * axis))
+    return width / (2.0 * np.sin(np.radians(smooth[0][0]) / 2.0))

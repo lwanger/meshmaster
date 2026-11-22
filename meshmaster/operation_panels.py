@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 
 import numpy as np
-from meshmaster import fonts, settings, theme
+from meshmaster import faces, fonts, settings, theme
 from meshmaster.measure import face_item
 from meshmaster.project import Group
 from meshmaster.status import UNIT_SHORT
@@ -1139,6 +1139,7 @@ class TextPanel(_Panel):
         self.radius.setToolTip("The radius of the cylinder, at the back of the letters.")
         self.angle.setToolTip("The degrees of arc the text covers. Type one of radius or angle; the other follows.")
         self._driver = "radius"  # which of the two was typed last
+        self._wall_key = None  # the face whose round wall last set the radius
         self.on_face = QCheckBox("Place on the selected face")
         self.on_face.setToolTip("Lay the text on the one face that is selected, reading upright. It then goes by "
                                 "Offset and Shift instead of Facing and Position.")
@@ -1277,7 +1278,24 @@ class TextPanel(_Panel):
         faces = self.project.face_selection
         return faces[0] if self.on_face.isChecked() and len(faces) == 1 else None
 
+    def _match_wall(self):
+        """When a different face on a round wall is picked, the curve's radius becomes the wall's, so curved text
+        follows the wall. The person can type another radius afterward."""
+        face = self.face()
+        key = None if face is None else (id(face[0]), tuple(face[1]))
+        if key == self._wall_key:
+            return
+        self._wall_key = key
+        if face is None:
+            return
+        radius = faces.wall_radius(*face)
+        if radius is not None:
+            self._driver = "radius"
+            self.radius.setText(f"{radius:.4g}")
+            self.angle.setText("")
+
     def _face_changed(self, redraw=True):
+        self._match_wall()
         placed = self.face() is not None
         self.facing.setEnabled(not placed)
         for edit in self.position:

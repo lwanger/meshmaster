@@ -329,3 +329,25 @@ def test_undo_does_not_reset_the_offset_after_a_cut(text_window):
     project.undo()
     window.refresh()
     assert panel.offset.text() == "-2" and panel.then.currentText().startswith("Cut")
+
+
+def test_picking_a_face_on_a_round_wall_sets_the_curve_radius_to_the_walls(qapp):
+    import numpy as np
+    window = MainWindow(Project.new())
+    project = window.project
+    cylinder = project.add_shape("cylinder", diameter=20, height=8)
+    project.select([cylinder])
+    window.choose_tool("add_text")
+    panel = window.text_panel
+    vertices, triangles = np.asarray(cylinder.mesh.vertices), np.asarray(cylinder.mesh.triangles)
+
+    def normal(i):
+        a, b, c = vertices[triangles[i]]
+        return np.cross(b - a, c - a)
+
+    index = next(i for i in range(len(triangles)) if np.dot(normal(i), (1, 0, 0)) > 0.9 * np.linalg.norm(normal(i)))
+    project.select_face(cylinder, index)
+    window.refresh()
+    panel.on_face.setChecked(True)
+
+    assert float(panel.radius.text()) == pytest.approx(10, rel=0.01)

@@ -144,3 +144,23 @@ def test_cutting_twice_in_a_row_stays_exact_and_works():
     face = pick(project, box, [0, 0, 1])
     project.add_text("Two x", size=4, depth=1, on_face=face, offset=-1, shift=(12, 0), operation="cut")
     assert box.volume < once and faces.is_closed(box.mesh)
+
+
+def test_the_radius_of_a_round_wall_is_found_from_a_picked_facet():
+    project = Project.new()
+    cylinder = project.add_shape("cylinder", diameter=1.54, height=0.73)
+    project.select([cylinder])
+    index = next(i for i in range(len(cylinder.mesh.triangles))
+                 if np.dot(normal_of(cylinder, i), (1, 0, 0)) > 0.99)
+    project.select_face(cylinder, index)
+    wall = project.face_selection[0]
+
+    assert faces.wall_radius(*wall) == pytest.approx(0.77, rel=0.01)
+
+
+def test_flat_faces_and_caps_have_no_wall_radius():
+    project, box = block()
+    assert faces.wall_radius(*pick(project, box, (0, 0, 1))) is None
+    cylinder = project.add_shape("cylinder", diameter=10, height=4)
+    project.select([cylinder])
+    assert faces.wall_radius(*pick(project, cylinder, (0, 0, 1))) is None
