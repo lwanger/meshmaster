@@ -1719,6 +1719,63 @@ class Project:
         """
         return faces.is_closed(model.mesh)
 
+    def describe(self) -> dict:
+        """The project as plain data (numbers, text, lists and dicts), for a person or an assistant to read.
+
+        Returns:
+            A dict: unit; models (each: name, size, min, max, volume, triangles, closed, visible, group); groups
+            (name, members); planes (name, normal, origin); scripts (names); selected (model names).
+
+        Example:
+            info = project.describe()
+            print([m["name"] for m in info["models"] if not m["closed"]])
+        """
+        models = []
+        for model in self.models:
+            low, high = model.bounds
+            group = self.group_of(model)
+            models.append({
+                "name": model.name,
+                "size": [float(v) for v in high - low],
+                "min": [float(v) for v in low],
+                "max": [float(v) for v in high],
+                "volume": float(abs(model.mesh.volume)),
+                "triangles": len(model.mesh.triangles),
+                "closed": bool(faces.is_closed(model.mesh)),
+                "visible": model.visible,
+                "group": None if group is None else group.name,
+            })
+        return {
+            "unit": self.unit,
+            "models": models,
+            "groups": [{"name": g.name, "members": [m.name for m in g.members]} for g in self.groups],
+            "planes": [{"name": p.name, "normal": [float(v) for v in p.normal], "origin": [float(v) for v in p.origin]}
+                       for p in self.planes],
+            "scripts": list(self.scripts),
+            "selected": [m.name for m in self.selection],
+        }
+
+    def render(self, path: FilePath, view: str = "iso", size: tuple = (800, 600),
+               models: Optional[Items] = None) -> None:
+        """Write a PNG picture of the project, drawn off screen (no window needed).
+
+        Args:
+            path: the PNG file to write.
+            view: "iso", "front", "back", "left", "right", "top" or "bottom".
+            size: (width, height) in pixels.
+            models: the models to draw (or their names); None: every shown model.
+
+        Raises:
+            ValueError: for an unknown view, or when there is nothing to draw.
+
+        Example:
+            project.render("look.png", view="front")
+        """
+        from meshmaster import render as drawing
+
+        chosen = [m for m in self.models if m.visible] if models is None else lookup.many(self, models, ("model",), "project.render")
+        drawing.render(chosen, path, view, tuple(size))
+
     def polygon_count(self, model: ModelOrName) -> int:
         """Count the triangles of a model.
 

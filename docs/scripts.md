@@ -345,6 +345,12 @@ Each heading is a call on `project`.
 ### set_view
 `project.set_view(name)` : set the camera: `"top"`, `"bottom"`, `"front"`, `"back"`, `"left"`, `"right"`, `"fit"` (every shown model), `"fit selection"`, or the name of a saved view. Only what is on screen changes. It is shown when the script has run without an error.
 
+### describe
+`project.describe()` : the project as plain data: unit, models (name, size, min, max, volume, triangles, closed, visible, group), groups, planes, scripts and the selected names.
+
+### render
+`project.render(path, view="iso", size=(800, 600), models=None)` : write a PNG picture, drawn off screen with no window. `view` is `"iso"`, `"front"`, `"back"`, `"left"`, `"right"`, `"top"` or `"bottom"`; `models` limits what is drawn.
+
 ### measurement
 `project.measurement()` : angle and distances between the two selected faces or planes.
 

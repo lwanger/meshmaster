@@ -5,6 +5,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 ## [Unreleased]
 
 ### Added
+- `project.describe()` (the project as plain data) and `project.render(path)` (a PNG drawn off screen), so scripts and assistants can check what they made.
 - Text placed on a face of a round wall (a cylinder) takes the wall's radius for the curve, so curved text follows it.
 - Command line: `--run FILE`, `--run-stored NAME`, `--save FILE` and `--quit` run scripts headless or in the window.
 - **Text** (ticket 39, flat text): Add > Text and an Add text tool on the rail (a serif T with depth for its icon).
