@@ -14,7 +14,7 @@ from meshmaster import faces, files, geometry, lettering, joints as joinery, loo
 from meshmaster.booleans import combine
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.files import FILE_FORMAT, ProjectFileError  # noqa: F401  (imported from here elsewhere)
-from meshmaster.measure import Measurement, face_item, measure, plane_item
+from meshmaster.measure import Measurement, face_item, face_middle, measure, plane_item
 from meshmaster.model import UNIT_TO_CM, Group, Model, Plane  # noqa: F401  (imported from here elsewhere)
 from meshmaster.selection import Edge, Face, Selection, Vertex
 from meshmaster.shells import overlapping_shells
@@ -1811,7 +1811,8 @@ class Project:
 
         Returns:
             A dict: unit; models (each: name, size, min, max, volume, triangles, closed, visible, group); groups
-            (name, members); planes (name, normal, origin); scripts (names); selected (model names).
+            (name, members); planes (name, normal, origin); scripts (names); selected (model names); faces (the
+            selected faces: model, normal, center, area, size).
 
         Example:
             info = project.describe()
@@ -1840,7 +1841,19 @@ class Project:
                        for p in self.planes],
             "scripts": list(self.scripts),
             "selected": [m.name for m in self.selection],
+            "faces": [self._face_facts(model, region) for model, region in self.face_selection],
         }
+
+    @staticmethod
+    def _face_facts(model, region):
+        item = face_item(model, region)
+        points = item.triangles.reshape(-1, 3)
+        corners = item.triangles
+        area = 0.5 * np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1).sum()
+        normal = item.normal if model.mesh.volume >= 0 else -item.normal
+        return {"model": model.name, "normal": [_short(v) for v in normal],
+                "center": [_short(v) for v in face_middle(item)], "area": _short(area),
+                "size": [_short(v) for v in points.max(axis=0) - points.min(axis=0)]}
 
     def render(self, path: FilePath, view: str = "iso", size: tuple = (800, 600),
                models: Optional[Items] = None) -> None:
@@ -2172,7 +2185,7 @@ class Project:
             target, region = on_face
             item = face_item(target, region)
             normal = item.normal if target.mesh.volume >= 0 else -item.normal
-            facing, position = lettering.place_on_face(item.center, normal, offset, shift)
+            facing, position = lettering.place_on_face(face_middle(item), normal, offset, shift)
         mesh, _, letters = lettering.build(text, font, size, depth, align, facing, position, spin, line_spacing, radius,
                                            angle, curve, want_part=True)
         if operation:

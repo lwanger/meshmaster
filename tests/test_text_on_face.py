@@ -164,3 +164,34 @@ def test_flat_faces_and_caps_have_no_wall_radius():
     cylinder = project.add_shape("cylinder", diameter=10, height=4)
     project.select([cylinder])
     assert faces.wall_radius(*pick(project, cylinder, (0, 0, 1))) is None
+
+
+def test_text_is_centered_on_the_faces_extent_even_when_the_face_has_a_notch():
+    project = Project.new()
+    plate = project.add_shape("box", size=(80, 70, 8))
+    notch = project.add_shape("box", size=(12, 12, 20))
+    project.select([notch])
+    project.move_to(x=0, y=-35, z=4)  # cuts a notch out of the front edge
+    project.select([plate, notch])
+    part = project.boolean("difference")
+    project.select_face_toward(part, "top")
+
+    text = project.add_text("PHONE", size=6, depth=1, on_face=project.face_selection[0])
+
+    low, high = text.bounds
+    assert (low[0] + high[0]) / 2 == pytest.approx(0, abs=0.5)
+    assert (low[1] + high[1]) / 2 == pytest.approx(0, abs=0.5)  # the middle of the plate, not shifted by the notch
+
+
+def test_describe_lists_the_selected_faces_with_center_normal_area_and_size():
+    project = Project.new()
+    box = project.add_shape("box", size=(30, 20, 10))
+    project.select_face_toward(box, "top")
+
+    face = project.describe()["faces"][0]
+
+    assert face["model"] == box.name
+    assert face["normal"] == pytest.approx([0, 0, 1])
+    assert face["center"] == pytest.approx([0, 0, 10])
+    assert face["area"] == pytest.approx(600)
+    assert face["size"] == pytest.approx([30, 20, 0])

@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 
 import numpy as np
 from meshmaster import faces, fonts, settings, theme
-from meshmaster.measure import face_item
+from meshmaster.measure import face_item, face_middle
 from meshmaster.project import Group
 from meshmaster.status import UNIT_SHORT
 from meshmaster.widgets import FieldEdit, reset_button
@@ -1413,7 +1413,7 @@ class TextPanel(_Panel):
                 item = face_item(*face)
                 normal = item.normal if face.model.mesh.volume >= 0 else -item.normal
                 values["facing"], values["position"] = lettering.place_on_face(
-                    item.center, normal, values.pop("offset"), values.pop("shift"))
+                    face_middle(item), normal, values.pop("offset"), values.pop("shift"))
             key = tuple((k, tuple(map(float, v.ravel())) if hasattr(v, "ravel") else v) for k, v in values.items())
             cached = getattr(self, "_cache", None)
             if cached is not None and cached[0] == key:

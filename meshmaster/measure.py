@@ -58,6 +58,14 @@ def face_item(model, region):
     return Item("face", normal, center, triangles, outline)
 
 
+def face_middle(item):
+    """The middle of a face's extent, on its plane: the center of its bounding box, moved along the normal onto the
+    face. Unlike the average of the corners it does not shift toward a notch or a cluster of corners."""
+    points = item.triangles.reshape(-1, 3)
+    middle = (points.min(axis=0) + points.max(axis=0)) / 2
+    return middle - np.dot(middle - points[0], item.normal) * item.normal
+
+
 def plane_item(plane):
     return Item("plane", np.asarray(plane.normal, dtype=float), np.asarray(plane.origin, dtype=float), None)
 

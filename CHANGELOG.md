@@ -5,6 +5,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 ## [0.3.0] - 2026-11-21
 
 ### Added
+- `project.describe()` also lists the selected faces (center, normal, area, size).
 - `project.select_edges_of_face(model, "top", outer_only=True)` selects the rim of a face, for chamfering a tube's outer edge; `select_face_toward` also finds the nearest strip of a round wall.
 - `project.select_face_toward(model, "top")` picks the largest face pointing a way, and `project.select_all_edges(model)` selects every edge, so scripts need not hunt for triangle and edge numbers.
 - A skill for AI assistants (`skills/meshmaster/SKILL.md`) and `docs/ai.md`: how to build, check and save models by script from the command line.
@@ -31,6 +32,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
   - Script call: `project.add_text(text, font, size, depth, align, facing, position, spin, line_spacing, radius, angle, curve, on_face, offset, shift, operation, name)`.
 
 ### Fixed
+- Text placed on a face is centered on the middle of the face's extent, so a notch in the face no longer pulls it aside.
 - Text Join and Cut on a face now work for every offset (0, slightly embedded, flush): they run on exact solids,
   the model's own and the text's true outline, so letters that touch the face exactly combine cleanly, and the
   model stays an exact solid for later shaping (for texts up to a couple of thousand triangles).
