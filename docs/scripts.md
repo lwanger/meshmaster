@@ -205,7 +205,7 @@ Each heading is a call on `project`.
 `project.select_vertex(model, index, add=False)`
 
 ### select_edge
-`project.select_edge(model, index, add=False)` : select edge `index` of the model's exact solid.
+`project.select_edge(model, index, add=False)` : select edge `index` of the model's exact solid. A box has 12 edges, numbered 0 to 11: select several with `add=True`, for example `for i in range(12): project.select_edge(box, i, add=i > 0)`.
 
 ### selection
 `project.selection` : the selected models.
@@ -286,7 +286,7 @@ Each heading is a call on `project`.
 `project.chamfer(length)` : cut the selected edges flat.
 
 ### fillet
-`project.fillet(radius)` : round the selected edges.
+`project.fillet(radius)` : round the selected edges. Raises `ValueError` when the radius is too large, and says the largest that fits (the limit itself may be refused too: use a little less).
 
 ### split_face
 `project.split_face(model, a, b)` : divide a face along the line between two points on its outline.

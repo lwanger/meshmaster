@@ -10,7 +10,8 @@ VIEWS = {  # name: (direction the camera looks from, up)
     "top": ((0.0, 0.0, 1.0), (0, 1, 0)),
     "bottom": ((0.0, 0.0, -1.0), (0, -1, 0)),
 }
-COLORS = ("#8fa3b8", "#d9923b", "#6aa56a", "#b868a8", "#c9c04a", "#4fa8b3", "#c25f5f", "#7f78c4")
+COLORS = ((143, 163, 184), (217, 146, 59), (106, 165, 106), (184, 104, 168), (201, 192, 74), (79, 168, 179),
+          (194, 95, 95), (127, 120, 196))  # red, green, blue, one per model in turn
 
 
 def render(models, path, view="iso", size=(800, 600)):
@@ -21,14 +22,13 @@ def render(models, path, view="iso", size=(800, 600)):
         raise ValueError(f"view must be one of {', '.join(VIEWS)}, not {view!r}")
     if not models:
         raise ValueError("there is nothing to draw: the project has no shown models")
-    pv.OFF_SCREEN = True
     plotter = pv.Plotter(off_screen=True, window_size=list(size))
     try:
         plotter.set_background("white")
         for index, model in enumerate(models):
             faces = np.hstack([np.full((len(model.mesh.triangles), 1), 3), np.asarray(model.mesh.triangles)])
             surface = pv.PolyData(np.asarray(model.mesh.vertices, dtype=float), faces.ravel())
-            plotter.add_mesh(surface, color=COLORS[index % len(COLORS)], smooth_shading=False, show_edges=False,
+            plotter.add_mesh(surface, color=[c / 255 for c in COLORS[index % len(COLORS)]], smooth_shading=False, show_edges=False,
                              style="wireframe" if model.wireframe else "surface")
         direction, up = VIEWS[view]
         points = np.vstack([np.asarray(m.mesh.vertices, dtype=float) for m in models])

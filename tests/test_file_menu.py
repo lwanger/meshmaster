@@ -1,4 +1,5 @@
 import pytest
+from meshmaster import __version__
 from PySide6.QtWidgets import QApplication
 
 from meshmaster.app import MainWindow
@@ -163,7 +164,7 @@ def test_the_help_menu_has_about_with_name_version_and_license(window):
     text = window.about_text()
 
     assert window.about_action.text() == "About MeshMaster"
-    assert "MeshMaster" in text and "0.2.2" in text and "MIT License" in text
+    assert "MeshMaster" in text and __version__ in text and "MIT License" in text
 
 
 def test_importing_the_same_stl_twice_gives_each_model_its_own_name(window, tmp_path):

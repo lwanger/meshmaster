@@ -12,15 +12,17 @@ def test_the_skill_has_a_name_and_description():
     assert "name: meshmaster" in head and "description:" in head
 
 
-def test_the_skills_python_examples_run_one_after_the_other():
+def test_the_skills_python_examples_run():
     blocks = re.findall(r"^```python\n(.*?)^```", SKILL.read_text(), re.S | re.M)
-    assert len(blocks) == 2
+    assert len(blocks) == 3
     project = Project.new()
-
-    project.run_source("\n".join(blocks))
-
+    project.run_source("\n".join(blocks[:2]))  # the block with a hole, then text sunk into it
     assert len(project.models) == 1
     assert project.describe()["models"][0]["closed"]
+
+    rounded = Project.new()
+    rounded.run_source(blocks[2])
+    assert rounded.describe()["models"][0]["closed"]
 
 
 def test_the_skills_command_line_exists():

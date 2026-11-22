@@ -37,7 +37,7 @@ MeshMaster is driven by a Python script that is given a variable called `project
 
 ## When the kernel refuses
 
-A fillet that is too big, a push through the whole model, a Boolean the kernel cannot do: read the reason, then try up to 3 *different* ways (a smaller value, another order of steps, a different method). Not the same call again. If none works, stop with the project as it was before the failed step, and report what was asked, what you tried, and each reason you were given. Suggest a changed request that might work ("a 0.5 mm fillet instead of 1 mm") for the user to approve. Report any difference from the request even on success ("used 0.5 mm because 1 mm was refused").
+A fillet that is too big, a push through the whole model, a Boolean the kernel cannot do: read the reason, then try up to 3 *different* ways (a smaller value, another order of steps, a different method). Not the same call again. When the reason states a limit ("largest possible setback here: 1"), use a value a little under it as one of the tries. If none works, stop with the project as it was before the failed step, and report what was asked, what you tried, and each reason you were given. Suggest a changed request that might work ("a 0.5 mm fillet instead of 1 mm") for the user to approve. Report any difference from the request even on success ("used 0.5 mm because 1 mm was refused"). When the value that worked is far from what was asked (5 mm asked, 0.9 mm possible), save it under a name that says so (`plate_fillet_0.9.stl`, not `plate.stl`) and ask before treating it as done.
 
 ## Examples
 
@@ -59,6 +59,15 @@ top = next(i for i, t in enumerate(part.mesh.triangles)
            if abs(part.mesh.vertices[t][:, 2].min() - 20) < 1e-6)   # a triangle on the top
 project.select_face(part, top)
 project.add_text("No. 7", size=5, depth=1, on_face=project.face_selection[0], offset=-1, operation="cut")
+```
+
+Rounding all 12 edges of a box (the reason comes back in the error if the radius is too big):
+
+```python
+part = project.add_shape("box", size=(20, 20, 6))
+for i in range(12):
+    project.select_edge(part, i, add=i > 0)
+project.fillet(0.9)
 ```
 
 See also `examples/scripts/pegged_split.py` and `examples/scripts/spiral_stair.py`. For curved text on a round wall, the radius is taken from the wall when the face is picked in the window; in a script pass `radius=` and `curve="outward"`.

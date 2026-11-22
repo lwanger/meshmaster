@@ -2,7 +2,7 @@
 
 All notable changes to MeshMaster. Newest first. Each version is tagged in git (for example `v0.2.2`).
 
-## [Unreleased]
+## [0.3.0] - 2026-11-21
 
 ### Added
 - A skill for AI assistants (`skills/meshmaster/SKILL.md`) and `docs/ai.md`: how to build, check and save models by script from the command line.
