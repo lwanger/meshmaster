@@ -969,8 +969,10 @@ class Project:
         self._transform(geometry.scale_matrix(f, center))
 
     def select_face_toward(self, model: ModelOrName, side: Side, add: bool = False) -> None:
-        """Select the largest flat face of a model that points toward a side (within 2 degrees; on a round wall
-        made of strips, the strip that points nearest, within 20 degrees).
+        """Select the largest flat face of a model that points toward a side.
+
+        It must point within 2 degrees of it; on a round wall made of strips, the strip that points nearest
+        (within 20 degrees) is taken.
 
         Args:
             model: the model, or its name.
