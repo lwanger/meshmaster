@@ -14,7 +14,7 @@ MeshMaster is driven by a Python script that is given a variable called `project
    ```
    meshmaster base.meshmaster --run work.py --save result.meshmaster --quit
    ```
-   Leave out the file to start from an empty project. `--save result.stl` writes all models as one STL. `--run` and `--save` can each be repeated (`--save a.meshmaster --save a.stl`). Output ends with exit code 0, or 1 with the file, line and reason on stderr, and nothing is saved on a failure.
+   Leave out the file to start from an empty project. The program opens only `.meshmaster` files: to start from an STL, call `project.load_stl(path, unit)` in the script and `project.select([model])` if the next call needs it. STL files carry no unit, so say which one you assumed. `--save result.stl` writes all models as one STL. `--run` and `--save` can each be repeated (`--save a.meshmaster --save a.stl`). Output ends with exit code 0, or 1 with the file, line and reason on stderr, and nothing is saved on a failure.
 3. Check what you made. End the script with:
    ```python
    print(project.describe())          # sizes, volume, closed or not, groups, planes
@@ -28,6 +28,7 @@ MeshMaster is driven by a Python script that is given a variable called `project
 - Calls that make a model also select it, so `project.rotate(...)` or `project.move_to(...)` straight after `add_shape` acts on that new model. Rotating takes `about=(x, y, z)`.
 - A line such as `bad X server connection` from the renderer is expected with no display; the picture is still written.
 - If the request is ambiguous (where a step starts, what a pitch measures), pick the plainest reading and say which you took.
+- A shape from `add_shape` is centered on x and y with its bottom on z=0. `project.split` names its pieces `<name> low` and `<name> high` and replaces the original.
 - Always write a new file (`result.meshmaster`, `result.stl`). Never overwrite the user's own file.
 - Every length is in the project's unit. Angles are in degrees.
 - Most calls act on the selection: `project.select([a, b])` then call. Calls that make something return it; keep it in a variable. A Boolean replaces its inputs, so use the model it returns, not the old variables.

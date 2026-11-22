@@ -63,6 +63,11 @@ def _kernel_words(error):
 SOURCE_NAME = "<script>"
 
 
+def _short(value):
+    """A number rounded to 6 significant digits, so printed descriptions are readable."""
+    return float(f"{float(value):.6g}")
+
+
 def error_line(error):
     """The line of the script an error was raised from (as run_source ran it), or None when it was not raised
     from the script's own lines."""
@@ -1736,10 +1741,10 @@ class Project:
             group = self.group_of(model)
             models.append({
                 "name": model.name,
-                "size": [float(v) for v in high - low],
-                "min": [float(v) for v in low],
-                "max": [float(v) for v in high],
-                "volume": float(abs(model.mesh.volume)),
+                "size": [_short(v) for v in high - low],
+                "min": [_short(v) for v in low],
+                "max": [_short(v) for v in high],
+                "volume": _short(abs(model.mesh.volume)),
                 "triangles": len(model.mesh.triangles),
                 "closed": bool(faces.is_closed(model.mesh)),
                 "visible": model.visible,

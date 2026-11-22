@@ -108,7 +108,7 @@ Each heading is a call on `project`.
 `project.set_unit(unit)` : change the project's unit: `"millimeter"`, `"centimeter"` or `"inch"`.
 
 ### load_stl
-`project.load_stl(path, unit)` : add the model in an STL file whose numbers are in `unit`.
+`project.load_stl(path, unit)` : add and select the model in an STL file whose numbers are in `unit` (STL files carry no unit: ask, or say which you assumed). Returns the model. To start from an STL, run a script that calls this; the program opens only `.meshmaster` files.
 
 ### read_stl
 `Project.read_stl(path)` : the mesh in an STL file as written, to pass to `add_stl_mesh`.
@@ -151,7 +151,7 @@ Each heading is a call on `project`.
 ## Making models
 
 ### add_shape
-`project.add_shape(kind, name=None, **sizes)` : add and select a shape. Returns the model. `name` names it (a number is added if the name is taken). Kinds and their sizes (all with defaults):
+`project.add_shape(kind, name=None, **sizes)` : add and select a shape, centered on x and y with its bottom on z=0. Returns the model. `name` names it (a number is added if the name is taken). Kinds and their sizes (all with defaults):
 - `"box"`: `size=(x, y, z)`
 - `"cylinder"`: `diameter`, `height`, `segments`
 - `"cone"`: `diameter`, `height`, `segments`
@@ -275,7 +275,7 @@ Each heading is a call on `project`.
 `project.boolean(operation, keep_originals=False, base=None, name=None)` : `"union"`, `"difference"` or `"intersection"` of the selected models. Returns the new model, named `name` if given.
 
 ### split
-`project.split(plane, on=None, keep="both", joints=None)` : cut models with a plane. `keep` is `"both"`, `"above"` or `"below"`. `joints` is `None`, `{"kind": "pegs", "count": 2, "diameter": ..., "length": ..., "clearance": ...}` or `{"kind": "dovetail", "width": ..., "depth": ..., "clearance": ...}`; missing values are chosen from the cut, and the default clearance is 0.2 mm. Returns the new pieces. Models the plane did not cut are left alone; their names are in `project.last_skipped`.
+`project.split(plane, on=None, keep="both", joints=None)` : cut models with a plane. `keep` is `"both"`, `"above"` or `"below"`. `joints` is `None`, `{"kind": "pegs", "count": 2, "diameter": ..., "length": ..., "clearance": ...}` or `{"kind": "dovetail", "width": ..., "depth": ..., "clearance": ...}`; missing values are chosen from the cut, and the default clearance is 0.2 mm. Returns the new pieces, named `<name> low` and `<name> high` (the original is replaced; pegs stick out of one piece into the other, so a piece can be longer than half). `plane` is a plane or its name, from `project.add_plane("x", 0)` (a plane across the x axis; `"y"`, `"z"` likewise). Models the plane did not cut are left alone; their names are in `project.last_skipped`.
 
 ## Shaping (exact solids)
 
