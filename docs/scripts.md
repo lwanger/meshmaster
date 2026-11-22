@@ -201,11 +201,17 @@ Each heading is a call on `project`.
 ### select_face
 `project.select_face(model, index, add=False)` : select the flat face that triangle `index` of the model belongs to.
 
+### select_face_toward
+`project.select_face_toward(model, side, add=False)` : select the largest flat face that points toward `side`: `"top"` (+z), `"bottom"`, `"front"` (-y), `"back"`, `"left"` (-x), `"right"`, or a direction `(x, y, z)`. Raises `ValueError` when no face points that way.
+
+### select_all_edges
+`project.select_all_edges(model)` : select every edge of the model's solid, ready for `fillet` or `chamfer`.
+
 ### select_vertex
 `project.select_vertex(model, index, add=False)`
 
 ### select_edge
-`project.select_edge(model, index, add=False)` : select edge `index` of the model's exact solid. A box has 12 edges, numbered 0 to 11: select several with `add=True`, for example `for i in range(12): project.select_edge(box, i, add=i > 0)`.
+`project.select_edge(model, index, add=False)` : select edge `index` of the model's exact solid. A box has 12 edges, numbered 0 to 11; to select them all use `select_all_edges`.
 
 ### selection
 `project.selection` : the selected models.

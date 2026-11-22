@@ -8,7 +8,7 @@ import numpy as np
 import smlibpy
 from smlibpy import KernelError, Mesh, ModelingError, export_stl, import_stl
 
-from meshmaster.api_types import (About, Axis, Count3, Direction, GroupOrName, Item, Items, ModelOrName, Models, Path as FilePath,
+from meshmaster.api_types import (About, Axis, Count3, Direction, GroupOrName, Item, Items, ModelOrName, Side, Models, Path as FilePath,
                                   PlaneOrName, Point)
 from meshmaster import faces, files, geometry, lettering, joints as joinery, lookup, naming, settings, shapes, solids
 from meshmaster.booleans import combine
@@ -967,6 +967,54 @@ class Project:
                           z if z is not None else 1.0], dtype=float)
         center = self._about_point(about, self._selection_center())
         self._transform(geometry.scale_matrix(f, center))
+
+    def select_face_toward(self, model: ModelOrName, side: Side, add: bool = False) -> None:
+        """Select the largest flat face of a model that points toward a side.
+
+        Args:
+            model: the model, or its name.
+            side: "top" (+z), "bottom" (-z), "front" (-y), "back" (+y), "left" (-x) or "right" (+x), or a
+                direction as (x, y, z).
+            add: True to add to (or remove from) the selected faces instead of replacing them.
+
+        Raises:
+            ValueError: for a side that is not one of those, or when no face of the model points that way.
+
+        Example:
+            project.select_face_toward(cake, "top")
+        """
+        sides = {"top": (0, 0, 1), "bottom": (0, 0, -1), "front": (0, -1, 0), "back": (0, 1, 0),
+                 "left": (-1, 0, 0), "right": (1, 0, 0)}
+        if isinstance(side, str):
+            if side not in sides:
+                raise ValueError(f"a side is one of {', '.join(sides)} or a direction (x, y, z), not {side!r}")
+            side = sides[side]
+        direction = np.asarray(side, dtype=float)
+        if direction.shape != (3,) or not np.linalg.norm(direction):
+            raise ValueError("a direction is three numbers (x, y, z), not all zero")
+        direction /= np.linalg.norm(direction)
+        vertices = np.asarray(model.mesh.vertices, dtype=float)
+        corners = vertices[np.asarray(model.mesh.triangles)]
+        cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+        area = np.linalg.norm(cross, axis=1)
+        facing = (cross @ direction) / np.where(area > 0, area, 1.0)
+        candidates = np.flatnonzero((facing >= np.cos(np.radians(2.0))) & (area > 0))
+        if not len(candidates):
+            raise ValueError(f"{model.name} has no face pointing {side}")
+        self.select_face(model, int(candidates[np.argmax(area[candidates])]), add)
+
+    def select_all_edges(self, model: ModelOrName) -> None:
+        """Select every edge of a model's solid, replacing the selected edges (for fillet or chamfer).
+
+        Args:
+            model: the model, or its name.
+
+        Example:
+            project.select_all_edges(plate)
+            project.fillet(0.9)
+        """
+        count = len(solids.solid_of(model.mesh).edges())
+        self.selected.replace([Edge(model, i, model.mesh) for i in range(count)], kinds={"edge"})
 
     def select_edge(self, model: ModelOrName, index: int, add: bool = False) -> None:
         """Select an edge of a model's solid, with the same rules as a face.

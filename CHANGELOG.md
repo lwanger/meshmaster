@@ -5,6 +5,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 ## [0.3.0] - 2026-11-21
 
 ### Added
+- `project.select_face_toward(model, "top")` picks the largest face pointing a way, and `project.select_all_edges(model)` selects every edge, so scripts need not hunt for triangle and edge numbers.
 - A skill for AI assistants (`skills/meshmaster/SKILL.md`) and `docs/ai.md`: how to build, check and save models by script from the command line.
 - `project.describe()` (the project as plain data) and `project.render(path)` (a PNG drawn off screen), so scripts and assistants can check what they made.
 - Text placed on a face of a round wall (a cylinder) takes the wall's radius for the curve, so curved text follows it.

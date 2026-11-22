@@ -29,6 +29,8 @@ MeshMaster is driven by a Python script that is given a variable called `project
 - A line such as `bad X server connection` from the renderer is expected with no display; the picture is still written.
 - If the request is ambiguous (where a step starts, what a pitch measures), pick the plainest reading and say which you took.
 - A shape from `add_shape` is centered on x and y with its bottom on z=0. `project.split` names its pieces `<name> low` and `<name> high` and replaces the original.
+- `project.move_to(x=, y=, z=)` puts the middle of the selection's bounding box there, not its bottom: to stand a 30 mm tall model on a surface at z=40, use z=55.
+- Pick a face with `project.select_face_toward(model, "top")` (or "bottom", "front", "back", "left", "right", or an (x, y, z) direction); all edges with `project.select_all_edges(model)`.
 - Always write a new file (`result.meshmaster`, `result.stl`). Never overwrite the user's own file.
 - Every length is in the project's unit. Angles are in degrees.
 - Most calls act on the selection: `project.select([a, b])` then call. Calls that make something return it; keep it in a variable. A Boolean replaces its inputs, so use the model it returns, not the old variables.
@@ -55,9 +57,7 @@ part = project.boolean("difference")   # gives back the result; the two inputs a
 Text sunk into the top face (pick the face first):
 
 ```python
-top = next(i for i, t in enumerate(part.mesh.triangles)
-           if abs(part.mesh.vertices[t][:, 2].min() - 20) < 1e-6)   # a triangle on the top
-project.select_face(part, top)
+project.select_face_toward(part, "top")      # the largest face pointing up
 project.add_text("No. 7", size=5, depth=1, on_face=project.face_selection[0], offset=-1, operation="cut")
 ```
 
@@ -65,8 +65,7 @@ Rounding all 12 edges of a box (the reason comes back in the error if the radius
 
 ```python
 part = project.add_shape("box", size=(20, 20, 6))
-for i in range(12):
-    project.select_edge(part, i, add=i > 0)
+project.select_all_edges(part)
 project.fillet(0.9)
 ```
 

@@ -288,7 +288,7 @@ SECTIONS = {
     "Making and deleting": ["add_shape", "add_text", "add_plane", "add_plane_at", "add_plane_on_face", "add_plane_parallel",
                             "delete"],
     "Finding and naming": ["find", "get", "rename"],
-    "Selection": ["select", "select_all", "invert_selection", "select_face", "select_vertex", "select_edge",
+    "Selection": ["select", "select_all", "invert_selection", "select_face", "select_face_toward", "select_vertex", "select_edge", "select_all_edges",
                   "is_selected", "selection_extent", "selection", "plane_selection", "face_selection",
                   "edge_selection", "vertex_selection"],
     "Groups": ["group", "ungroup", "move_to_group", "group_of"],

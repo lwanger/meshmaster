@@ -18,6 +18,7 @@ PlaneOrName = Annotated[Union[Plane, str], "plane, or its name"]
 GroupOrName = Annotated[Union[Group, str], "group, or its name"]
 Point = Annotated[Sequence[float], "a point (x, y, z)"]
 Direction = Annotated[Sequence[float], "a direction (x, y, z)"]
+Side = Annotated[Union[str, Sequence[float]], "top, bottom, front, back, left or right, or a direction (x, y, z)"]
 About = Annotated[Union[None, Literal["middle", "origin"], Sequence[float]],
                   'None or "middle" (the middle of what is acted on), "origin", or a point (x, y, z)']
 Axis = Annotated[Literal["x", "y", "z"], '"x", "y" or "z"']
