@@ -1,16 +1,16 @@
 """The invitation shown over the 3D view while the project has nothing in it."""
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QPoint, QRect, Qt
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
 from meshmaster import theme
 
 
 class EmptyView(QWidget):
-    """Covers its parent; only the buttons take mouse events, so the view underneath stays usable."""
+    """Sits in the middle of its parent, just big enough for its words and buttons, so the rest of the view stays
+    usable. It must not be transparent for mouse events: Qt would then keep them from the buttons too."""
 
     def __init__(self, parent, on_import, on_add_shape, on_open):
         super().__init__(parent)
-        self.setAttribute(Qt.WA_TransparentForMouseEvents)
         self.title = QLabel("Drop STL files here")
         self.title.setStyleSheet(f"color: {theme.current.muted_text}; font-size: 28px; font-weight: 600;")
         self.subtitle = QLabel("or start with one of these")
@@ -28,18 +28,19 @@ class EmptyView(QWidget):
             button.setMinimumWidth(120)
             buttons.addWidget(button)
         column = QVBoxLayout(self)
-        column.addStretch(1)
         for label in (self.title, self.subtitle):
             label.setAlignment(Qt.AlignCenter)
+            label.setAttribute(Qt.WA_TransparentForMouseEvents)  # dragging over the words still turns the view
             column.addWidget(label)
         column.addSpacing(8)
         column.addLayout(buttons)
-        column.addStretch(1)
         buttons.setAlignment(Qt.AlignCenter)
         self.hide()
 
     def fit_parent(self):
         parent = self.parentWidget()
         if parent is not None:
-            self.setGeometry(parent.rect())
+            size = self.sizeHint().expandedTo(self.minimumSizeHint()).boundedTo(parent.size())
+            self.setGeometry(QRect(QPoint((parent.width() - size.width()) // 2, (parent.height() - size.height()) // 2),
+                                   size))
             self.raise_()
