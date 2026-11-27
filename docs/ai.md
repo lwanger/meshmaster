@@ -22,3 +22,7 @@ Open the saved `.meshmaster` file in MeshMaster. Or ask the assistant to show yo
 ## Not yet
 
 Working on the project open in the window (watching each change, Ctrl+Z to undo) and an MCP server for chat-only clients are later phases (ticket 38).
+
+## Safety
+
+Scripts run in a locked-down subset of Python (see "What a script may do" in [scripts.md](scripts.md)): no imports, no private names, no `open` or `exec`, and files only inside one folder (the current folder for `--run`, the project's folder in the window). A script an assistant writes, or one in a project you open, is checked in full before it runs and refused whole if it breaks the rules. This is a strong barrier against ordinary mistakes and casual malice, not a guarantee: still read what an assistant did, keep your own files out of the folder you point it at, and never run scripts you do not trust.

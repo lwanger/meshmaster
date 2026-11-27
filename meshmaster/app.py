@@ -1058,6 +1058,7 @@ class MainWindow(QMainWindow):
             return
         self._replace_project(Project.new())
         self._path = None
+        self.project.script_folder = None
         self._set_title()
 
     def save_project_to(self, path):
@@ -1066,6 +1067,7 @@ class MainWindow(QMainWindow):
         self.project.camera = self.viewport.camera_view()  # open again looking where it was left
         self.project.save(path)
         self._path = path
+        self.project.script_folder = Path(path).resolve().parent  # scripts may use files in the project's folder
         self._set_title()
 
     def save_project(self):
@@ -1077,6 +1079,7 @@ class MainWindow(QMainWindow):
     def open_project_from(self, path):
         self._replace_project(Project.open(path))
         self._path = path
+        self.project.script_folder = Path(path).resolve().parent
         self._set_title()
         if self.project.camera is not None:
             self.viewport.apply_camera_view(self.project.camera)

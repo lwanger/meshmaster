@@ -8,6 +8,7 @@ import numpy as np
 import smlibpy
 from smlibpy import KernelError, Mesh, ModelingError, export_stl, import_stl
 
+from meshmaster import sandbox
 from meshmaster.api_types import (About, Axis, Count3, Direction, GroupOrName, Item, Items, ModelOrName, Side, Models, Path as FilePath,
                                   PlaneOrName, Point)
 from meshmaster import faces, files, geometry, lettering, joints as joinery, lookup, naming, settings, shapes, solids
@@ -105,6 +106,7 @@ class Project:
         self.last_moves = {}
         self._view_requests = []  # views a script asked for, for the window to show (see set_view)
         self._running = False  # a script is running (see run_source)
+        self.script_folder = None  # the one folder scripts may read and write files in (None: no files)
         self.namespace = None  # the variables the last run left, for run_line to use (see run_source)
         self.last_output = ""  # what the last run or line printed
         self.last_skipped = []  # names of models the last split's plane did not cut
@@ -192,17 +194,21 @@ class Project:
         self.run_source(self.scripts[name])
 
     def run_source(self, source: str) -> None:
-        """Run Python source on this project (it is given `project`), as one undo step.
+        """Run Python source on this project (it is given `project`), as one undo step, in locked-down Python.
 
-        Source that fails changes nothing, and the error goes on up: error_line says which line of the source it
-        was. The run starts with no variables of its own, so a script stands on its own; the ones it makes stay
-        afterward for run_line to use, and what it prints is kept in last_output.
+        The source is checked before anything runs: it may not import, use names that start with an underscore,
+        open files, or reach other ways out (see meshmaster.sandbox), or ScriptRejected (a ValueError) says which
+        line. It may use `math`, and files only inside `script_folder`. Source that fails changes nothing, and the
+        error goes on up: error_line says which line of the source it was. The run starts with no variables of its
+        own, so a script stands on its own; the ones it makes stay afterward for run_line to use, and what it
+        prints is kept in last_output.
 
         Args:
             source: the Python code to run.
         """
-        namespace = {"project": self}
-        self._run(compile(source, SOURCE_NAME, "exec"), namespace)
+        tree = sandbox.check(source)
+        namespace = sandbox.namespace(self)
+        self._run(compile(tree, SOURCE_NAME, "exec"), namespace)
         self.namespace = namespace
 
     def run_line(self, line: str) -> Optional[str]:
@@ -219,11 +225,11 @@ class Project:
             The value of an expression as text (its repr), or None for a statement or an expression that is None.
         """
         if self.namespace is None:
-            self.namespace = {"project": self}
+            self.namespace = sandbox.namespace(self)
         try:
-            code = compile(line.strip(), SOURCE_NAME, "eval")
+            code = compile(sandbox.check(line.strip(), "eval"), SOURCE_NAME, "eval")
         except SyntaxError:
-            self._run(compile(line, SOURCE_NAME, "exec"), self.namespace)
+            self._run(compile(sandbox.check(line), SOURCE_NAME, "exec"), self.namespace)
             return None
         value = self._run(code, self.namespace)
         return None if value is None else repr(value)

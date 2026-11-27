@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLa
 
 from meshmaster import script_help, theme
 from meshmaster.operation_panels import _Panel
+from meshmaster.sandbox import ScriptRejected
 from meshmaster.project import error_line
 
 NEW = "(new script)"
@@ -373,9 +374,13 @@ class ScriptPanel(_Panel):
         try:
             self.project.run_source(self.editor.toPlainText())
         except Exception as error:
-            line = error_line(error)
+            rejected = isinstance(error, ScriptRejected)  # refused before running; its message names the line
+            line = error.line if rejected else error_line(error)
             self.note.setText("")
-            self.status.setText(f"{type(error).__name__}: {error}" + (f" (line {line})" if line else ""))
+            if rejected:
+                self.status.setText(f"Not allowed in scripts, {error}")
+            else:
+                self.status.setText(f"{type(error).__name__}: {error}" + (f" (line {line})" if line else ""))
             if line:
                 self._go_to_line(line)
             self.update_enabled()

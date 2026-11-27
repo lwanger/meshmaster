@@ -1,0 +1,214 @@
+"""Scripts run in a locked-down subset of Python: they can drive `project`, and nothing else."""
+import pytest
+
+from meshmaster import sandbox
+from meshmaster.project import Project
+
+
+@pytest.fixture
+def project():
+    return Project.new()
+
+
+def rejected(project, source, match=None):
+    with pytest.raises(sandbox.ScriptRejected, match=match) as caught:
+        project.run_source(source)
+    return caught.value
+
+
+def test_ordinary_scripts_still_run(project):
+    project.run_source(
+        "import_free = 3\n"
+        "for i in range(import_free):\n"
+        "    project.add_shape('box', size=(10 + i, 10, 10))\n"
+        "total = sum(m.volume for m in project.models)\n"
+        "print(len(project.models), round(total), math.sqrt(16), max(1, 2), sorted([3, 1]))\n"
+        "try:\n"
+        "    project.add_shape('nonsense')\n"
+        "except ValueError as error:\n"
+        "    print('refused:', error)\n")
+
+    assert len(project.models) == 3
+    assert "3 " in project.last_output and "refused" in project.last_output and "4.0" in project.last_output
+
+
+def test_the_example_scripts_run(project):
+    from pathlib import Path
+    folder = Path(__file__).resolve().parent.parent / "examples" / "scripts"
+    for path in sorted(folder.glob("*.py")):
+        fresh = Project.new()
+        fresh.run_source(path.read_text())
+
+
+@pytest.mark.parametrize("source", [
+    "import os",
+    "import os.path as p",
+    "from os import system",
+    "__import__('os').system('echo hi')",
+    "x = __import__",
+])
+def test_imports_are_refused(project, source):
+    rejected(project, source)
+
+
+@pytest.mark.parametrize("source", [
+    "project.__class__",
+    "project.__dict__",
+    "project.run_source.__globals__",
+    "print(().__class__.__bases__[0].__subclasses__())",
+    "x = (lambda: 0).__globals__",
+    "project.add_shape.__func__",
+    "(1).__class__.__mro__",
+    "object.__subclasses__",
+    "__builtins__",
+    "__builtins__['open']",
+    "__name__",
+])
+def test_underscore_names_and_attributes_are_refused(project, source):
+    rejected(project, source, "underscore|not allowed|not available")
+
+
+@pytest.mark.parametrize("name", ["open", "exec", "eval", "compile", "getattr", "setattr", "delattr", "globals",
+                                  "locals", "vars", "dir", "type", "object", "input", "breakpoint", "exit",
+                                  "memoryview", "help"])
+def test_dangerous_builtins_are_not_there(project, name):
+    rejected(project, f"x = {name}", "not available")
+
+
+@pytest.mark.parametrize("source", [
+    "'{0.__class__}'.format(project)",
+    "'{}'.format_map({})",
+    "g = (i for i in [1])\ng.gi_frame",
+    "g = (i for i in [1])\ng.gi_frame.f_back.f_globals",
+    "try:\n    1/0\nexcept Exception as e:\n    e.__traceback__",
+    "project.models[0].mesh.vertices.tofile('/tmp/x')",
+    "project.add_shape('box').mesh.vertices.dump('/tmp/x')",
+    "project.add_shape('box').mesh.export('/tmp/x.stl')",
+    "project.add_shape('box').mesh.vertices.ctypes",
+    "class A: pass",
+    "async def f(): pass",
+])
+def test_other_ways_out_are_refused(project, source):
+    rejected(project, source)
+
+
+def test_the_project_given_to_a_script_is_not_the_raw_project(project):
+    project.run_source("project.add_shape('box')")
+    assert len(project.models) == 1
+    for name in ("run_source", "run_line", "new", "open", "namespace", "subscribe"):
+        rejected(project, f"project.{name}", "not available")
+
+
+def test_calls_a_script_may_use_are_the_documented_ones(project):
+    project.run_source("print(project.describe()['unit'])")
+
+
+def test_files_are_refused_unless_the_script_has_a_folder(project, tmp_path):
+    project.add_shape("box")
+    with pytest.raises(ValueError, match="folder"):
+        project.run_source(f"project.save({str(tmp_path / 'a.meshmaster')!r})")
+    assert not (tmp_path / "a.meshmaster").exists()
+
+
+def test_files_are_allowed_inside_the_scripts_folder_only(project, tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    project.script_folder = work
+    project.add_shape("box")
+
+    project.run_source("project.save('a.meshmaster')\nproject.export_stl('b.stl')")
+    assert (work / "a.meshmaster").exists() and (work / "b.stl").exists()
+
+    for bad in (str(tmp_path / "outside.meshmaster"), "../outside.meshmaster", "sub/../../outside.stl"):
+        with pytest.raises(ValueError, match="folder"):
+            project.run_source(f"project.save({bad!r})")
+    assert not (tmp_path / "outside.meshmaster").exists()
+
+
+def test_a_symlink_cannot_lead_out_of_the_folder(project, tmp_path):
+    work, elsewhere = tmp_path / "work", tmp_path / "elsewhere"
+    work.mkdir()
+    elsewhere.mkdir()
+    (work / "link").symlink_to(elsewhere, target_is_directory=True)
+    project.script_folder = work
+    project.add_shape("box")
+
+    with pytest.raises(ValueError, match="folder"):
+        project.run_source("project.save('link/a.meshmaster')")
+    assert not (elsewhere / "a.meshmaster").exists()
+
+
+def test_a_rejected_script_changes_nothing_and_says_which_line(project):
+    with pytest.raises(sandbox.ScriptRejected) as caught:
+        project.run_source("project.add_shape('box')\nimport os\n")
+
+    assert len(project.models) == 0  # nothing ran: the whole script is checked first
+    assert "line 2" in str(caught.value)
+    assert caught.value.line == 2
+
+
+def test_run_line_is_locked_down_too_and_keeps_its_variables(project):
+    project.run_line("n = 2")
+    assert project.run_line("n + 1") == "3"
+    with pytest.raises(sandbox.ScriptRejected):
+        project.run_line("import os")
+    with pytest.raises(sandbox.ScriptRejected):
+        project.run_line("project.__class__")
+
+
+def test_stored_scripts_run_locked_down_too(project):
+    project.add_script("evil", "import os")
+    with pytest.raises(sandbox.ScriptRejected):
+        project.run_script("evil")
+
+
+def test_import_script_from_a_file_outside_the_folder_is_refused(project, tmp_path):
+    other = tmp_path / "x.py"
+    other.write_text("project.add_shape('box')")
+    with pytest.raises(ValueError, match="folder"):
+        project.run_source(f"project.import_script({str(other)!r})")
+
+
+def test_a_rejected_script_does_not_leave_the_project_running(project):
+    rejected(project, "import os")
+    project.run_source("project.add_shape('box')")  # still usable afterwards
+    assert len(project.models) == 1
+
+
+def test_a_script_run_from_the_command_line_may_use_files_in_the_current_folder(tmp_path, monkeypatch):
+    from meshmaster import batch
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "work.py").write_text("project.add_shape('box')\nproject.save('out.meshmaster')\n")
+
+    batch.run_files(["work.py"])
+
+    assert (tmp_path / "out.meshmaster").exists()
+
+
+def test_a_script_run_from_the_command_line_cannot_write_elsewhere(tmp_path, monkeypatch):
+    from meshmaster import batch
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "work.py").write_text("project.add_shape('box')\nproject.save('../escape.meshmaster')\n")
+
+    with pytest.raises(batch.ScriptFailed, match="folder"):
+        batch.run_files(["work.py"])
+    assert not (tmp_path.parent / "escape.meshmaster").exists()
+
+
+def test_a_script_with_forbidden_code_fails_the_command_line_with_its_line(tmp_path):
+    from meshmaster import batch
+    (tmp_path / "bad.py").write_text("project.add_shape('box')\nimport os\n")
+
+    with pytest.raises(batch.ScriptFailed, match="line 2") as caught:
+        batch.run_files([str(tmp_path / "bad.py")])
+    assert caught.value.line == 2
+
+
+def test_the_windows_project_gets_the_folder_of_its_file(make_window, tmp_path):
+    window = make_window(Project.new())
+    window.project.add_shape("box")
+    window.save_project_to(str(tmp_path / "a.meshmaster"))
+
+    assert window.project.script_folder == tmp_path.resolve()
+    window.new_project()
+    assert window.project.script_folder is None

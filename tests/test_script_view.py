@@ -112,7 +112,7 @@ def test_a_new_run_of_the_editor_starts_from_nothing_so_a_script_stands_on_its_o
     project = Project.new()
     project.run_source("x = 1")
     project.run_source("y = 2")
-    assert project.run_line("'x' in dir()") == "False" or project.run_line("y") == "2"
+    assert project.run_line("y") == "2"
     with pytest.raises(NameError):
         project.run_line("x")
 

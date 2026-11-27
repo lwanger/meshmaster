@@ -2,6 +2,11 @@
 
 All notable changes to MeshMaster. Newest first. Each version is tagged in git (for example `v0.2.2`).
 
+## [Unreleased]
+
+### Changed
+- Scripts now run in a locked-down subset of Python, so a script from someone else cannot harm your computer: no imports (`math` is provided), no names starting with an underscore, no `open`, `exec`, `eval` or `getattr`, no classes, and files only inside one folder (the saved project's folder in the window, the current folder with `--run`). A script is checked in full before it runs, and a forbidden one changes nothing and names the line. A standalone `.py` file that imports meshmaster is ordinary Python and is not restricted.
+
 ## [0.3.1] - 2026-11-26
 
 ### Fixed

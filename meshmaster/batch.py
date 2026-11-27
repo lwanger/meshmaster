@@ -3,6 +3,7 @@ import sys
 from pathlib import Path
 
 from meshmaster.project import Project, error_line
+from meshmaster.sandbox import ScriptRejected
 
 
 class ScriptFailed(Exception):
@@ -18,6 +19,8 @@ def run_source(project, source, label):
     try:
         project.run_source(source)
     except Exception as error:
+        if isinstance(error, ScriptRejected):  # its message already names the line
+            raise ScriptFailed(f"{label}: {error}", source, error.line) from error
         line = error_line(error)
         where = f"{label}, line {line}" if line else label
         raise ScriptFailed(f"{where}: {type(error).__name__}: {error}", source, line) from error
@@ -36,6 +39,8 @@ def run_files(paths, project=None, stored=()):
     """A project (new unless one is given) after running the script files, then the stored scripts named in
     stored, each as one undo step. Raises ScriptFailed on the first that fails."""
     project = Project.new() if project is None else project
+    if project.script_folder is None:
+        project.script_folder = Path.cwd()  # from the command line, scripts may use files in the current folder
     for path in paths:
         run_source(project, read_script(path), str(path))
     for name in stored:
