@@ -2,7 +2,7 @@
 
 All notable changes to MeshMaster. Newest first. Each version is tagged in git (for example `v0.2.2`).
 
-## [Unreleased]
+## [0.3.1] - 2026-11-26
 
 ### Fixed
 - The Import, Add a shape and Open buttons on the empty start screen now respond to the mouse. They looked right but did nothing, because the whole overlay was transparent for mouse events and Qt then withholds them from the buttons too. The overlay is now just the size of its words and buttons.
