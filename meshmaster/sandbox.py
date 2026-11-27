@@ -110,7 +110,13 @@ class ScriptProject:
         if name not in allowed_calls():
             raise AttributeError(f"project.{name} is not available in scripts")
         value = getattr(project, name)
-        return _guarded(project, value) if callable(value) else value
+        if callable(value):
+            return _guarded(project, value)
+        if isinstance(value, (list, tuple)):
+            return list(value)  # a copy: a script cannot empty or fill the project's own lists
+        if isinstance(value, dict):
+            return dict(value)
+        return value
 
     def __setattr__(self, name, value):
         raise AttributeError("a script cannot change project's attributes")
@@ -122,7 +128,7 @@ def _guarded(project, function):
     except (TypeError, ValueError):
         return function
     paths = [name for name, parameter in signature.parameters.items() if parameter.annotation is api_types.Path]
-    if not paths:
+    if not paths and "font" not in signature.parameters:
         return function
 
     @functools.wraps(function)
@@ -131,9 +137,16 @@ def _guarded(project, function):
         for name in paths:
             if name in bound.arguments and bound.arguments[name] is not None:
                 bound.arguments[name] = confine(bound.arguments[name], project.script_folder)
+        font = bound.arguments.get("font")
+        if isinstance(font, str) and _is_a_file(font):  # a font by name is bundled; a font file is a path
+            bound.arguments["font"] = confine(font, project.script_folder)
         return function(*bound.args, **bound.kwargs)
 
     return call
+
+
+def _is_a_file(font):
+    return "/" in font or "\\" in font or font.startswith("~") or font.lower().endswith((".ttf", ".otf", ".ttc", ".woff"))
 
 
 def namespace(project):

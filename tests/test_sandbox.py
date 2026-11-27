@@ -212,3 +212,37 @@ def test_the_windows_project_gets_the_folder_of_its_file(make_window, tmp_path):
     assert window.project.script_folder == tmp_path.resolve()
     window.new_project()
     assert window.project.script_folder is None
+
+
+def test_what_a_script_reads_from_project_is_a_copy_it_cannot_use_to_damage_the_project(project):
+    project.add_shape("box")
+    project.add_script("keep", "pass")
+
+    project.run_source("project.models.clear()\nproject.scripts.clear()\nproject.models.append(1)")
+
+    assert len(project.models) == 1 and project.models[0].name == "Box 1"
+    assert list(project.scripts) == ["keep"]
+    project.describe()  # still works
+
+
+def test_reading_the_project_still_works_in_every_way_scripts_use(project):
+    project.run_source(
+        "project.add_shape('box')\n"
+        "project.add_script('s', 'pass')\n"
+        "print(len(project.models), project.models[-1].name, [m.name for m in project.models],\n"
+        "      's' in project.scripts, project.unit)\n")
+    assert "1 Box 1 ['Box 1'] True" in project.last_output
+
+
+def test_a_font_file_outside_the_scripts_folder_is_refused(project, tmp_path):
+    work = tmp_path / "work"
+    work.mkdir()
+    project.script_folder = work
+    for font in (str(tmp_path / "x.ttf"), "/etc/hostname", "../x.otf"):
+        with pytest.raises(ValueError, match="folder"):
+            project.run_source(f"project.add_text('A', font={font!r})")
+
+
+def test_bundled_font_names_still_work_in_scripts(project):
+    project.run_source("project.add_text('A', font='Lora Bold', size=5, depth=1)")
+    assert len(project.models) == 1
