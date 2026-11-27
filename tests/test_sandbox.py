@@ -246,3 +246,22 @@ def test_a_font_file_outside_the_scripts_folder_is_refused(project, tmp_path):
 def test_bundled_font_names_still_work_in_scripts(project):
     project.run_source("project.add_text('A', font='Lora Bold', size=5, depth=1)")
     assert len(project.models) == 1
+
+
+def test_a_font_file_in_the_bundled_fonts_folder_may_be_used_by_path(project):
+    from meshmaster import fonts
+    path = str(fonts.FOLDER / "Lora-Regular.ttf") if (fonts.FOLDER / "Lora-Regular.ttf").exists() else str(
+        next(fonts.FOLDER.glob("*.ttf")))
+
+    project.run_source(f"project.add_text('A', font={path!r}, size=5, depth=1)")
+
+    assert len(project.models) == 1
+
+
+def test_a_path_that_climbs_out_of_the_bundled_fonts_folder_is_still_refused(project, tmp_path):
+    from meshmaster import fonts
+    project.script_folder = tmp_path
+    sneaky = str(fonts.FOLDER / ".." / ".." / "project.py")
+
+    with pytest.raises(ValueError, match="folder"):
+        project.run_source(f"project.add_text('A', font={sneaky!r})")

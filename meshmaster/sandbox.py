@@ -139,10 +139,21 @@ def _guarded(project, function):
                 bound.arguments[name] = confine(bound.arguments[name], project.script_folder)
         font = bound.arguments.get("font")
         if isinstance(font, str) and _is_a_file(font):  # a font by name is bundled; a font file is a path
-            bound.arguments["font"] = confine(font, project.script_folder)
+            bound.arguments["font"] = _font_path(font, project.script_folder)
         return function(*bound.args, **bound.kwargs)
 
     return call
+
+
+def _font_path(font, folder):
+    """A font file a script names: one of the fonts that come with MeshMaster, or one in the scripts' folder."""
+    from meshmaster import fonts
+
+    resolved = Path(font).expanduser().resolve()
+    bundled = fonts.FOLDER.resolve()
+    if resolved.is_absolute() and bundled in resolved.parents:
+        return str(resolved)
+    return confine(font, folder)
 
 
 def _is_a_file(font):
