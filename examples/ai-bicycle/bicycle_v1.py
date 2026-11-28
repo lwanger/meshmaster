@@ -1,3 +1,4 @@
+# Version 1 (first prompt: "Make a bicycle model").
 # A 1:10 road bicycle, built in millimeters. x runs front (+x) to back, y across, z up.
 project.set_unit("millimeter")
 
@@ -35,12 +36,8 @@ def blob(x, y, z, length, width, height, name):
 
 
 def pedal(x, y, z, name="pedal"):
-    """A platform pedal: a rounded block on its own axle."""
-    body = block(x, y, z, (9, 5.0, 1.5), name)
-    project.select_all_edges(body)
-    project.fillet(0.6)
-    axle = across(x, y, z, 1.4, 6.5, "pedal axle")
-    return [body, axle]
+    """A pedal: a flat box."""
+    return [block(x, y, z, (9, 5.0, 1.5), name)]
 
 
 def join(parts, name):
@@ -96,22 +93,10 @@ for side in (-20, 20):
     fork.append(link((95, 70), (91, 65), 2.4, y=side, name="drop end"))
 fork_model = join(fork, "Fork and bars")
 
-# saddle and seat post: a flattened cone tapering to the nose, a rounded rear, a rounded tip, two rails
-def taper(x_back, x_front, width, height, name):
-    """A cone lying along x (wide end at x_back, narrow end at x_front), flattened to width x height."""
-    cone = project.add_shape("cone", diameter=10, height=x_front - x_back, segments=40, name=name)
-    project.rotate("y", 90)
-    project.resize_to(x=x_front - x_back, y=width, z=height, keep_proportions=False)
-    project.move_to(x=(x_back + x_front) / 2, y=0, z=78.4)
-    return cone
-
-
-seat = [link((31, 66), (28.5, 76.2), 2.6, name="seat post"),
-        taper(26.0, 41.5, 9.8, 3.0, "saddle body"),
-        blob(26.0, 0, 78.4, 8.0, 9.8, 3.0, "saddle rear"),
-        blob(40.0, 0, 78.4, 5.5, 2.4, 2.4, "saddle nose")]
-for side in (-1.6, 1.6):
-    seat.append(link((24.0, 77.0), (36.0, 77.0), 0.9, y=side, name="saddle rail"))
+# saddle and seat post: flat boxes
+seat = [link((31, 66), (28.5, 77), 2.6, name="seat post"),
+        block(28.2, 0, 78.4, (24, 8.5, 2.2), "saddle"),
+        block(36.5, 0, 78.9, (9, 4.5, 1.8), "saddle nose")]
 seat_model = join(seat, "Seat")
 
 # drivetrain: chainring, cog, chain, cranks, pedals
@@ -127,9 +112,11 @@ drive.extend(pedal(right_end[0], 10.6, right_end[1]))
 drive.extend(pedal(left_end[0], -10.6, left_end[1]))
 drive_model = join(drive, "Drivetrain")
 
+project.render("v1-saddle.png", view="iso", size=(800, 500), models=["Seat"])
+project.render("v1-drivetrain.png", view="iso", size=(800, 600), models=["Drivetrain"])
+
 bicycle = join([rear_wheel, front_wheel, frame_model, fork_model, seat_model, drive_model], "Bicycle")
 info = project.describe()["models"]
 print([(m["name"], m["size"], m["closed"], m["volume"]) for m in info])
-project.render("iso.png", view="iso", size=(1000, 700))
-project.render("side.png", view="front", size=(1000, 600))
-project.render("top.png", view="top", size=(1000, 500))
+project.render("v1-iso.png", view="iso", size=(1000, 700))
+project.render("v1-side.png", view="front", size=(1000, 600))

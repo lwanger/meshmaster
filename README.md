@@ -69,7 +69,7 @@ project.set_view("fit")
 - [docs/scripts.md](docs/scripts.md) is the reference for every call.
 - The **Help > Scripting** menu item shows the guide inside the app.
 - The `examples/scripts` folder has complete scripts: `box_with_hole.py`, `pegged_split.py` and `spiral_stair.py`.
-- The `examples/ai-bicycle` folder is a case study: an assistant designs a bicycle from two prompts (script, result and pictures).
+- [Example: an AI designs a bicycle](docs/ai_example.md) shows two prompts and the two versions of the model (files in `examples/ai-bicycle`).
 
 ## Changes
 
