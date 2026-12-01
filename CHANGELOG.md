@@ -4,6 +4,8 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-01
+
 ### Changed
 - The tool column is regrouped with a line between groups: Select, Move, Rotate, Scale; Add shape, Add plane, Add text, the assistant; Boolean, Mirror, Array; Split a face, Push or pull, Chamfer or fillet; Split, Reduce, Measure, Script.
 
