@@ -4,7 +4,7 @@
 
 **Blocked by:** 31 (scripts and `docs/scripts.md`: the calls an AI uses are the calls a script uses)
 
-**Status:** phase 1 done (describe, render, skill, docs/ai.md, tested with a spiral-stair run by a fresh agent 2026-11-21); phase 2 done 2026-12-01 (live sessions: `meshmaster session ...`, headless `serve` and attach to the window, Tools > Let an assistant connect); MCP server not started (chat-only clients)
+**Status:** phase 1 done (describe, render, skill, docs/ai.md, tested with a spiral-stair run by a fresh agent 2026-11-21); phase 2 done 2026-12-01 (live sessions: `meshmaster session ...`, headless `serve` and attach to the window, Tools > Let an assistant connect); MCP server done 2026-12-01 (`meshmaster-mcp`, optional `mcp` extra)
 
 ## MCP server or skill?
 
@@ -38,7 +38,7 @@ They answer different questions, and both stand on the same foundation, so the p
 ## To build
 - [ ] `render()` off screen, and `Project.describe()`, with tests
 - [ ] `skills/meshmaster/SKILL.md` with a worked example; check it by having an agent build the spiral stair from a one-line request
-- [ ] `meshmaster-mcp` (stdio) with open, new, save, describe, run, render; tests through the MCP client library. Now thin: it can forward to the session socket (`meshmaster/session.py`), which already has all these ops.
+- [x] `meshmaster-mcp` (stdio) with open, new, save, describe, run, render; tests through the MCP client library. Now thin: it can forward to the session socket (`meshmaster/session.py`), which already has all these ops.
 - [x] Attach to the running window: menu toggle, localhost socket with a token, "assistant connected" in the status bar, each `run` one undo step (done as `meshmaster/session.py`, `session_cli.py`, `assistant.py`; headless `session serve` keeps a project open with no window)
 - [ ] `docs/ai.md`: setting up the skill and the server in Claude Code and the Claude desktop app
 

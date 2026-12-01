@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QMainWindow,
     QMenu,
+    QDockWidget,
     QSplitter,
     QStackedWidget,
     QVBoxLayout,
@@ -32,6 +33,7 @@ from PySide6.QtWidgets import (
 )
 
 
+from meshmaster.agent_panel import AgentPanel
 from meshmaster.assistant import Assistant
 from meshmaster.booleans import BooleanWorker
 from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ReducePanel, ShapePanel, TextPanel,
@@ -384,6 +386,16 @@ class MainWindow(QMainWindow):
                                          "You see each change as it happens, and Ctrl+Z undoes it.")
         self.assistant_action.toggled.connect(self.assistant.set_enabled)
         tools.addAction(self.assistant_action)
+        self.agent_panel = AgentPanel(self)
+        self.agent_dock = QDockWidget("Assistant", self)
+        self.agent_dock.setObjectName("assistant dock")
+        self.agent_dock.setWidget(self.agent_panel)
+        self.addDockWidget(Qt.BottomDockWidgetArea, self.agent_dock)
+        self.agent_dock.hide()
+        self.ask_assistant_action = self.agent_dock.toggleViewAction()
+        self.ask_assistant_action.setText("Ask an assistant...")
+        self.ask_assistant_action.setToolTip("Type what you want changed and Claude Code changes the project.")
+        tools.addAction(self.ask_assistant_action)
         scripts = self.menuBar().addMenu("Scripts")
         self.run_script_menu = scripts.addMenu("Run script")
         self.new_script_action = QAction("New script...", self, triggered=lambda c=False: self.edit_script(None))
@@ -884,6 +896,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         if self._resolve_unsaved():
+            self.agent_panel.close_session()
             self.assistant.set_enabled(False)
             self._cancel_boolean()  # only once the window is really closing
             event.accept()

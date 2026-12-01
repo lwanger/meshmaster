@@ -645,6 +645,15 @@ class Project:
         """
         self.select([m for m in self.models if not any(m is x for x in self.selection)])
 
+    @property
+    def undo_steps(self) -> int:
+        """The number of steps undo can take back, so a caller can tell how many a piece of work added.
+
+        Returns:
+            How many undo steps there are right now.
+        """
+        return len(self._undo)
+
     def can_undo(self) -> bool:
         """Say whether there is a step to undo.
 

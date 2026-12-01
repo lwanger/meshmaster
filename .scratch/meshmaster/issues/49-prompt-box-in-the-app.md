@@ -2,7 +2,7 @@
 
 **What to build:** A panel in the window where you type "add four wheels to the hollow box to make it a minecart", and MeshMaster makes the change on the project you are looking at, with an AI doing the work. Each request is one undo step. You see what it did and can ask again.
 
-**Status:** needs-triage (asked 2026-12-01)
+**Status:** option B done 2026-12-01 (Tools > Ask an assistant..., Claude Code as a subprocess: `meshmaster/agent.py`, `agent_panel.py`); option A (Anthropic API with the user's key), image drop and a settings dialog for the assistant settings not started
 
 **Blocked by:** 38 phase 2 (done): the session ops (`run`, `describe`, `render`, `undo`) are the tools the AI uses.
 
@@ -26,3 +26,8 @@ The pieces that already exist: sandboxed `run` as one undo step, `describe()` an
 - Do requests see the user's selection and camera view, or only the project?
 - One conversation per project (follow-ups like "make them bigger"), kept in the file or discarded on close?
 - Can the panel also pick up a photo or sketch (the dog example)? Needs an image paste/drop box and a vision-capable model.
+
+## What was built (option B, 2026-12-01)
+- `agent.py` builds the `claude -p ... --output-format stream-json` command (tools limited to `Bash(meshmaster session:*)` and `Read` of the panel's picture folder; step and spend limits; `--resume` for follow-ups; the system prompt is the skill) and parses its output. `agent_panel.py` is a bottom dock: log, request box, Send/Stop, Undo that (undoes the steps the request added), New conversation.
+- Tested with a stand-in for `claude` that drives the window through real `meshmaster session` commands, and by hand with the real Claude Code (four wheels under a box).
+- Not yet: the assistant settings are only in the settings file; the log does not show the pictures it looked at; a request cannot take a dropped photo; undo does not know about edits the person made in between.

@@ -15,7 +15,7 @@ from meshmaster.project import Project
 NOT_FOR_SCRIPTS = {
     "subscribe", "pick", "shift_pick_plane", "plan_boolean", "finish_boolean", "transform_targets",
     "add_view", "rename_view", "delete_view", "move_view", "next_view_name", "section_plane",
-    "pick_single_triangles", "take_view_requests",
+    "pick_single_triangles", "take_view_requests", "undo_steps",
 }
 
 DOC = Path(__file__).resolve().parent.parent / "docs" / "scripts.md"

@@ -1,0 +1,169 @@
+"""The Assistant panel, with a stand-in for Claude Code that really drives the window through `meshmaster session`."""
+import json
+import subprocess
+import sys
+import textwrap
+import time
+
+import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
+from PySide6.QtWidgets import QMessageBox
+
+from meshmaster import agent, settings
+from meshmaster.project import Project
+
+FAKE = textwrap.dedent('''
+    import json, subprocess, sys, time
+    args = sys.argv[1:]
+    request = args[args.index("-p") + 1]
+    resumed = args[args.index("--resume") + 1] if "--resume" in args else None
+
+    def emit(**data):
+        print(json.dumps(data), flush=True)
+
+    def session(code):
+        run = subprocess.run([sys.executable, "-m", "meshmaster", "session", "--session", "window", "run", "-c", code],
+                             capture_output=True, text=True)
+        return run.stdout + run.stderr
+
+    if "slow" in request:
+        emit(type="assistant", message={"content": [{"type": "text", "text": "Thinking."}]})
+        time.sleep(60)
+    if "crash" in request:
+        print("claude: not signed in", file=sys.stderr)
+        sys.exit(1)
+    emit(type="system", subtype="init")
+    emit(type="assistant", message={"content": [{"type": "text", "text": "ASKED: " + request.replace("\\n", " | ")}]})
+    if resumed:
+        emit(type="assistant", message={"content": [{"type": "text", "text": "RESUMED " + resumed}]})
+    if "minecart" in request:
+        for code in ('project.add_shape("box", name="cart")', 'project.add_shape("cylinder", name="wheel")'):
+            emit(type="assistant", message={"content": [{"type": "tool_use", "name": "Bash", "input": {"command": code}}]})
+            session(code)
+        emit(type="user", message={"content": [{"type": "tool_result", "content": "line 1: boom", "is_error": True}]})
+    emit(type="result", subtype="success", is_error=False, result="Made a minecart.", session_id="fake-1",
+         total_cost_usd=0.05)
+''')
+
+
+@pytest.fixture
+def panel(make_window, qapp, tmp_path, monkeypatch):
+    fake = tmp_path / "fake_claude.py"
+    fake.write_text(FAKE)
+    settings.update(assistant_command=f'"{sys.executable}" "{fake}"', assistant_notice_accepted=True)
+    window = make_window(Project.new())
+    return window.agent_panel
+
+
+def wait_until_done(qapp, panel, seconds=90):
+    deadline = time.time() + seconds
+    while panel.running and time.time() < deadline:
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert not panel.running, "the request did not finish"
+
+
+def ask(qapp, panel, text):
+    panel.box.setPlainText(text)
+    panel.send()
+    wait_until_done(qapp, panel)
+
+
+def test_the_panel_is_hidden_until_asked_for(make_window):
+    window = make_window(Project.new())
+    assert window.agent_dock.isHidden()
+    window.ask_assistant_action.trigger()
+    assert not window.agent_dock.isHidden()
+
+
+def test_a_request_changes_the_window_project_and_one_undo_takes_all_of_it_back(panel, qapp):
+    ask(qapp, panel, "make this into a minecart")
+    names = [m.name for m in panel.window.project.models]
+    assert names == ["cart", "wheel"]
+    text = panel.log.toPlainText()
+    assert "You: make this into a minecart" in text and "Made a minecart." in text
+    assert "project.add_shape" in text and "line 1: boom" in text  # the commands it ran and what failed
+    assert "$0.05" in panel.status.text()
+    assert panel.window.assistant_action.isChecked()  # it turned the connection on itself
+    assert panel.undo_button.isEnabled()
+    panel.undo_that()
+    assert panel.window.project.models == []
+    assert not panel.undo_button.isEnabled()
+
+
+def test_the_closing_words_are_not_shown_twice(panel):
+    panel.show(agent.Event("say", "All done."))
+    panel.show(agent.Event("done", "All done."))
+    assert panel.log.toPlainText().count("All done.") == 1
+
+
+def test_a_follow_up_continues_the_conversation_and_a_new_one_starts_fresh(panel, qapp):
+    ask(qapp, panel, "minecart please")
+    assert panel.session_id == "fake-1"
+    ask(qapp, panel, "now bigger")
+    assert "RESUMED fake-1" in panel.log.toPlainText()
+    panel.new_conversation()
+    assert panel.session_id is None
+    ask(qapp, panel, "again")
+    assert panel.log.toPlainText().count("RESUMED") == 1
+
+
+def test_the_request_names_what_is_selected(panel, qapp):
+    project = panel.window.project
+    project.add_shape("box", name="hollow box")
+    project.select(project.models)
+    panel.window.refresh()
+    ask(qapp, panel, "wheels")
+    assert "Selected in the window: hollow box" in panel.log.toPlainText()
+
+
+def test_enter_sends_and_shift_enter_does_not(panel, qapp):
+    panel.box.setPlainText("hello")
+    QTest.keyClick(panel.box, Qt.Key_Return, Qt.ShiftModifier)
+    assert not panel.running and "\n" in panel.box.toPlainText()
+    panel.box.setPlainText("hello")
+    QTest.keyClick(panel.box, Qt.Key_Return)
+    assert panel.running
+    wait_until_done(qapp, panel)
+
+
+def test_stop_ends_a_slow_request(panel, qapp):
+    panel.box.setPlainText("slow one")
+    panel.send()
+    deadline = time.time() + 30
+    while "Thinking." not in panel.log.toPlainText() and time.time() < deadline:
+        qapp.processEvents()
+        time.sleep(0.01)
+    assert panel.send_button.text() == "Stop"
+    panel._send_or_stop()
+    wait_until_done(qapp, panel, 20)
+    assert "Stopped." in panel.log.toPlainText() and panel.send_button.text() == "Send"
+
+
+def test_a_program_that_fails_shows_why(panel, qapp):
+    ask(qapp, panel, "crash")
+    assert "not signed in" in panel.log.toPlainText()
+    assert panel.send_button.isEnabled() and not panel.running
+
+
+def test_without_claude_code_it_says_how_to_get_it(make_window, monkeypatch):
+    settings.update(assistant_command="")
+    monkeypatch.setattr(agent.shutil, "which", lambda name: None)
+    panel = make_window(Project.new()).agent_panel
+    panel.box.setPlainText("hi")
+    panel.send()
+    assert "Claude Code was not found" in panel.log.toPlainText() and not panel.running
+
+
+def test_the_first_request_asks_before_sending_anything(make_window, monkeypatch, tmp_path):
+    settings.update(assistant_command=f"{sys.executable} -c pass", assistant_notice_accepted=False)
+    panel = make_window(Project.new()).agent_panel
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.No)
+    panel.box.setPlainText("hi")
+    panel.send()
+    assert not panel.running and not settings.get().assistant_notice_accepted
+    monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
+    panel.send()
+    assert settings.get().assistant_notice_accepted
+    panel.close_session()

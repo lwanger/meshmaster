@@ -7,6 +7,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 ### Added
 - Live sessions for AI assistants. `meshmaster session serve` keeps a project open with no window, and `meshmaster session run`, `eval`, `describe`, `render`, `open`, `new`, `save`, `undo`, `redo`, `list` and `stop` drive it one command at a time, so an assistant can change something, look, and adjust. Each `run` is one undo step, and a failed one changes nothing.
 - Tools > Let an assistant connect (or `meshmaster --assistant`) lets an assistant work on the project open in the window: you watch each change, and Ctrl+Z takes back a step. It is off every time MeshMaster starts, listens on this computer only, needs a secret token, and the status bar shows when an assistant is connected.
+- Tools > Ask an assistant... opens a panel where you type what you want changed ("add four wheels to the hollow box to make it a minecart") and Claude Code changes the project in the window while you watch. Undo that takes back a whole request; Stop ends one; follow-ups continue the conversation. It can only run `meshmaster session` commands and read its own pictures, each request has a step and spend limit, and the first one asks before sending anything.
+- `meshmaster-mcp`, an MCP server (install with `pip install "meshmaster[mcp]"`), so chat apps with no shell can drive MeshMaster: run scripts, describe, render pictures, undo, open and save.
+- `meshmaster session help` lists the calls a script can make and searches them.
 - A second case study: an assistant makes a cartoon dog from two photos (`docs/ai_example_louie.md`).
 
 ## [0.3.2] - 2026-11-26

@@ -1,0 +1,118 @@
+"""Asking Claude Code, from the window, to change the open project (no Qt).
+
+The window starts the `claude` command-line program for each request, tells it to work on this window's session
+with `meshmaster session ...` commands, and shows what it says and does. This module builds that command and reads
+what the program prints; the panel that uses it is agent_panel.py.
+
+What the program may do is limited on the command line: it can run `meshmaster session ...` commands and read the
+pictures MeshMaster draws for it, and nothing else (no other commands, no other files). Each request is sent to
+Anthropic through the person's own Claude Code, so the panel asks before the first one."""
+import json
+import os
+import shlex
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+
+SKILL_NAMES = (Path(__file__).resolve().parent / "SKILL.md",  # in an installed copy
+               Path(__file__).resolve().parent.parent / "skills" / "meshmaster" / "SKILL.md")  # in the repository
+
+HEADER = """\
+You are working inside MeshMaster, a 3D mesh editor. The person has a project open in the MeshMaster window and
+has asked you to change it. Everything you do shows up in their window as it happens, and they can press Ctrl+Z.
+
+Work only through shell commands that start with `meshmaster session --session window` (other commands are not
+allowed): `run -c 'code'` or `run work.py` (a script on `project`; one undo step), `eval`, `describe`,
+`render {pictures}/look.png --view iso` and then Read that picture to look at it, `undo`, and `help words` to
+list the calls a script can make (read the help for a call you have not used before). Write pictures only inside
+{pictures}. Do not open, new or save the project, and never use --force: it is the person's own work.
+Keep to small steps, look at the result as you go, and finish with one or two plain sentences saying what you
+changed (or why you could not). Do not ask questions unless the request cannot be done without an answer: pick the
+plainest reading and say which you took.
+
+What follows is the guide to working with MeshMaster. Where it talks about running `meshmaster --run`, use the
+`meshmaster session` commands above instead.
+
+"""
+
+
+def skill_text():
+    """The guide to working with MeshMaster (the assistant skill), without its header block."""
+    for path in SKILL_NAMES:
+        if path.exists():
+            text = path.read_text(encoding="utf-8")
+            return text.split("---", 2)[2].strip() if text.startswith("---") else text
+    return ""
+
+
+def brief(pictures):
+    """The system prompt added to Claude Code for a request. pictures is the folder it may draw pictures in."""
+    return HEADER.format(pictures=pictures) + skill_text()
+
+
+def command_prefix(setting=""):
+    """The words that start Claude Code from the settings text (empty means find `claude` on the PATH), or None
+    when it is not installed."""
+    if setting.strip():
+        return shlex.split(setting, posix=os.name != "nt")
+    found = shutil.which("claude")
+    return [found] if found else None
+
+
+def build_command(prefix, request, pictures, session_id=None, model="", max_turns=30, budget=2.0):
+    """The full command (a list of words) that asks Claude Code for one request.
+
+    session_id continues an earlier conversation, so "make them bigger" has something to refer to."""
+    command = list(prefix) + [
+        "-p", request, "--output-format", "stream-json", "--verbose",
+        "--append-system-prompt", brief(pictures),
+        "--tools", "Bash,Read",
+        "--allowedTools", "Bash(meshmaster session:*)", f"Read({Path(pictures).as_posix()}/**)",
+        "--add-dir", str(pictures),
+        "--max-turns", str(max_turns), "--max-budget-usd", f"{budget:g}"]
+    if model:
+        command += ["--model", model]
+    if session_id:
+        command += ["--resume", session_id]
+    return command
+
+
+@dataclass
+class Event:
+    """One thing the program reported. kind is "say" (words for the person), "do" (a command it ran), "saw" (what
+    that command printed, text is empty unless it failed), "done" (the end: text is its summary) or "failed"."""
+    kind: str
+    text: str = ""
+    session_id: str = ""
+    cost: float = 0.0
+
+
+def _command_text(tool_input):
+    return (tool_input.get("command") or tool_input.get("file_path") or "").strip()
+
+
+def parse_line(line):
+    """The events in one line of the program's output (a JSON object); lines that are not about the conversation
+    give none."""
+    try:
+        data = json.loads(line)
+    except ValueError:
+        return []
+    kind = data.get("type")
+    if kind == "assistant":
+        found = []
+        for block in data["message"].get("content", []):
+            if block.get("type") == "text" and block.get("text", "").strip():
+                found.append(Event("say", block["text"].strip()))
+            elif block.get("type") == "tool_use":
+                found.append(Event("do", _command_text(block.get("input", {}))))
+        return found
+    if kind == "user":
+        blocks = data["message"].get("content", [])
+        return [Event("saw", str(block.get("content", ""))[:600]) for block in blocks
+                if isinstance(block, dict) and block.get("type") == "tool_result" and block.get("is_error")]
+    if kind == "result":
+        failed = data.get("is_error") or data.get("subtype", "success") != "success"
+        return [Event("failed" if failed else "done", data.get("result") or data.get("subtype", ""),
+                      data.get("session_id", ""), float(data.get("total_cost_usd") or 0))]
+    return []

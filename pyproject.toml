@@ -25,6 +25,9 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["meshmaster"]
 
+[tool.hatch.build.targets.wheel.force-include]
+"skills/meshmaster/SKILL.md" = "meshmaster/SKILL.md"
+
 [dependency-groups]
 dev = [
     "pytest",

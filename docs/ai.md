@@ -45,9 +45,32 @@ If both a window and a headless session are running, choose one with `--session 
 
 How it is kept safe: the session listens only on this computer (127.0.0.1, never the network), every request needs a random token stored in a file only you can read (in the `sessions` folder next to your MeshMaster settings), and a `run` is checked like any script. The assistant works with your own rights, so only turn it on for an assistant you trust, and save before you let it loose.
 
-## Not yet
+## Asking from inside MeshMaster
 
-An MCP server for chat-only clients (no shell), and asking for changes from a box inside MeshMaster itself, are later phases (tickets 38 and 49).
+Choose Tools > Ask an assistant... and a panel opens at the bottom of the window. Type what you want ("add four wheels to the hollow box to make it a minecart") and press Enter (Shift+Enter for a new line). MeshMaster starts Claude Code for you, it works on the project in this window, and you watch the changes appear while the panel shows what it says and the commands it runs.
+
+- **Undo that** takes back everything the last request did, however many steps it took. Ctrl+Z also works, one step at a time.
+- **Stop** ends a request in progress (what it already changed stays; use Undo that).
+- A follow-up ("now make them bigger") continues the conversation; **New conversation** starts fresh. If something is selected in the window, the assistant is told.
+- It needs [Claude Code](https://claude.com/claude-code) installed and signed in (the `claude` command). The first request asks before sending anything, because the request and descriptions and pictures of your model go to Anthropic through your Claude Code. It also turns on Tools > Let an assistant connect for you.
+- What it may do is limited: it can run `meshmaster session` commands and read the pictures MeshMaster draws for it, nothing else (no other commands, no other files). Each request has a limit on steps and spend.
+- Settings (in the settings file): `assistant_command` (how to start Claude Code; empty finds `claude`), `assistant_model` (empty uses Claude Code's choice), `assistant_max_turns` (30) and `assistant_budget_usd` (2.0).
+
+## For chat apps with no shell (MCP)
+
+`meshmaster-mcp` is an MCP server (stdio), so an app such as Claude Desktop can drive MeshMaster. Install the extra, `pip install "meshmaster[mcp]"` (in the repository: `uv sync`, which includes it), then register it:
+
+```
+claude mcp add meshmaster -- meshmaster-mcp          # Claude Code
+```
+
+or, in Claude Desktop's `claude_desktop_config.json`:
+
+```
+{"mcpServers": {"meshmaster": {"command": "meshmaster-mcp"}}}
+```
+
+(use the full path to `meshmaster-mcp` if it is not on the PATH of that app). The tools are `run_script`, `evaluate`, `describe_project`, `render_view` (it returns a picture the model can look at), `undo`, `redo`, `open_project`, `new_project`, `save_project`, `script_reference` (list or search the calls a script can make) and `session_info`. It works on the window if one has Tools > Let an assistant connect turned on, else on a headless session already running, else on a project of its own that lasts as long as the chat. `meshmaster-mcp --session window` (or `headless`, a name, a pid) chooses. The same safety rules apply as for scripts.
 
 ## Example
 

@@ -35,6 +35,11 @@ class Settings:
     array_in_group: bool = False            # the Array tool: put the originals and copies in a new group
     section_caps: bool = True               # cap the cut of a section view, so solids do not look hollow
     theme: str = "light"
+    assistant_command: str = ""             # how to start Claude Code for the Assistant panel; empty finds `claude`
+    assistant_model: str = ""               # the model to ask for; empty means Claude Code's own choice
+    assistant_max_turns: int = 30           # most steps (commands run) one request may take
+    assistant_budget_usd: float = 2.0       # most one request may spend
+    assistant_notice_accepted: bool = False  # the person has read that requests go to Anthropic
 
 
 # Keys that may only hold one of a few words.
@@ -50,7 +55,7 @@ MINIMUMS = {
     "size_warning_mb": 0, "boolean_warning_triangles": 0, "shape_segments": 3, "single_triangle_above": 0,
     "key_turn_degrees": 0, "key_pan_pixels": 0, "key_zoom_factor": 0.01, "length_decimals": 0,
     "snap_move": 0.0001, "snap_degrees": 0.01, "snap_scale": 0.001,
-    "angle_decimals": 0,
+    "angle_decimals": 0, "assistant_max_turns": 1, "assistant_budget_usd": 0.01,
 }
 
 

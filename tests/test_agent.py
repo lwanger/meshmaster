@@ -1,0 +1,65 @@
+"""Asking Claude Code to change the open project: the command and what it prints."""
+import json
+
+from meshmaster import agent
+
+
+def test_the_command_limits_what_claude_may_do(tmp_path):
+    command = agent.build_command(["claude"], "add four wheels", tmp_path)
+    assert command[:3] == ["claude", "-p", "add four wheels"]
+    assert command[command.index("--tools") + 1] == "Bash,Read"
+    allowed = command[command.index("--allowedTools") + 1:command.index("--add-dir")]
+    assert allowed == ["Bash(meshmaster session:*)", f"Read({tmp_path.as_posix()}/**)"]
+    assert "--output-format" in command and "stream-json" in command
+
+
+def test_the_brief_says_which_session_and_carries_the_skill(tmp_path):
+    text = agent.brief(tmp_path)
+    assert "--session window" in text and str(tmp_path) in text
+    assert "Working with MeshMaster" in text and "name: meshmaster" not in text
+
+
+def test_a_conversation_is_continued_and_a_model_and_limits_are_passed(tmp_path):
+    command = agent.build_command(["claude"], "make them bigger", tmp_path, session_id="abc", model="sonnet",
+                                  max_turns=7, budget=0.5)
+    assert command[command.index("--resume") + 1] == "abc"
+    assert command[command.index("--model") + 1] == "sonnet"
+    assert command[command.index("--max-turns") + 1] == "7"
+    assert command[command.index("--max-budget-usd") + 1] == "0.5"
+    assert "--resume" not in agent.build_command(["claude"], "x", tmp_path)
+
+
+def test_the_command_prefix_from_the_settings_text():
+    assert agent.command_prefix("python3 -u fake.py") == ["python3", "-u", "fake.py"]
+    assert agent.command_prefix("") == ([agent.shutil.which("claude")] if agent.shutil.which("claude") else None)
+
+
+def line(**data):
+    return json.dumps(data)
+
+
+def test_words_commands_and_failures_are_picked_out_of_the_output():
+    said = line(type="assistant", message={"content": [{"type": "text", "text": "Adding wheels."}]})
+    ran = line(type="assistant", message={"content": [
+        {"type": "tool_use", "name": "Bash", "input": {"command": "meshmaster session run -c 'x'"}}]})
+    bad = line(type="user", message={"content": [
+        {"type": "tool_result", "content": "line 2: unknown shape", "is_error": True}]})
+    fine = line(type="user", message={"content": [{"type": "tool_result", "content": "ok", "is_error": False}]})
+    assert agent.parse_line(said) == [agent.Event("say", "Adding wheels.")]
+    assert agent.parse_line(ran) == [agent.Event("do", "meshmaster session run -c 'x'")]
+    assert agent.parse_line(bad) == [agent.Event("saw", "line 2: unknown shape")]
+    assert agent.parse_line(fine) == []
+
+
+def test_the_result_ends_it_and_carries_the_conversation_id_and_cost():
+    done = line(type="result", subtype="success", is_error=False, result="Added four wheels.",
+                session_id="s1", total_cost_usd=0.12)
+    assert agent.parse_line(done) == [agent.Event("done", "Added four wheels.", "s1", 0.12)]
+    out_of_turns = line(type="result", subtype="error_max_turns", is_error=True, session_id="s1")
+    assert agent.parse_line(out_of_turns)[0].kind == "failed"
+
+
+def test_lines_that_are_not_conversation_are_ignored():
+    assert agent.parse_line(line(type="system", subtype="init")) == []
+    assert agent.parse_line("not json") == []
+    assert agent.parse_line(line(type="stream_event")) == []
