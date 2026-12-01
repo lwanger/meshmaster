@@ -7,11 +7,12 @@ import html
 import os
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QTimer, Signal
-from PySide6.QtWidgets import (QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit, QPushButton, QTextBrowser,
-                               QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox,
+                               QPlainTextEdit, QProgressBar, QPushButton, QTextBrowser, QVBoxLayout, QWidget)
 
 from meshmaster import agent, settings
 
@@ -24,6 +25,8 @@ NOTICE = ("Each request is sent to Anthropic through your own Claude Code, along
           "of your model and the contents of your request. It can only run `meshmaster session` commands and "
           "read the pictures MeshMaster draws for it, and you can undo what it does with Ctrl+Z.\n\nContinue?")
 SHOWN_COMMAND_LINES = 8
+WAITING = "You can type the next request now; it is sent when this one is done."
+MODELS = (("Default model", ""), ("Haiku (fastest)", "haiku"), ("Sonnet", "sonnet"), ("Opus (slowest)", "opus"))
 
 
 class _RequestBox(QPlainTextEdit):
@@ -49,6 +52,11 @@ class AgentPanel(QWidget):
         self._buffer = ""
         self._last_said = ""
         self._process = None
+        self._entries = []  # everything in the log: (text, style, is_detail, full text)
+        self._runs = []  # the scripts it ran: {"request", "code", "failed", "undone"}
+        self._request_number = 0
+        self._request = ""
+        self._started = 0.0
         self._work = tempfile.TemporaryDirectory(prefix="meshmaster-assistant-")
         self._pictures = Path(self._work.name) / "pictures"  # the only place the assistant may read from
         self._pictures.mkdir()
@@ -63,17 +71,43 @@ class AgentPanel(QWidget):
         self.send_button = QPushButton("Send")
         self.undo_button = QPushButton("Undo that")
         self.new_button = QPushButton("New conversation")
+        self.export_button = QPushButton("Export")
+        menu = QMenu(self.export_button)
+        menu.addAction("Conversation...", self._choose_conversation_file)
+        menu.addAction("Script...", self._choose_script_file)
+        self.export_button.setMenu(menu)
+        self.details_box = QCheckBox("Show details")
+        self.details_box.setToolTip("Also show the commands it runs and what they print.")
+        self.model_box = QComboBox()
+        self.model_box.setToolTip("Which Claude model does the work. Smaller ones answer faster and cost less.")
+        self._fill_models()
+        self.busy = QProgressBar()  # a bar that moves back and forth while it works
+        self.busy.setRange(0, 0)
+        self.busy.setTextVisible(False)
+        self.busy.setFixedSize(90, 12)
+        self.busy.hide()
         self.status = QLabel("")
         buttons = QHBoxLayout()
-        for widget in (self.send_button, self.undo_button, self.new_button):
+        for widget in (self.send_button, self.undo_button, self.new_button, self.export_button):
             buttons.addWidget(widget)
         buttons.addStretch(1)
+        buttons.addWidget(self.busy)
         buttons.addWidget(self.status)
+        options = QHBoxLayout()
+        options.addWidget(self.details_box)
+        options.addWidget(self.model_box)
+        options.addStretch(1)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.addWidget(self.log, 1)
         layout.addWidget(self.box)
         layout.addLayout(buttons)
+        layout.addLayout(options)
+        self._clock = QTimer(self)
+        self._clock.setInterval(1000)
+        self._clock.timeout.connect(self._tick)
+        self.details_box.toggled.connect(self._render)
+        self.model_box.currentIndexChanged.connect(self._model_chosen)
         self.box.submitted.connect(self.send)
         self.send_button.clicked.connect(self._send_or_stop)
         self.undo_button.clicked.connect(self.undo_that)
@@ -86,8 +120,20 @@ class AgentPanel(QWidget):
 
     # ---- the log -----------------------------------------------------------------------
 
-    def _add(self, text, style=""):
+    def _add(self, text, style="", detail=False, full=None):
+        """Put a paragraph in the log. detail ones (commands, what they printed) show only when Show details is on."""
+        self._entries.append((text, style, detail, text if full is None else full))
+        if not detail or self.details_box.isChecked():
+            self._paint(text, style)
+
+    def _paint(self, text, style):
         self.log.append(f'<div style="white-space:pre-wrap; {style}">{html.escape(text)}</div>')
+
+    def _render(self, *_):
+        self.log.clear()
+        for text, style, detail, _full in self._entries:
+            if not detail or self.details_box.isChecked():
+                self._paint(text, style)
 
     def _say_you(self, request):
         self._add(f"You: {request}", "margin-top:8px; font-weight:bold")
@@ -100,9 +146,14 @@ class AgentPanel(QWidget):
         elif event.kind == "do":
             lines = event.text.splitlines() or [""]
             shown = lines[:SHOWN_COMMAND_LINES] + (["..."] if len(lines) > SHOWN_COMMAND_LINES else [])
-            self._add("\n".join(shown), "font-family:monospace; color:gray; margin-left:12px")
+            self._add("\n".join(shown), "font-family:monospace; color:gray; margin-left:12px", True, event.text)
+            code = agent.script_code(event.text)
+            if code is not None:
+                self._runs.append({"request": self._request_number, "code": code, "failed": False, "undone": False})
         elif event.kind == "saw":
-            self._add(event.text, "color:#b00020; margin-left:12px")
+            self._add(event.text, "color:#b00020; margin-left:12px", True)
+            if self._runs:
+                self._runs[-1]["failed"] = True
         elif event.kind == "failed":
             if event.text != self._last_said:  # the same words are often already shown as what it said
                 self._add(f"It stopped: {event.text}", "color:#b00020")
@@ -124,7 +175,7 @@ class AgentPanel(QWidget):
     def send(self):
         """Ask for what is in the box."""
         request = self.box.toPlainText().strip()
-        if not request or self.running:
+        if not request or self.running:  # one at a time: what is typed waits in the box
             return
         prefix = agent.command_prefix(settings.get().assistant_command)
         if prefix is None:
@@ -136,6 +187,8 @@ class AgentPanel(QWidget):
             settings.update(assistant_notice_accepted=True)
         self.window.assistant_action.setChecked(True)  # the request works through the session
         self.box.clear()
+        self._request_number += 1
+        self._request = request
         self._say_you(request)
         config = settings.get()
         command = agent.build_command(prefix, self._brief, self._pictures,
@@ -158,6 +211,7 @@ class AgentPanel(QWidget):
         process.finished.connect(self._finished)
         process.errorOccurred.connect(self._errored)
         self._process = process
+        self._started = time.monotonic()
         self._show_running(True)
         process.start()
 
@@ -186,7 +240,8 @@ class AgentPanel(QWidget):
                 self.session_id = event.session_id
             self.show(event)
             if event.kind in ("done", "failed") and event.cost:
-                self.status.setText(f"{event.kind}: ${event.cost:.2f}")
+                took = f", {event.turns} steps, {event.seconds:.0f} s" if event.turns else ""
+                self.status.setText(f"{event.kind}: ${event.cost:.2f}{took}")
 
     def _finished(self, code, _status):
         if self._buffer.strip():
@@ -210,13 +265,21 @@ class AgentPanel(QWidget):
 
     def _show_running(self, running):
         self.send_button.setText("Stop" if running else "Send")
-        self.box.setEnabled(not running)
+        self.box.setPlaceholderText(WAITING if running else PLACEHOLDER)
         self.new_button.setEnabled(not running)
+        self.model_box.setEnabled(not running)
+        self.busy.setVisible(running)
         if running:
-            self.status.setText("Working...")
+            self._clock.start()
+            self._tick()
             self.undo_button.setEnabled(False)
-        elif self.status.text() == "Working...":
-            self.status.setText("")
+        else:
+            self._clock.stop()
+            if self.status.text().startswith("Working"):
+                self.status.setText("")
+
+    def _tick(self):
+        self.status.setText(f"Working... {time.monotonic() - self._started:.0f} s")
 
     def stop(self):
         """End the request in progress. What it has already changed stays; Undo that takes it back."""
@@ -238,6 +301,9 @@ class AgentPanel(QWidget):
         for _ in range(count):
             project.undo()
         self._steps_before = project.undo_steps
+        for run in self._runs:
+            if run["request"] == self._request_number:
+                run["undone"] = True
         self.undo_button.setEnabled(False)
         self._add(f"Undone ({count} step{'s' if count != 1 else ''}).", "color:gray")
         self.window.refresh()
@@ -246,6 +312,59 @@ class AgentPanel(QWidget):
         """Forget the conversation, so the next request starts fresh."""
         self.session_id = None
         self._add("New conversation.", "color:gray; margin-top:8px")
+
+    # ---- the model and the exports ---------------------------------------------------------
+
+    def _fill_models(self):
+        chosen = settings.get().assistant_model
+        self.model_box.blockSignals(True)
+        self.model_box.clear()
+        for label, value in MODELS:
+            self.model_box.addItem(label, value)
+        if chosen and self.model_box.findData(chosen) < 0:
+            self.model_box.addItem(chosen, chosen)  # one named in the settings file
+        self.model_box.setCurrentIndex(self.model_box.findData(chosen))
+        self.model_box.blockSignals(False)
+
+    def _model_chosen(self, _index):
+        settings.update(assistant_model=self.model_box.currentData() or "")
+
+    def _choose_conversation_file(self):
+        name, _ = QFileDialog.getSaveFileName(self, "Export conversation", "conversation.txt", "Text (*.txt)")
+        if name:
+            self.export_conversation(name)
+
+    def _choose_script_file(self):
+        name, _ = QFileDialog.getSaveFileName(self, "Export script", "assistant_steps.py", "Python (*.py)")
+        if name:
+            self.export_script(name)
+
+    def export_conversation(self, path):
+        """Write the whole conversation, commands and all, as text."""
+        parts = [full for _text, _style, _detail, full in self._entries]
+        Path(path).write_text("\n\n".join(parts) + "\n", encoding="utf-8")
+
+    def export_script(self, path):
+        """Write the steps that changed the project as one script: failed steps (which changed nothing) and steps
+        taken back with Undo that are left out."""
+        lines = ["# Steps the MeshMaster assistant ran, in order. Each block was one undo step.",
+                 "# Each starts from the project as the one before left it.", ""]
+        last = None
+        requests = {}
+        number = 0
+        for text, _style, _detail, _full in self._entries:
+            if text.startswith("You: "):
+                number += 1
+                requests[number] = text[5:]
+        for run in self._runs:
+            if run["failed"] or run["undone"]:
+                continue
+            if run["request"] != last:
+                last = run["request"]
+                asked = requests.get(last, "").replace("\n", " ")
+                lines += [f"# Request: {asked}", ""]
+            lines += [run["code"].rstrip(), ""]
+        Path(path).write_text("\n".join(lines), encoding="utf-8")
 
     def close_session(self):
         """Stop anything running (the window is closing)."""

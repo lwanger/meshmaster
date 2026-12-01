@@ -98,3 +98,21 @@ def test_the_assistant_may_also_run_the_launcher_by_its_full_path(tmp_path):
     assert "Bash(meshmaster session:*)" in allowed
     text = agent.brief(tmp_path, launcher=launcher)
     assert f"{agent.shell_path(launcher)} session --session window" in text
+
+
+def test_the_code_of_a_run_command_is_found_in_what_the_assistant_typed():
+    code = 'project.add_shape("box", name="cart")'
+    assert agent.script_code(f"meshmaster session --session window run -c '{code}'") == code
+    assert agent.script_code(f'/c/Temp/bin/meshmaster session --session window run -c "x = 1"') == "x = 1"
+    heredoc = "meshmaster session --session window run - <<'EOF'\nx = 1\ny = 2\nEOF"
+    assert agent.script_code(heredoc) == "x = 1\ny = 2"
+    assert agent.script_code("meshmaster session --session window describe") is None
+    assert agent.script_code("meshmaster session --session window eval 'len(project.models)'") is None
+    assert agent.script_code("ls -la") is None
+
+
+def test_the_end_report_carries_the_time_and_the_steps():
+    line = json.dumps({"type": "result", "subtype": "success", "result": "ok", "session_id": "s",
+                       "total_cost_usd": 0.1, "duration_ms": 41500, "num_turns": 7})
+    [event] = agent.parse_line(line)
+    assert event.seconds == 41.5 and event.turns == 7

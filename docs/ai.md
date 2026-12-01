@@ -52,6 +52,10 @@ Click the speech-bubble button in the tool column (below Add text), the **Enter 
 - **Undo that** takes back everything the last request did, however many steps it took. Ctrl+Z also works, one step at a time.
 - **Stop** ends a request in progress (what it already changed stays; use Undo that).
 - A follow-up ("now make them bigger") continues the conversation; **New conversation** starts fresh. If something is selected in the window, the assistant is told.
+- You can type the next request while the assistant is working; it is sent when you press Send after the current one finishes. A moving bar and a running clock show that it is working, and the end shows the cost, the number of steps and the time taken.
+- **Show details** (below the box) also shows the commands it runs and what they print. Off, you see only what it says.
+- The model list picks which Claude model does the work. Smaller models (Haiku) answer faster and cost less; larger ones (Opus) handle harder shapes. Most of the wait is the model thinking between steps, so the model matters more than anything else.
+- **Export** saves the conversation (with every command) as text, or the steps that worked as one script you can run again (steps that failed or that you undid are left out).
 - It needs [Claude Code](https://claude.com/claude-code) installed and signed in (the `claude` command). The first request asks before sending anything, because the request and descriptions and pictures of your model go to Anthropic through your Claude Code. It also turns on Tools > Let an assistant connect for you.
 - What it may do is limited: it can run `meshmaster session` commands and read the pictures MeshMaster draws for it, nothing else (no other commands, no other files). Each request has a limit on steps and spend.
 - Settings (in the settings file): `assistant_command` (how to start Claude Code; empty finds `claude`), `assistant_model` (empty uses Claude Code's choice), `assistant_max_turns` (30) and `assistant_budget_usd` (2.0).

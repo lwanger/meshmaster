@@ -9,6 +9,7 @@ pictures MeshMaster draws for it, and nothing else (no other commands, no other 
 Anthropic through the person's own Claude Code, so the panel asks before the first one."""
 import json
 import os
+import re
 import shlex
 import shutil
 from dataclasses import dataclass
@@ -122,6 +123,8 @@ class Event:
     text: str = ""
     session_id: str = ""
     cost: float = 0.0
+    seconds: float = 0.0
+    turns: int = 0
 
 
 def _command_text(tool_input):
@@ -151,5 +154,24 @@ def parse_line(line):
     if kind == "result":
         failed = data.get("is_error") or data.get("subtype", "success") != "success"
         return [Event("failed" if failed else "done", data.get("result") or data.get("subtype", ""),
-                      data.get("session_id", ""), float(data.get("total_cost_usd") or 0))]
+                      data.get("session_id", ""), float(data.get("total_cost_usd") or 0),
+                      float(data.get("duration_ms") or 0) / 1000, int(data.get("num_turns") or 0))]
     return []
+
+
+def script_code(command):
+    """The script a `meshmaster session ... run` command ran (given with -c or as a here-document), or None for
+    any other command."""
+    heredoc = re.search(r"<<-?\s*['\"]?(\w+)['\"]?[ \t]*\n(.*?)\n\1[ \t]*$", command, re.S)
+    try:
+        words = shlex.split(command.split("\n", 1)[0] if heredoc else command)
+    except ValueError:
+        return None
+    if len(words) < 4 or Path(words[0]).name not in ("meshmaster", "meshmaster.cmd") or words[1] != "session":
+        return None
+    if "run" not in words:
+        return None
+    rest = words[words.index("run") + 1:]
+    if "-c" in rest and rest.index("-c") + 1 < len(rest):
+        return rest[rest.index("-c") + 1]
+    return heredoc.group(2) if heredoc else None

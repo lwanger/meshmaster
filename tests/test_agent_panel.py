@@ -22,6 +22,10 @@ FAKE = textwrap.dedent('''
     def emit(**data):
         print(json.dumps(data), flush=True)
 
+    def command(code):
+        import shlex
+        return "meshmaster session --session window run -c " + shlex.quote(code)
+
     def session(code):
         run = subprocess.run([sys.executable, "-m", "meshmaster", "session", "--session", "window", "run", "-c", code],
                              capture_output=True, text=True)
@@ -46,7 +50,7 @@ FAKE = textwrap.dedent('''
         emit(type="assistant", message={"content": [{"type": "text", "text": "RESUMED " + resumed}]})
     if "minecart" in request:
         for code in ('project.add_shape("box", name="cart")', 'project.add_shape("cylinder", name="wheel")'):
-            emit(type="assistant", message={"content": [{"type": "tool_use", "name": "Bash", "input": {"command": code}}]})
+            emit(type="assistant", message={"content": [{"type": "tool_use", "name": "Bash", "input": {"command": command(code)}}]})
             session(code)
         emit(type="user", message={"content": [{"type": "tool_result", "content": "line 1: boom", "is_error": True}]})
     emit(type="result", subtype="success", is_error=False, result="Made a minecart.", session_id="fake-1",
@@ -85,6 +89,7 @@ def test_the_panel_is_hidden_until_asked_for(make_window):
 
 
 def test_a_request_changes_the_window_project_and_one_undo_takes_all_of_it_back(panel, qapp):
+    panel.details_box.setChecked(True)
     ask(qapp, panel, "make this into a minecart")
     names = [m.name for m in panel.window.project.models]
     assert names == ["cart", "wheel"]
@@ -199,3 +204,82 @@ def test_the_first_request_asks_before_sending_anything(make_window, monkeypatch
     panel.send()
     assert settings.get().assistant_notice_accepted
     panel.close_session()
+
+
+def test_the_box_takes_typing_while_it_works_but_will_not_send_until_it_is_done(panel, qapp):
+    panel.box.setPlainText("slow one")
+    panel.send()
+    assert panel.box.isEnabled()
+    panel.box.setPlainText("next thing")
+    panel.send()  # refused: still working
+    QTest.keyClick(panel.box, Qt.Key_Return)
+    assert panel.box.toPlainText() == "next thing"
+    assert panel.log.toPlainText().count("You:") == 1
+    panel._send_or_stop()  # Stop
+    wait_until_done(qapp, panel, 20)
+    assert panel.box.toPlainText() == "next thing"
+    panel.send()
+    assert panel.running
+    panel.stop()
+    wait_until_done(qapp, panel, 20)
+
+
+def test_something_shows_that_it_is_working(panel, qapp):
+    assert panel.busy.isHidden()
+    panel.box.setPlainText("slow one")
+    panel.send()
+    assert not panel.busy.isHidden()
+    panel.stop()
+    wait_until_done(qapp, panel, 20)
+    assert panel.busy.isHidden()
+
+
+def test_the_commands_are_shown_only_when_details_are_on(panel, qapp):
+    ask(qapp, panel, "make this into a minecart")
+    quiet = panel.log.toPlainText()
+    assert "Made a minecart." in quiet and "project.add_shape" not in quiet and "boom" not in quiet
+    panel.details_box.setChecked(True)
+    loud = panel.log.toPlainText()
+    assert "project.add_shape" in loud and "line 1: boom" in loud and "Made a minecart." in loud
+    panel.details_box.setChecked(False)
+    assert "project.add_shape" not in panel.log.toPlainText()
+
+
+def test_the_conversation_can_be_saved_with_every_detail(panel, qapp, tmp_path):
+    ask(qapp, panel, "make this into a minecart")
+    target = tmp_path / "chat.txt"
+    panel.export_conversation(target)
+    text = target.read_text(encoding="utf-8")
+    assert "You: make this into a minecart" in text and "Made a minecart." in text
+    assert 'project.add_shape("box", name="cart")' in text and "line 1: boom" in text
+
+
+def test_the_script_has_the_steps_that_worked_and_not_the_failed_or_undone_ones(panel, qapp, tmp_path):
+    ask(qapp, panel, "make this into a minecart")
+    target = tmp_path / "steps.py"
+    panel.export_script(target)
+    text = target.read_text(encoding="utf-8")
+    assert 'name="cart"' in text and "make this into a minecart" in text
+    assert 'name="wheel"' not in text  # the step that failed changed nothing
+    panel.undo_that()
+    panel.export_script(target)
+    assert 'name="cart"' not in target.read_text(encoding="utf-8")
+
+
+def test_the_model_can_be_chosen_in_the_panel(panel, qapp):
+    assert panel.model_box.currentData() == ""
+    index = panel.model_box.findData("haiku")
+    panel.model_box.setCurrentIndex(index)
+    assert settings.get().assistant_model == "haiku"
+    settings.update(assistant_model="claude-sonnet-4-5")  # a model named in the settings file is kept
+    window = panel.window
+    other = type(panel)(window)
+    assert other.model_box.currentData() == "claude-sonnet-4-5"
+    other.close_session()
+
+
+def test_the_end_shows_how_long_and_how_many_steps(panel):
+    panel.show(agent.Event("done", "ok"))
+    panel._handle('{"type": "result", "subtype": "success", "result": "x", "total_cost_usd": 0.05, '
+                  '"duration_ms": 41500, "num_turns": 7}')
+    assert "7 steps" in panel.status.text() and "42 s" in panel.status.text() and "$0.05" in panel.status.text()
