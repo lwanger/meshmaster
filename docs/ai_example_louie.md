@@ -1,0 +1,40 @@
+# Example: an AI makes a cartoon model of a dog from photos
+
+The prompt came with two photos, and the assistant (Claude) had to turn a real dog into a small, printable cartoon. It wrote a MeshMaster script, ran it from the command line, looked at its own renders from several sides and adjusted before handing it over. Another example, [an AI designs a bicycle](ai_example.md), shows how a follow-up request changes a model. To set up your own assistant, see [Working with an AI](ai.md).
+
+All files are in [examples/ai-louie](../examples/ai-louie).
+
+## The prompt
+
+> Here are two pictures of my dog Louie. Use Meshmaster to make a cute, cartoony 3D model of Louie for me to 3D print.
+
+| Photo 1 | Photo 2 |
+| --- | --- |
+| ![Louie, front](../examples/ai-louie/louie-photo-1.jpg) | ![Louie, looking up](../examples/ai-louie/louie-photo-2.jpg) |
+
+## What the assistant did
+
+- **Read the photos for what makes him Louie:** a black lab with a big head, floppy ears, brown eyes, a broad muzzle and a collar with a tag. It simplified these into cartoon shapes: a big round head, large eyes, long hanging ears.
+- **Built it from stretched spheres.** Each part (body, chest, head, muzzle, nose, ears, legs, paws, tail, collar, tag) is a sphere resized to a different length, width and height, then joined with a union into one closed model. A small helper in the script makes each one.
+- **Made it printable.** He sits on a thin oval base so he stands flat on the print bed, and every part overlaps its neighbors so nothing floats.
+- **Checked its work with renders.** `project.describe()` confirms one closed model with its size and volume, and `project.render()` drew it from the front, sides and above. A few details changed after looking: the first eyes were hidden inside the head, so they were moved out and made bigger.
+
+![Louie](../examples/ai-louie/louie-iso.png)
+
+![Louie from four sides](../examples/ai-louie/louie-views.png)
+
+## The result
+
+[louie.py](../examples/ai-louie/louie.py) is the script, and the model is [louie.stl](../examples/ai-louie/louie.stl) (also [louie.meshmaster](../examples/ai-louie/louie.meshmaster)). It is about 62 x 47 x 63 mm, one solid, in one color.
+
+To rebuild it, from the `examples/ai-louie` folder:
+
+```
+meshmaster --run louie.py --save louie.stl --save louie.meshmaster --quit
+```
+
+## Limits
+
+- It is one color, so the black coat, brown eyes and blue collar come from the filament you pick, or from paint.
+- The collar and tag are thin features and may print faintly at this size.
+- This is the first result. Further changes (a longer muzzle, a head tilt, an open mouth) were each a small edit to the script and a rerun.

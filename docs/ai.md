@@ -25,7 +25,7 @@ Working on the project open in the window (watching each change, Ctrl+Z to undo)
 
 ## Example
 
-[An AI designs a bicycle](ai_example.md) shows a real session: the prompts, the two versions of the model, and what the assistant changed.
+Two real sessions: [an AI designs a bicycle](ai_example.md) (two prompts, two versions) and [an AI makes a cartoon dog from photos](ai_example_louie.md).
 
 ## Safety
 

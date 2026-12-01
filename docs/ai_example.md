@@ -1,6 +1,6 @@
 # Example: an AI designs a bicycle
 
-This is a real session, start to finish: two prompts, two versions of one model. The assistant (Claude) wrote a MeshMaster script, ran it from the command line, looked at its own renders and fixed what it saw. No window was open and nothing was modeled by hand. To set up your own assistant, see [Working with an AI](ai.md); the calls it used are in [Scripts](scripts.md).
+This is a real session, start to finish: two prompts, two versions of one model. The assistant (Claude) wrote a MeshMaster script, ran it from the command line, looked at its own renders and fixed what it saw. No window was open and nothing was modeled by hand. To set up your own assistant, see [Working with an AI](ai.md); another example, [a cartoon dog from photos](ai_example_louie.md), starts from pictures; the calls it used are in [Scripts](scripts.md).
 
 All files are in [examples/ai-bicycle](../examples/ai-bicycle).
 
