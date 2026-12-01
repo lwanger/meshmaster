@@ -54,7 +54,7 @@ class AgentPanel(QWidget):
         self._pictures.mkdir()
         self._shims = agent.write_shims(Path(self._work.name) / "bin")  # a `meshmaster` command that always works
         self._brief = Path(self._work.name) / "brief.md"
-        self._brief.write_text(agent.brief(self._pictures), encoding="utf-8")
+        self._brief.write_text(agent.brief(self._pictures, launcher=self._shims / "meshmaster"), encoding="utf-8")
         self.log = QTextBrowser()
         self.log.setPlaceholderText("What you ask and what the assistant does appears here.")
         self.box = _RequestBox()
@@ -140,7 +140,8 @@ class AgentPanel(QWidget):
         config = settings.get()
         command = agent.build_command(prefix, self._brief, self._pictures,
                                       session_id=self.session_id, model=config.assistant_model,
-                                      max_turns=config.assistant_max_turns, budget=config.assistant_budget_usd)
+                                      max_turns=config.assistant_max_turns, budget=config.assistant_budget_usd,
+                                      launcher=self._shims / "meshmaster")
         self._steps_before = self.window.project.undo_steps
         self._buffer = ""
         process = QProcess(self)

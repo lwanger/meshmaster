@@ -45,9 +45,25 @@ def skill_text():
     return ""
 
 
-def brief(pictures):
-    """The system prompt added to Claude Code for a request. pictures is the folder it may draw pictures in."""
-    return HEADER.format(pictures=pictures) + skill_text()
+def shell_path(path):
+    """A path the way bash spells it (Git Bash on Windows writes C:\\a\\b as /c/a/b)."""
+    text = str(path)
+    if len(text) > 2 and text[1] == ":":
+        text = text.replace("\\", "/")
+    if len(text) > 2 and text[1] == ":" and text[2] == "/":
+        text = "/" + text[0].lower() + text[2:]
+    return text
+
+
+def brief(pictures, launcher=None):
+    """The system prompt added to Claude Code for a request. pictures is the folder it may draw pictures in;
+    launcher is the `meshmaster` script to fall back on when the shell cannot find the command by name."""
+    text = HEADER.format(pictures=pictures)
+    if launcher:
+        text += (f"If the shell says `meshmaster: command not found`, start the same commands with the full path "
+                 f"instead: `{shell_path(launcher)} session --session window describe`. Do not search for the "
+                 f"program or try other launchers.\n\n")
+    return text + skill_text()
 
 
 def write_shims(folder):
@@ -75,7 +91,7 @@ def command_prefix(setting=""):
     return [found] if found else None
 
 
-def build_command(prefix, brief_file, pictures, session_id=None, model="", max_turns=30, budget=2.0):
+def build_command(prefix, brief_file, pictures, session_id=None, model="", max_turns=30, budget=2.0, launcher=None):
     """The full command (a list of words) that asks Claude Code for one request.
 
     The request itself is sent on standard input and the instructions are read from brief_file, so the command
@@ -88,6 +104,9 @@ def build_command(prefix, brief_file, pictures, session_id=None, model="", max_t
         "--allowedTools", "Bash(meshmaster session:*)", f"Read({Path(pictures).as_posix()}/**)",
         "--add-dir", str(pictures),
         "--max-turns", str(max_turns), "--max-budget-usd", f"{budget:g}"]
+    if launcher:
+        at = command.index("--add-dir")
+        command[at:at] = [f"Bash({shell_path(launcher)} session:*)"]
     if model:
         command += ["--model", model]
     if session_id:

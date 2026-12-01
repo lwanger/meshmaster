@@ -83,3 +83,18 @@ def test_the_meshmaster_command_is_made_for_the_assistant_whatever_the_path_hold
                                 env={"PATH": "/usr/bin:/bin", "MESHMASTER_SETTINGS": str(tmp_path / "s.json"),
                                      "HOME": str(tmp_path)})
         assert result.returncode == 0 and "No MeshMaster session is running" in result.stdout, result.stderr
+
+
+def test_the_shell_path_of_a_windows_folder_is_the_git_bash_form():
+    assert agent.shell_path(r"C:\Users\len_w\Temp\bin\meshmaster") == "/c/Users/len_w/Temp/bin/meshmaster"
+    assert agent.shell_path("/tmp/x/bin") == "/tmp/x/bin"
+
+
+def test_the_assistant_may_also_run_the_launcher_by_its_full_path(tmp_path):
+    launcher = tmp_path / "bin" / "meshmaster"
+    command = agent.build_command(["claude"], tmp_path / "b.md", tmp_path, launcher=launcher)
+    allowed = command[command.index("--allowedTools") + 1:command.index("--add-dir")]
+    assert f"Bash({agent.shell_path(launcher)} session:*)" in allowed
+    assert "Bash(meshmaster session:*)" in allowed
+    text = agent.brief(tmp_path, launcher=launcher)
+    assert f"{agent.shell_path(launcher)} session --session window" in text
