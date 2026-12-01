@@ -48,6 +48,16 @@ FAKE = textwrap.dedent('''
     emit(type="assistant", message={"content": [{"type": "text", "text": "ASKED: " + request.replace("\\n", " | ")}]})
     if resumed:
         emit(type="assistant", message={"content": [{"type": "text", "text": "RESUMED " + resumed}]})
+    if "bigscript" in request:
+        import tempfile
+        path = tempfile.mkdtemp() + "/step.py"
+        code = 'project.add_shape("box", name="long")\\nproject.add_shape("cylinder", name="longer")\\n'
+        emit(type="assistant", message={"content": [{"type": "tool_use", "id": "w", "name": "Write",
+                                                     "input": {"file_path": path, "content": code}}]})
+        open(path, "w").write(code)
+        emit(type="assistant", message={"content": [{"type": "tool_use", "id": "r", "name": "Bash", "input": {
+            "command": "meshmaster session --session window run " + path}}]})
+        subprocess.run([sys.executable, "-m", "meshmaster", "session", "--session", "window", "run", path])
     if "minecart" in request:
         for code in ('project.add_shape("box", name="cart")', 'project.add_shape("cylinder", name="wheel")'):
             emit(type="assistant", message={"content": [{"type": "tool_use", "name": "Bash", "input": {"command": command(code)}}]})
@@ -245,13 +255,47 @@ def test_the_commands_are_shown_only_when_details_are_on(panel, qapp):
     assert "project.add_shape" not in panel.log.toPlainText()
 
 
-def test_the_conversation_can_be_saved_with_every_detail(panel, qapp, tmp_path):
+def test_the_conversation_can_be_saved_and_the_details_follow_the_checkbox(panel, qapp, tmp_path):
     ask(qapp, panel, "make this into a minecart")
     target = tmp_path / "chat.txt"
     panel.export_conversation(target)
     text = target.read_text(encoding="utf-8")
     assert "You: make this into a minecart" in text and "Made a minecart." in text
-    assert 'project.add_shape("box", name="cart")' in text and "line 1: boom" in text
+    assert "project.add_shape" not in text and "boom" not in text
+    panel.details_box.setChecked(True)
+    panel.export_conversation(target)
+    text = target.read_text(encoding="utf-8")
+    assert 'project.add_shape("cylinder"' in text and "line 1: boom" in text
+
+
+def test_the_conversation_can_be_saved_as_markdown_or_html(panel, qapp, tmp_path):
+    ask(qapp, panel, "make this into a minecart")
+    panel.details_box.setChecked(True)
+    panel.export_conversation(tmp_path / "chat.md")
+    md = (tmp_path / "chat.md").read_text(encoding="utf-8")
+    assert "**You:** make this into a minecart" in md and "Made a minecart." in md
+    assert "```" in md and "project.add_shape" in md
+    panel.export_conversation(tmp_path / "chat.html")
+    page = (tmp_path / "chat.html").read_text(encoding="utf-8")
+    assert page.lstrip().lower().startswith("<!doctype html>") and "make this into a minecart" in page
+    assert "&quot;cart&quot;" in page or "&#x27;cart&#x27;" in page or "cart" in page
+
+
+def test_a_script_the_assistant_wrote_to_a_file_and_ran_is_in_the_script_export(panel, qapp, tmp_path):
+    ask(qapp, panel, "bigscript")
+    assert [m.name for m in panel.window.project.models] == ["long", "longer"]
+    panel.export_script(tmp_path / "s.py")
+    text = (tmp_path / "s.py").read_text(encoding="utf-8")
+    assert 'name="long"' in text and 'name="longer"' in text
+
+
+def test_an_error_marks_the_command_it_belongs_to(panel, tmp_path):
+    panel.show(agent.Event("do", "meshmaster session --session window run -c 'a = 1'", ref="a"))
+    panel.show(agent.Event("do", "meshmaster session --session window run -c 'b = 2'", ref="b"))
+    panel.show(agent.Event("saw", "boom", ref="a"))
+    panel.export_script(tmp_path / "s.py")
+    text = (tmp_path / "s.py").read_text(encoding="utf-8")
+    assert "b = 2" in text and "a = 1" not in text
 
 
 def test_the_script_has_the_steps_that_worked_and_not_the_failed_or_undone_ones(panel, qapp, tmp_path):
@@ -267,10 +311,10 @@ def test_the_script_has_the_steps_that_worked_and_not_the_failed_or_undone_ones(
 
 
 def test_the_model_can_be_chosen_in_the_panel(panel, qapp):
-    assert panel.model_box.currentData() == ""
-    index = panel.model_box.findData("haiku")
+    assert panel.model_box.currentData() == "haiku"  # the fast one is the default
+    index = panel.model_box.findData("sonnet")
     panel.model_box.setCurrentIndex(index)
-    assert settings.get().assistant_model == "haiku"
+    assert settings.get().assistant_model == "sonnet"
     settings.update(assistant_model="claude-sonnet-4-5")  # a model named in the settings file is kept
     window = panel.window
     other = type(panel)(window)

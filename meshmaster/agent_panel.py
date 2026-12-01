@@ -26,7 +26,7 @@ NOTICE = ("Each request is sent to Anthropic through your own Claude Code, along
           "read the pictures MeshMaster draws for it, and you can undo what it does with Ctrl+Z.\n\nContinue?")
 SHOWN_COMMAND_LINES = 8
 WAITING = "You can type the next request now; it is sent when this one is done."
-MODELS = (("Default model", ""), ("Haiku (fastest)", "haiku"), ("Sonnet", "sonnet"), ("Opus (slowest)", "opus"))
+MODELS = (("Haiku (fastest)", "haiku"), ("Sonnet", "sonnet"), ("Opus (slowest)", "opus"), ("Claude Code's choice", ""))
 
 
 class _RequestBox(QPlainTextEdit):
@@ -52,7 +52,7 @@ class AgentPanel(QWidget):
         self._buffer = ""
         self._last_said = ""
         self._process = None
-        self._entries = []  # everything in the log: (text, style, is_detail, full text)
+        self._entries = []  # everything in the log: (text, style, is_detail, full text, kind)
         self._runs = []  # the scripts it ran: {"request", "code", "failed", "undone"}
         self._request_number = 0
         self._request = ""
@@ -60,9 +60,12 @@ class AgentPanel(QWidget):
         self._work = tempfile.TemporaryDirectory(prefix="meshmaster-assistant-")
         self._pictures = Path(self._work.name) / "pictures"  # the only place the assistant may read from
         self._pictures.mkdir()
+        self._scripts = Path(self._work.name) / "scripts"  # the only place the assistant may write to
+        self._scripts.mkdir()
+        self._files = {}  # scripts it wrote, by file name
         self._shims = agent.write_shims(Path(self._work.name) / "bin")  # a `meshmaster` command that always works
         self._brief = Path(self._work.name) / "brief.md"
-        self._brief.write_text(agent.brief(self._pictures, launcher=self._shims / "meshmaster"), encoding="utf-8")
+        self._brief.write_text(agent.brief(self._pictures, launcher=self._shims / "meshmaster", scripts=self._scripts), encoding="utf-8")
         self.log = QTextBrowser()
         self.log.setPlaceholderText("What you ask and what the assistant does appears here.")
         self.box = _RequestBox()
@@ -120,9 +123,10 @@ class AgentPanel(QWidget):
 
     # ---- the log -----------------------------------------------------------------------
 
-    def _add(self, text, style="", detail=False, full=None):
-        """Put a paragraph in the log. detail ones (commands, what they printed) show only when Show details is on."""
-        self._entries.append((text, style, detail, text if full is None else full))
+    def _add(self, text, style="", detail=False, full=None, kind="say"):
+        """Put a paragraph in the log. detail ones (commands, what they printed) show only when Show details is on.
+        kind is "you", "say", "command" or "error" (for the exports)."""
+        self._entries.append((text, style, detail, text if full is None else full, kind))
         if not detail or self.details_box.isChecked():
             self._paint(text, style)
 
@@ -131,12 +135,12 @@ class AgentPanel(QWidget):
 
     def _render(self, *_):
         self.log.clear()
-        for text, style, detail, _full in self._entries:
+        for text, style, detail, _full, _kind in self._entries:
             if not detail or self.details_box.isChecked():
                 self._paint(text, style)
 
     def _say_you(self, request):
-        self._add(f"You: {request}", "margin-top:8px; font-weight:bold")
+        self._add(f"You: {request}", "margin-top:8px; font-weight:bold", kind="you")
 
     def show(self, event):
         """Put one event from the assistant in the log."""
@@ -146,14 +150,20 @@ class AgentPanel(QWidget):
         elif event.kind == "do":
             lines = event.text.splitlines() or [""]
             shown = lines[:SHOWN_COMMAND_LINES] + (["..."] if len(lines) > SHOWN_COMMAND_LINES else [])
-            self._add("\n".join(shown), "font-family:monospace; color:gray; margin-left:12px", True, event.text)
-            code = agent.script_code(event.text)
+            self._add("\n".join(shown), "font-family:monospace; color:gray; margin-left:12px", True, event.text, "command")
+            code = agent.script_code(event.text, self._files)
             if code is not None:
-                self._runs.append({"request": self._request_number, "code": code, "failed": False, "undone": False})
+                self._runs.append({"request": self._request_number, "code": code, "failed": False, "undone": False,
+                                   "ref": event.ref})
+        elif event.kind == "write":
+            self._files[Path(event.text.replace("\\", "/")).name] = event.content
+            self._add(f"Wrote {Path(event.text.replace(chr(92), '/')).name}:\n{event.content}",
+                      "font-family:monospace; color:gray; margin-left:12px", True, kind="command")
         elif event.kind == "saw":
-            self._add(event.text, "color:#b00020; margin-left:12px", True)
-            if self._runs:
-                self._runs[-1]["failed"] = True
+            self._add(event.text, "color:#b00020; margin-left:12px", True, kind="error")
+            mine = [run for run in self._runs if event.ref and run["ref"] == event.ref] or self._runs[-1:]
+            for run in mine:
+                run["failed"] = True
         elif event.kind == "failed":
             if event.text != self._last_said:  # the same words are often already shown as what it said
                 self._add(f"It stopped: {event.text}", "color:#b00020")
@@ -194,14 +204,13 @@ class AgentPanel(QWidget):
         command = agent.build_command(prefix, self._brief, self._pictures,
                                       session_id=self.session_id, model=config.assistant_model,
                                       max_turns=config.assistant_max_turns, budget=config.assistant_budget_usd,
-                                      launcher=self._shims / "meshmaster")
+                                      launcher=self._shims / "meshmaster", scripts=self._scripts)
         self._steps_before = self.window.project.undo_steps
         self._buffer = ""
         process = QProcess(self)
         process.setProgram(command[0])
         process.setArguments(command[1:])
-        folder = self.window.project.script_folder
-        process.setWorkingDirectory(str(folder if folder else Path.home()))
+        process.setWorkingDirectory(self._work.name)  # edits are accepted only here and in the scripts folder
         environment = QProcessEnvironment.systemEnvironment()
         here = str(Path(sys.executable).parent)
         environment.insert("PATH", os.pathsep.join([str(self._shims), here, environment.value("PATH")]))
@@ -330,7 +339,8 @@ class AgentPanel(QWidget):
         settings.update(assistant_model=self.model_box.currentData() or "")
 
     def _choose_conversation_file(self):
-        name, _ = QFileDialog.getSaveFileName(self, "Export conversation", "conversation.txt", "Text (*.txt)")
+        name, _ = QFileDialog.getSaveFileName(self, "Export conversation", "conversation.md",
+                                              "Markdown (*.md);;HTML (*.html);;Text (*.txt)")
         if name:
             self.export_conversation(name)
 
@@ -340,9 +350,31 @@ class AgentPanel(QWidget):
             self.export_script(name)
 
     def export_conversation(self, path):
-        """Write the whole conversation, commands and all, as text."""
-        parts = [full for _text, _style, _detail, full in self._entries]
-        Path(path).write_text("\n\n".join(parts) + "\n", encoding="utf-8")
+        """Write the conversation as Markdown (.md), HTML (.html) or plain text. The commands it ran and what they
+        printed are included when Show details is on."""
+        path = Path(path)
+        details = self.details_box.isChecked()
+        entries = [e for e in self._entries if details or not e[2]]
+        kind = path.suffix.lower()
+        if kind in (".html", ".htm"):
+            body = "\n".join(f'<div style="white-space:pre-wrap; {style}">{html.escape(text)}</div>'
+                             for text, style, _detail, _full, _kind in entries)
+            text = ("<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>MeshMaster assistant conversation"
+                    "</title></head>\n<body style=\"font-family:sans-serif; max-width:50em; margin:2em auto\">\n"
+                    f"{body}\n</body></html>\n")
+        elif kind == ".md":
+            parts = []
+            for _text, _style, _detail, full, entry in entries:
+                if entry == "you":
+                    parts.append(f"**You:** {full[5:]}")
+                elif entry in ("command", "error"):
+                    parts.append(f"```\n{full}\n```")
+                else:
+                    parts.append(full)
+            text = "\n\n".join(parts) + "\n"
+        else:
+            text = "\n\n".join(full for _t, _s, _d, full, _k in entries) + "\n"
+        path.write_text(text, encoding="utf-8")
 
     def export_script(self, path):
         """Write the steps that changed the project as one script: failed steps (which changed nothing) and steps
@@ -352,7 +384,7 @@ class AgentPanel(QWidget):
         last = None
         requests = {}
         number = 0
-        for text, _style, _detail, _full in self._entries:
+        for text, _style, _detail, _full, _kind in self._entries:
             if text.startswith("You: "):
                 number += 1
                 requests[number] = text[5:]

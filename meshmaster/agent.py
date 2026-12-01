@@ -56,7 +56,7 @@ def shell_path(path):
     return text
 
 
-def brief(pictures, launcher=None):
+def brief(pictures, launcher=None, scripts=None):
     """The system prompt added to Claude Code for a request. pictures is the folder it may draw pictures in;
     launcher is the `meshmaster` script to fall back on when the shell cannot find the command by name."""
     text = HEADER.format(pictures=pictures)
@@ -64,6 +64,12 @@ def brief(pictures, launcher=None):
         text += (f"If the shell says `meshmaster: command not found`, start the same commands with the full path "
                  f"instead: `{shell_path(launcher)} session --session window describe`. Do not search for the "
                  f"program or try other launchers.\n\n")
+    if scripts:
+        step = (Path(scripts) / "step.py").as_posix()
+        text += (f"For anything longer than a line or two, or with quotes in it, write the script with the Write tool "
+                 f"to `{step}` (only that folder may be written) and run it with `meshmaster session --session "
+                 f"window run {step}`. Write a new file name (step2.py, ...) for the next script. Never use a "
+                 f"heredoc (`<<`), `cat`, `ls` or `cd`; they are refused or waste a step.\n\n")
     return text + skill_text()
 
 
@@ -92,7 +98,8 @@ def command_prefix(setting=""):
     return [found] if found else None
 
 
-def build_command(prefix, brief_file, pictures, session_id=None, model="", max_turns=30, budget=2.0, launcher=None):
+def build_command(prefix, brief_file, pictures, session_id=None, model="", max_turns=30, budget=2.0, launcher=None,
+                  scripts=None):
     """The full command (a list of words) that asks Claude Code for one request.
 
     The request itself is sent on standard input and the instructions are read from brief_file, so the command
@@ -108,6 +115,11 @@ def build_command(prefix, brief_file, pictures, session_id=None, model="", max_t
     if launcher:
         at = command.index("--add-dir")
         command[at:at] = [f"Bash({shell_path(launcher)} session:*)"]
+    if scripts:
+        command[command.index("--tools") + 1] = "Bash,Read,Write"
+        # edits are accepted only inside the folders it may work in (the panel starts it in its own work folder)
+        command.insert(command.index("--add-dir") + 2, str(scripts))
+        command += ["--permission-mode", "acceptEdits"]
     if model:
         command += ["--model", model]
     if session_id:
@@ -125,6 +137,8 @@ class Event:
     cost: float = 0.0
     seconds: float = 0.0
     turns: int = 0
+    ref: str = ""        # which tool call this is (or, for "saw", which one it answers)
+    content: str = ""    # for "write": the text of the file
 
 
 def _command_text(tool_input):
@@ -145,11 +159,17 @@ def parse_line(line):
             if block.get("type") == "text" and block.get("text", "").strip():
                 found.append(Event("say", block["text"].strip()))
             elif block.get("type") == "tool_use":
-                found.append(Event("do", _command_text(block.get("input", {}))))
+                given = block.get("input", {})
+                if block.get("name") == "Write":
+                    found.append(Event("write", str(given.get("file_path", "")), ref=block.get("id", ""),
+                                       content=str(given.get("content", ""))))
+                else:
+                    found.append(Event("do", _command_text(given), ref=block.get("id", "")))
         return found
     if kind == "user":
         blocks = data["message"].get("content", [])
-        return [Event("saw", str(block.get("content", ""))[:600]) for block in blocks
+        return [Event("saw", str(block.get("content", ""))[:600], ref=block.get("tool_use_id", ""))
+                for block in blocks
                 if isinstance(block, dict) and block.get("type") == "tool_result" and block.get("is_error")]
     if kind == "result":
         failed = data.get("is_error") or data.get("subtype", "success") != "success"
@@ -159,9 +179,9 @@ def parse_line(line):
     return []
 
 
-def script_code(command):
-    """The script a `meshmaster session ... run` command ran (given with -c or as a here-document), or None for
-    any other command."""
+def script_code(command, files=None):
+    """The script a `meshmaster session ... run` command ran (given with -c, as a here-document or as a file the
+    assistant wrote; files maps file names to their text), or None for any other command."""
     heredoc = re.search(r"<<-?\s*['\"]?(\w+)['\"]?[ \t]*\n(.*?)\n\1[ \t]*$", command, re.S)
     try:
         words = shlex.split(command.split("\n", 1)[0] if heredoc else command)
@@ -174,4 +194,9 @@ def script_code(command):
     rest = words[words.index("run") + 1:]
     if "-c" in rest and rest.index("-c") + 1 < len(rest):
         return rest[rest.index("-c") + 1]
-    return heredoc.group(2) if heredoc else None
+    if heredoc:
+        return heredoc.group(2)
+    named = [word for word in rest if not word.startswith("-")]
+    if files and named:
+        return files.get(Path(named[0].replace("\\", "/")).name)
+    return None

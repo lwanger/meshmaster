@@ -10,6 +10,7 @@ def test_the_command_limits_what_claude_may_do(tmp_path):
     assert command[command.index("--tools") + 1] == "Bash,Read"
     allowed = command[command.index("--allowedTools") + 1:command.index("--add-dir")]
     assert allowed == ["Bash(meshmaster session:*)", f"Read({tmp_path.as_posix()}/**)"]
+    assert "Write" not in command[command.index("--tools") + 1]
     assert "--output-format" in command and "stream-json" in command
 
 
@@ -116,3 +117,32 @@ def test_the_end_report_carries_the_time_and_the_steps():
                        "total_cost_usd": 0.1, "duration_ms": 41500, "num_turns": 7})
     [event] = agent.parse_line(line)
     assert event.seconds == 41.5 and event.turns == 7
+
+
+def test_a_long_script_is_written_to_a_scripts_folder_and_run_from_there(tmp_path):
+    scripts = tmp_path / "scripts"
+    command = agent.build_command(["claude"], tmp_path / "b.md", tmp_path, scripts=scripts)
+    assert command[command.index("--tools") + 1] == "Bash,Read,Write"
+    assert command[command.index("--permission-mode") + 1] == "acceptEdits"
+    assert str(scripts) in command[command.index("--add-dir") + 1:]
+    text = agent.brief(tmp_path, scripts=scripts)
+    assert f"{scripts.as_posix()}/step.py" in text and "heredoc" in text
+
+
+def test_a_file_that_was_written_and_run_gives_its_code():
+    command = "meshmaster session --session window run C:/Temp/scripts/step.py"
+    assert agent.script_code(command) is None
+    assert agent.script_code(command, {"step.py": "x = 1\ny = 2\n"}) == "x = 1\ny = 2\n"
+
+
+def test_writing_a_file_is_an_event_with_its_text_and_commands_carry_their_ids():
+    write = json.dumps({"type": "assistant", "message": {"content": [{
+        "type": "tool_use", "id": "t1", "name": "Write", "input": {"file_path": "C:/T/step.py", "content": "x = 1"}}]}})
+    [event] = agent.parse_line(write)
+    assert (event.kind, event.text, event.content, event.ref) == ("write", "C:/T/step.py", "x = 1", "t1")
+    bash = json.dumps({"type": "assistant", "message": {"content": [{
+        "type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "ls"}}]}})
+    assert agent.parse_line(bash)[0].ref == "t2"
+    result = json.dumps({"type": "user", "message": {"content": [{
+        "type": "tool_result", "tool_use_id": "t2", "content": "boom", "is_error": True}]}})
+    assert agent.parse_line(result)[0].ref == "t2"
