@@ -8,6 +8,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 - The tool column is regrouped with a line between groups: Select, Move, Rotate, Scale; Add shape, Add plane, Add text, the assistant; Boolean, Mirror, Array; Split a face, Push or pull, Chamfer or fillet; Split, Reduce, Measure, Script.
 
 ### Fixed
+- The Assistant could not run `meshmaster` when the program that runs its commands (Git Bash on Windows) did not have MeshMaster on its PATH ("command not found"). The panel now gives it a `meshmaster` command that always works.
 - When Claude Code's own sign-in has expired, the Assistant panel says so once and tells you how to sign in again (run `claude`, then /login) instead of repeating the error.
 - The Assistant failed with "the prompt was too long" on Windows, even for a short request, because Claude Code was started with a very long command line. The instructions now go in a file and the request on standard input, so a request can be any length, and any text the system prints is shown in the panel instead of being dropped.
 

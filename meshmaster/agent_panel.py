@@ -52,6 +52,7 @@ class AgentPanel(QWidget):
         self._work = tempfile.TemporaryDirectory(prefix="meshmaster-assistant-")
         self._pictures = Path(self._work.name) / "pictures"  # the only place the assistant may read from
         self._pictures.mkdir()
+        self._shims = agent.write_shims(Path(self._work.name) / "bin")  # a `meshmaster` command that always works
         self._brief = Path(self._work.name) / "brief.md"
         self._brief.write_text(agent.brief(self._pictures), encoding="utf-8")
         self.log = QTextBrowser()
@@ -148,8 +149,8 @@ class AgentPanel(QWidget):
         folder = self.window.project.script_folder
         process.setWorkingDirectory(str(folder if folder else Path.home()))
         environment = QProcessEnvironment.systemEnvironment()
-        here = str(Path(sys.executable).parent)  # so `meshmaster` is found whichever way MeshMaster was started
-        environment.insert("PATH", here + os.pathsep + environment.value("PATH"))
+        here = str(Path(sys.executable).parent)
+        environment.insert("PATH", os.pathsep.join([str(self._shims), here, environment.value("PATH")]))
         process.setProcessEnvironment(environment)
         process.readyReadStandardOutput.connect(self._read)
         process.started.connect(lambda text=self._with_selection(request): self._give(text))

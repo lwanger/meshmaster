@@ -69,3 +69,17 @@ def test_lines_that_are_not_conversation_are_ignored():
     assert agent.parse_line(line(type="system", subtype="init")) == []
     assert agent.parse_line("not json") == []
     assert agent.parse_line(line(type="stream_event")) == []
+
+
+def test_the_meshmaster_command_is_made_for_the_assistant_whatever_the_path_holds(tmp_path):
+    import subprocess
+    import sys
+    folder = agent.write_shims(tmp_path / "bin")
+    assert (folder / "meshmaster.cmd").read_text().startswith("@")
+    script = (folder / "meshmaster").read_text()
+    assert script.startswith("#!/bin/sh") and "-m meshmaster" in script
+    if sys.platform != "win32":
+        result = subprocess.run([str(folder / "meshmaster"), "session", "list"], capture_output=True, text=True,
+                                env={"PATH": "/usr/bin:/bin", "MESHMASTER_SETTINGS": str(tmp_path / "s.json"),
+                                     "HOME": str(tmp_path)})
+        assert result.returncode == 0 and "No MeshMaster session is running" in result.stdout, result.stderr

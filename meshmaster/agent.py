@@ -50,6 +50,22 @@ def brief(pictures):
     return HEADER.format(pictures=pictures) + skill_text()
 
 
+def write_shims(folder):
+    """Make a `meshmaster` command in folder that runs this same program, so the assistant finds it whatever the
+    PATH holds (it runs its commands through a shell of its own, which may not know where MeshMaster is installed).
+    Two launchers: a shell script for bash (Git Bash on Windows too) and a .cmd for the Windows prompt."""
+    import stat
+    import sys
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    python = sys.executable
+    script = folder / "meshmaster"
+    script.write_text(f'#!/bin/sh\nexec "{Path(python).as_posix()}" -m meshmaster "$@"\n', encoding="utf-8", newline="\n")
+    script.chmod(script.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+    (folder / "meshmaster.cmd").write_text(f'@"{python}" -m meshmaster %*\r\n', encoding="utf-8", newline="")
+    return folder
+
+
 def command_prefix(setting=""):
     """The words that start Claude Code from the settings text (empty means find `claude` on the PATH), or None
     when it is not installed."""

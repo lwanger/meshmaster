@@ -123,6 +123,12 @@ def test_a_very_long_request_goes_through(panel, qapp):
     assert "Made a minecart." in panel.log.toPlainText()
 
 
+def test_the_assistants_path_starts_with_a_working_meshmaster_command(panel, qapp):
+    import os
+    assert os.access(panel._shims / "meshmaster", os.X_OK) or sys.platform == "win32"
+    assert (panel._shims / "meshmaster.cmd").exists()
+
+
 def test_the_request_names_what_is_selected(panel, qapp):
     project = panel.window.project
     project.add_shape("box", name="hollow box")
