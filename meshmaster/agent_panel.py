@@ -47,7 +47,11 @@ class AgentPanel(QWidget):
         self._buffer = ""
         self._last_said = ""
         self._process = None
-        self._pictures = tempfile.TemporaryDirectory(prefix="meshmaster-assistant-")
+        self._work = tempfile.TemporaryDirectory(prefix="meshmaster-assistant-")
+        self._pictures = Path(self._work.name) / "pictures"  # the only place the assistant may read from
+        self._pictures.mkdir()
+        self._brief = Path(self._work.name) / "brief.md"
+        self._brief.write_text(agent.brief(self._pictures), encoding="utf-8")
         self.log = QTextBrowser()
         self.log.setPlaceholderText("What you ask and what the assistant does appears here.")
         self.box = _RequestBox()
@@ -123,7 +127,7 @@ class AgentPanel(QWidget):
         self.box.clear()
         self._say_you(request)
         config = settings.get()
-        command = agent.build_command(prefix, self._with_selection(request), self._pictures.name,
+        command = agent.build_command(prefix, self._brief, self._pictures,
                                       session_id=self.session_id, model=config.assistant_model,
                                       max_turns=config.assistant_max_turns, budget=config.assistant_budget_usd)
         self._steps_before = self.window.project.undo_steps
@@ -138,11 +142,17 @@ class AgentPanel(QWidget):
         environment.insert("PATH", here + os.pathsep + environment.value("PATH"))
         process.setProcessEnvironment(environment)
         process.readyReadStandardOutput.connect(self._read)
+        process.started.connect(lambda text=self._with_selection(request): self._give(text))
         process.finished.connect(self._finished)
         process.errorOccurred.connect(self._errored)
         self._process = process
         self._show_running(True)
         process.start()
+
+    def _give(self, request):
+        """Send the request on standard input (a command line cannot hold a long one) and say it is complete."""
+        self._process.write(request.encode("utf-8"))
+        self._process.closeWriteChannel()
 
     def _with_selection(self, request):
         project = self.window.project
@@ -156,6 +166,8 @@ class AgentPanel(QWidget):
             self._handle(line)
 
     def _handle(self, line):
+        if line.strip() and not line.lstrip().startswith("{"):  # not the program's report: an error from the system
+            self._add(line.strip()[-600:], "color:#b00020")
         for event in agent.parse_line(line):
             if event.session_id:
                 self.session_id = event.session_id
@@ -227,4 +239,4 @@ class AgentPanel(QWidget):
         if self._process is not None:
             self._process.kill()
             self._process.waitForFinished(2000)
-        self._pictures.cleanup()
+        self._work.cleanup()

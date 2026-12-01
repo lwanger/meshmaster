@@ -19,8 +19,33 @@ def window(make_window):
 
 
 def test_the_rail_offers_every_tool_in_order():
-    assert NAMES == ["select", "move", "rotate", "scale", "push_pull", "chamfer", "split_face", "add_shape", "add_text", "add_plane", "boolean", "split", "mirror",
-                     "array", "reduce", "measure", "script"]
+    assert NAMES == ["select", "move", "rotate", "scale", "add_shape", "add_plane", "add_text", "boolean", "mirror",
+                     "array", "split_face", "push_pull", "chamfer", "split", "reduce", "measure", "script"]
+
+
+def test_the_rail_is_in_groups_with_the_assistant_after_add_text(window):
+    from meshmaster.tools import RAIL_GROUPS
+    assert RAIL_GROUPS == (("select", "move", "rotate", "scale"),
+                           ("add_shape", "add_plane", "add_text", "assistant"),
+                           ("boolean", "mirror", "array"),
+                           ("split_face", "push_pull", "chamfer"),
+                           ("split", "reduce", "measure", "script"))
+    layout = window.tool_rail.layout()
+    kinds = []
+    for i in range(layout.count()):
+        widget = layout.itemAt(i).widget()
+        if widget is not None:
+            kinds.append("line" if widget.height() == 1 and not widget.accessibleName() else widget.accessibleName())
+    assert kinds.count("line") == 4
+    assert kinds.index("Add text") + 1 == kinds.index("Ask an assistant: type what you want changed")
+
+
+def test_the_assistant_button_opens_the_panel_and_is_not_a_tool(window):
+    assert window.agent_dock.isHidden()
+    window.tool_rail.assistant_button.click()
+    assert not window.agent_dock.isHidden()
+    assert window.active_tool() == "select"  # the tool stays as it was
+    assert not window.tool_rail.assistant_button.isCheckable()
 
 
 def test_the_window_starts_with_the_select_tool(window):

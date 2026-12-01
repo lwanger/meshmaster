@@ -47,7 +47,7 @@ How it is kept safe: the session listens only on this computer (127.0.0.1, never
 
 ## Asking from inside MeshMaster
 
-Choose Tools > Ask an assistant... and a panel opens at the bottom of the window. Type what you want ("add four wheels to the hollow box to make it a minecart") and press Enter (Shift+Enter for a new line). MeshMaster starts Claude Code for you, it works on the project in this window, and you watch the changes appear while the panel shows what it says and the commands it runs.
+Click the speech-bubble button in the tool column (below Add text), the **Enter a prompt** button on the empty start screen, or choose Tools > Ask an assistant..., and a panel opens at the bottom of the window. Help > Tutorials > Tutorial 4 walks through it. Type what you want ("add four wheels to the hollow box to make it a minecart") and press Enter (Shift+Enter for a new line). MeshMaster starts Claude Code for you, it works on the project in this window, and you watch the changes appear while the panel shows what it says and the commands it runs.
 
 - **Undo that** takes back everything the last request did, however many steps it took. Ctrl+Z also works, one step at a time.
 - **Stop** ends a request in progress (what it already changed stays; use Undo that).

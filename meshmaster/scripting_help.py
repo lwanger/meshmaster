@@ -5,7 +5,7 @@ from PySide6.QtWidgets import QDialog, QTextBrowser, QVBoxLayout
 
 DOCS = Path(__file__).resolve().parent.parent / "docs"
 TUTORIALS = DOCS / "tutorials"
-TUTORIAL_FILES = ("1-basic-geometry.md", "2-combining-and-cutting.md", "3-scripting.md")
+TUTORIAL_FILES = ("1-basic-geometry.md", "2-combining-and-cutting.md", "3-scripting.md", "4-ask-an-assistant.md")
 
 
 def page_text(path, fallback):

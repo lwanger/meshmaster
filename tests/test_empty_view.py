@@ -29,6 +29,10 @@ def test_buttons(make_window, monkeypatch):
     assert calls == ["import", "open"]
     window.empty_view.shape_button.click()
     assert window.active_tool() == "add_shape"
+    assert window.agent_dock.isHidden()
+    window.empty_view.prompt_button.click()
+    assert not window.agent_dock.isHidden()
+    assert window.empty_view.prompt_button.text() == "Enter a prompt"
 
 
 def test_hidden_with_only_a_plane(make_window):

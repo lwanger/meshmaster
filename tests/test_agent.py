@@ -5,12 +5,18 @@ from meshmaster import agent
 
 
 def test_the_command_limits_what_claude_may_do(tmp_path):
-    command = agent.build_command(["claude"], "add four wheels", tmp_path)
-    assert command[:3] == ["claude", "-p", "add four wheels"]
+    command = agent.build_command(["claude"], tmp_path / "brief.md", tmp_path)
+    assert command[:2] == ["claude", "-p"]
     assert command[command.index("--tools") + 1] == "Bash,Read"
     allowed = command[command.index("--allowedTools") + 1:command.index("--add-dir")]
     assert allowed == ["Bash(meshmaster session:*)", f"Read({tmp_path.as_posix()}/**)"]
     assert "--output-format" in command and "stream-json" in command
+
+
+def test_the_command_stays_short_so_a_long_request_and_the_skill_never_hit_a_length_limit(tmp_path):
+    command = agent.build_command(["claude"], tmp_path / "brief.md", tmp_path, session_id="s", model="sonnet")
+    assert len(" ".join(command)) < 700
+    assert command[command.index("--append-system-prompt-file") + 1] == str(tmp_path / "brief.md")
 
 
 def test_the_brief_says_which_session_and_carries_the_skill(tmp_path):
@@ -20,13 +26,13 @@ def test_the_brief_says_which_session_and_carries_the_skill(tmp_path):
 
 
 def test_a_conversation_is_continued_and_a_model_and_limits_are_passed(tmp_path):
-    command = agent.build_command(["claude"], "make them bigger", tmp_path, session_id="abc", model="sonnet",
+    command = agent.build_command(["claude"], tmp_path / "b.md", tmp_path, session_id="abc", model="sonnet",
                                   max_turns=7, budget=0.5)
     assert command[command.index("--resume") + 1] == "abc"
     assert command[command.index("--model") + 1] == "sonnet"
     assert command[command.index("--max-turns") + 1] == "7"
     assert command[command.index("--max-budget-usd") + 1] == "0.5"
-    assert "--resume" not in agent.build_command(["claude"], "x", tmp_path)
+    assert "--resume" not in agent.build_command(["claude"], tmp_path / "b.md", tmp_path)
 
 
 def test_the_command_prefix_from_the_settings_text():

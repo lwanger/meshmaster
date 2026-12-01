@@ -9,7 +9,7 @@ class EmptyView(QWidget):
     """Sits in the middle of its parent, just big enough for its words and buttons, so the rest of the view stays
     usable. It must not be transparent for mouse events: Qt would then keep them from the buttons too."""
 
-    def __init__(self, parent, on_import, on_add_shape, on_open):
+    def __init__(self, parent, on_import, on_add_shape, on_open, on_prompt):
         super().__init__(parent)
         self.title = QLabel("Drop STL files here")
         self.title.setStyleSheet(f"color: {theme.current.muted_text}; font-size: 28px; font-weight: 600;")
@@ -17,13 +17,16 @@ class EmptyView(QWidget):
         self.subtitle.setStyleSheet(f"color: {theme.current.muted_text}; font-size: 14px;")
         self.import_button = QPushButton("Import…")
         self.shape_button = QPushButton("Add a shape")
+        self.prompt_button = QPushButton("Enter a prompt")
+        self.prompt_button.setToolTip("Describe what you want and an AI assistant builds it")
         self.open_button = QPushButton("Open a project")
         self.import_button.clicked.connect(lambda checked=False: on_import())
         self.shape_button.clicked.connect(lambda checked=False: on_add_shape())
         self.open_button.clicked.connect(lambda checked=False: on_open())
+        self.prompt_button.clicked.connect(lambda checked=False: on_prompt())
         buttons = QHBoxLayout()
         buttons.setSpacing(10)
-        for button in (self.import_button, self.shape_button, self.open_button):
+        for button in (self.import_button, self.shape_button, self.prompt_button, self.open_button):
             button.setAttribute(Qt.WA_TransparentForMouseEvents, False)
             button.setMinimumWidth(120)
             buttons.addWidget(button)

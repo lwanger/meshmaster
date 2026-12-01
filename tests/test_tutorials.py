@@ -9,11 +9,12 @@ LINK = re.compile(r"\]\(([^)#]+)(?:#[^)]*)?\)")
 PYTHON = re.compile(r"```python\n(.*?)```", re.S)
 
 
-def test_there_are_three_tutorials_in_order_and_each_has_a_title():
+def test_there_are_four_tutorials_in_order_and_each_has_a_title():
     paths = tutorial_paths()
-    assert [p.name for p in paths] == ["1-basic-geometry.md", "2-combining-and-cutting.md", "3-scripting.md"]
+    assert [p.name for p in paths] == ["1-basic-geometry.md", "2-combining-and-cutting.md", "3-scripting.md",
+                                           "4-ask-an-assistant.md"]
     assert all(p.exists() for p in paths)
-    assert [tutorial_title(p).split(":")[0] for p in paths] == ["Tutorial 1", "Tutorial 2", "Tutorial 3"]
+    assert [tutorial_title(p).split(":")[0] for p in paths] == ["Tutorial 1", "Tutorial 2", "Tutorial 3", "Tutorial 4"]
 
 
 def test_every_relative_link_in_a_tutorial_points_to_a_file():

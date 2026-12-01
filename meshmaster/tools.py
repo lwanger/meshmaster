@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
-from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
 from meshmaster import theme
 
@@ -25,26 +25,33 @@ TOOLS = (
     Tool("move", "Move", "G", "Drag a handle; hold Ctrl to move in steps. For an exact distance, use the fields on the right.", "move"),
     Tool("rotate", "Rotate", "R", "Drag a ring; hold Ctrl to turn in steps. For an exact angle, use the fields on the right.", "rotate"),
     Tool("scale", "Scale", "S", "Drag a handle; hold Ctrl to scale in steps. For an exact size, use the fields on the right.", "scale"),
+    Tool("add_shape", "Add shape", None, "Choose a shape and its size."),
+    Tool("add_plane", "Add plane", None, "A plane across X, Y or Z, or parallel to a selected face or plane."),
+    Tool("add_text", "Add text", None, "Type the text, choose a font and a size. The letters are a solid model: "
+         "join it to raise the text, cut it to sink the text in."),
+    Tool("boolean", "Boolean", None, "Select two or more models to combine."),
+    Tool("mirror", "Mirror", None, "Select one plane and the models to mirror across it."),
+    Tool("array", "Array", None, "Select the models to copy."),
+    Tool("split_face", "Split a face", "K", "Click two points on the outline of a face, each a corner or a place "
+         "along an edge. The face divides along the line between them."),
     Tool("push_pull", "Push or pull", "P", "Click a face, then drag its arrow out or in; hold Ctrl for steps. "
          "For an exact distance, use the field on the right.", "push"),
     Tool("chamfer", "Chamfer or fillet", "E", "Click an edge; Ctrl-click adds more. Then choose round or flat and "
          "the size on the right."),
-    Tool("split_face", "Split a face", "K", "Click two points on the outline of a face, each a corner or a place "
-         "along an edge. The face divides along the line between them."),
-    Tool("add_shape", "Add shape", None, "Choose a shape and its size."),
-    Tool("add_text", "Add text", None, "Type the text, choose a font and a size. The letters are a solid model: "
-         "join it to raise the text, cut it to sink the text in."),
-    Tool("add_plane", "Add plane", None, "A plane across X, Y or Z, or parallel to a selected face or plane."),
-    Tool("boolean", "Boolean", None, "Select two or more models to combine."),
     Tool("split", "Split", None, "Select one plane and the models to cut with it."),
-    Tool("mirror", "Mirror", None, "Select one plane and the models to mirror across it."),
-    Tool("array", "Array", None, "Select the models to copy."),
     Tool("reduce", "Reduce", None, "Select the models. Keep a percentage of their triangles, or a number, with the "
          "shape kept."),
     Tool("measure", "Measure", "M", "Click two faces or planes. Click a third to start again."),
     Tool("script", "Script", None, "Write a script and run it: every run is one undo step. The calls are listed "
          "below the code."),
 )
+# How the rail groups its buttons, top to bottom, with a line between groups. "assistant" is not a tool with a page of
+# its own: its button opens the Assistant panel.
+RAIL_GROUPS = (("select", "move", "rotate", "scale"),
+               ("add_shape", "add_plane", "add_text", "assistant"),
+               ("boolean", "mirror", "array"),
+               ("split_face", "push_pull", "chamfer"),
+               ("split", "reduce", "measure", "script"))
 BY_NAME = {tool.name: tool for tool in TOOLS}
 
 
@@ -193,6 +200,13 @@ def _reduce(p):
     p.drawLine(QPointF(18.5, 5.5), QPointF(16.5, 12.5))
 
 
+def _assistant(p):
+    p.drawRoundedRect(QRectF(3, 4, 18, 12), 3, 3)  # a speech bubble with a sparkle in it
+    _poly(p, (8, 16), (7, 21), (12, 16))
+    _poly(p, (12, 6.5), (13.2, 9.3), (16, 10.5), (13.2, 11.7), (12, 14.5), (10.8, 11.7), (8, 10.5), (10.8, 9.3),
+          closed=True)
+
+
 def _script(p):
     p.drawPolyline(QPolygonF([QPointF(9, 7), QPointF(4, 12), QPointF(9, 17)]))  # < / >
     p.drawPolyline(QPolygonF([QPointF(15, 7), QPointF(20, 12), QPointF(15, 17)]))
@@ -204,13 +218,15 @@ _DRAW = {"select": _select, "move": _move, "rotate": _rotate, "scale": _scale, "
          "add_shape": _add_shape, "add_text": _add_text,
          "add_plane": _add_plane, "boolean": _boolean, "split": _split, "mirror": _mirror, "array": _array,
          "reduce": _reduce,
-         "measure": _measure, "script": _script}
+         "measure": _measure, "script": _script, "assistant": _assistant}
 
 
 class ToolRail(QWidget):
-    """A column of buttons, one per tool. Exactly one is checked: the active tool."""
+    """A column of buttons, one per tool, in groups with a line between them. Exactly one tool is checked: the
+    active tool. The assistant button is not a tool: it asks for the Assistant panel."""
 
     chosen = Signal(str)
+    assistant_requested = Signal()
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -220,22 +236,39 @@ class ToolRail(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(4, 4, 4, 4)
         layout.setSpacing(2)
-        for tool in TOOLS:
-            button = QToolButton()
-            button.setIcon(tool_icon(tool.name))
-            button.setIconSize(QSize(24, 24))
-            button.setCheckable(True)
-            button.setAutoRaise(True)
-            button.setFocusPolicy(Qt.NoFocus)  # keys stay with the view
-            button.setToolTip(f"{tool.label} ({tool.key})" if tool.key else tool.label)
-            button.setAccessibleName(tool.label)
-            button.clicked.connect(lambda checked=False, n=tool.name: self.chosen.emit(n))
-            self._group.addButton(button)
-            layout.addWidget(button)
-            self._buttons[tool.name] = button
-            if tool.name in ("split_face", "reduce", "measure"):
-                layout.addSpacing(8)  # select and transform; making things; checking
+        for number, names in enumerate(RAIL_GROUPS):
+            if number:
+                line = QFrame()
+                line.setFixedHeight(1)
+                line.setStyleSheet("background: palette(text);")
+                layout.addSpacing(4)
+                layout.addWidget(line)
+                layout.addSpacing(4)
+            for name in names:
+                if name == "assistant":
+                    self.assistant_button = self._button("assistant", "Ask an assistant: type what you want changed")
+                    self.assistant_button.clicked.connect(lambda checked=False: self.assistant_requested.emit())
+                    layout.addWidget(self.assistant_button)
+                    continue
+                tool = BY_NAME[name]
+                button = self._button(name, f"{tool.label} ({tool.key})" if tool.key else tool.label, tool.label)
+                button.setCheckable(True)
+                button.clicked.connect(lambda checked=False, n=name: self.chosen.emit(n))
+                self._group.addButton(button)
+                layout.addWidget(button)
+                self._buttons[name] = button
         layout.addStretch(1)
+
+    @staticmethod
+    def _button(icon, tip, accessible=None):
+        button = QToolButton()
+        button.setIcon(tool_icon(icon))
+        button.setIconSize(QSize(24, 24))
+        button.setAutoRaise(True)
+        button.setFocusPolicy(Qt.NoFocus)  # keys stay with the view
+        button.setToolTip(tip)
+        button.setAccessibleName(accessible or tip)
+        return button
 
     def button(self, name):
         return self._buttons[name]

@@ -83,6 +83,7 @@ class MainWindow(QMainWindow):
         self.setAcceptDrops(True)
         self.tool_rail = ToolRail()
         self.tool_rail.chosen.connect(self.choose_tool)
+        self.tool_rail.assistant_requested.connect(self.show_assistant)
         center = QWidget()
         center_layout = QHBoxLayout(center)
         center_layout.setContentsMargins(0, 0, 0, 0)
@@ -192,12 +193,18 @@ class MainWindow(QMainWindow):
         self._build_toolbar()
         self.empty_view = EmptyView(self.viewport, on_import=self.import_action.trigger,
                                     on_add_shape=lambda: self.choose_tool("add_shape"),
-                                    on_open=self.open_action.trigger)
+                                    on_open=self.open_action.trigger, on_prompt=self.show_assistant)
         self.viewport.installEventFilter(self)
         QGuiApplication.styleHints().colorSchemeChanged.connect(
             lambda *_: self.apply_theme() if settings.get().theme == "system" else None)
         self.choose_tool("select")
         self.apply_theme()
+
+    def show_assistant(self):
+        """Open the Assistant panel with the cursor in its box, ready for a request."""
+        self.agent_dock.show()
+        self.agent_dock.raise_()
+        self.agent_panel.box.setFocus()
 
     def eventFilter(self, watched, event):
         if watched is self.viewport and event.type() == QEvent.Resize:
@@ -213,6 +220,7 @@ class MainWindow(QMainWindow):
         self.viewport.set_background(theme.current.view_background, top=theme.current.view_background_top)
         for tool in TOOLS:
             self.tool_rail.button(tool.name).setIcon(tool_icon(tool.name))
+        self.tool_rail.assistant_button.setIcon(tool_icon("assistant"))
         self.refresh()
 
     def build_preferences_dialog(self):

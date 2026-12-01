@@ -22,7 +22,7 @@ You are working inside MeshMaster, a 3D mesh editor. The person has a project op
 has asked you to change it. Everything you do shows up in their window as it happens, and they can press Ctrl+Z.
 
 Work only through shell commands that start with `meshmaster session --session window` (other commands are not
-allowed): `run -c 'code'` or `run work.py` (a script on `project`; one undo step), `eval`, `describe`,
+allowed). Send one such command per call: no `cd`, no `&&`, `;` or pipes, or it will be refused. The commands: `run -c 'code'` or `run work.py` (a script on `project`; one undo step), `eval`, `describe`,
 `render {pictures}/look.png --view iso` and then Read that picture to look at it, `undo`, and `help words` to
 list the calls a script can make (read the help for a call you have not used before). Write pictures only inside
 {pictures}. Do not open, new or save the project, and never use --force: it is the person's own work.
@@ -59,13 +59,15 @@ def command_prefix(setting=""):
     return [found] if found else None
 
 
-def build_command(prefix, request, pictures, session_id=None, model="", max_turns=30, budget=2.0):
+def build_command(prefix, brief_file, pictures, session_id=None, model="", max_turns=30, budget=2.0):
     """The full command (a list of words) that asks Claude Code for one request.
 
+    The request itself is sent on standard input and the instructions are read from brief_file, so the command
+    stays short however long they are (Windows refuses a command line over a few thousand characters).
     session_id continues an earlier conversation, so "make them bigger" has something to refer to."""
     command = list(prefix) + [
-        "-p", request, "--output-format", "stream-json", "--verbose",
-        "--append-system-prompt", brief(pictures),
+        "-p", "--output-format", "stream-json", "--verbose",
+        "--append-system-prompt-file", str(brief_file),
         "--tools", "Bash,Read",
         "--allowedTools", "Bash(meshmaster session:*)", f"Read({Path(pictures).as_posix()}/**)",
         "--add-dir", str(pictures),

@@ -16,7 +16,7 @@ from meshmaster.project import Project
 FAKE = textwrap.dedent('''
     import json, subprocess, sys, time
     args = sys.argv[1:]
-    request = args[args.index("-p") + 1]
+    request = sys.stdin.read()
     resumed = args[args.index("--resume") + 1] if "--resume" in args else None
 
     def emit(**data):
@@ -30,6 +30,9 @@ FAKE = textwrap.dedent('''
     if "slow" in request:
         emit(type="assistant", message={"content": [{"type": "text", "text": "Thinking."}]})
         time.sleep(60)
+    if "plain" in request:
+        print("The command line is too long.")
+        sys.exit(1)
     if "crash" in request:
         print("claude: not signed in", file=sys.stderr)
         sys.exit(1)
@@ -109,6 +112,13 @@ def test_a_follow_up_continues_the_conversation_and_a_new_one_starts_fresh(panel
     assert panel.log.toPlainText().count("RESUMED") == 1
 
 
+def test_a_very_long_request_goes_through(panel, qapp):
+    long_request = "make a minecart. " + "Please keep the wheels round. " * 1500  # about 45,000 characters
+    ask(qapp, panel, long_request)
+    assert [m.name for m in panel.window.project.models] == ["cart", "wheel"]
+    assert "Made a minecart." in panel.log.toPlainText()
+
+
 def test_the_request_names_what_is_selected(panel, qapp):
     project = panel.window.project
     project.add_shape("box", name="hollow box")
@@ -145,6 +155,11 @@ def test_a_program_that_fails_shows_why(panel, qapp):
     ask(qapp, panel, "crash")
     assert "not signed in" in panel.log.toPlainText()
     assert panel.send_button.isEnabled() and not panel.running
+
+
+def test_text_that_is_not_a_report_is_shown_not_dropped(panel, qapp):
+    ask(qapp, panel, "plain")
+    assert "The command line is too long." in panel.log.toPlainText()
 
 
 def test_without_claude_code_it_says_how_to_get_it(make_window, monkeypatch):
