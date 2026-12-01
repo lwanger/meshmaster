@@ -126,3 +126,15 @@ def test_save_can_be_given_more_than_once(tmp_path, box_script):
 
     assert result.returncode == 0, result.stderr
     assert first.exists() and second.exists()
+
+
+def test_session_command_is_handled_before_the_window_starts():
+    result = meshmaster("session", "list")
+    assert result.returncode == 0, result.stderr
+    assert "No MeshMaster session is running" in result.stdout
+
+
+def test_session_command_with_no_session_fails_with_a_hint():
+    result = meshmaster("session", "describe")
+    assert result.returncode == 1
+    assert "meshmaster session serve" in result.stderr

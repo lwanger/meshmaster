@@ -30,6 +30,7 @@ def build_parser():
     parser = argparse.ArgumentParser(
         prog="meshmaster",
         description="View and edit STL meshes.",
+        epilog="`meshmaster session --help` keeps a project open and drives it one command at a time.",
     )
     parser.add_argument("file", nargs="?",
                         help="a MeshMaster project (.meshmaster) to open when the app starts")
@@ -149,6 +150,9 @@ def start(argv):
 
 def main(argv=None):
     argv = sys.argv if argv is None else argv
+    if argv[1:2] == ["session"]:  # keep a project open and drive it; no window, see docs/ai.md
+        from meshmaster import session_cli
+        return session_cli.main(argv[2:])
     args = parse_args(argv[1:])
     if args.quit:
         from meshmaster import batch
