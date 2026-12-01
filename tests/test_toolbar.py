@@ -15,7 +15,7 @@ def test_the_toolbar_is_fixed_and_built_from_the_window_actions(make_window):
     window = make(make_window)
     assert not window.toolbar.isMovable()
     shown = window.toolbar.actions()
-    for action in (window.open_action, window.save_action, window.undo_action, window.redo_action,
+    for action in (window.new_action, window.open_action, window.save_action, window.undo_action, window.redo_action,
                    window.import_action, window.export_action, window.group_action, window.ungroup_action,
                    window.view_actions["front"], window.view_actions["top"], window.view_actions["right"],
                    window.reset_view_action):
@@ -76,3 +76,10 @@ def test_fit_bounds_puts_the_box_center_at_the_camera_focus(make_window):
 def test_the_menu_bar_reads_file_edit_add_view_tools_scripts_help(make_window):
     window = make(make_window)
     assert [a.text() for a in window.menuBar().actions()] == ["File", "Edit", "Add", "View", "Tools", "Scripts", "Help"]
+
+
+def test_new_is_the_first_toolbar_button_and_empties_the_project(make_window):
+    window = make(make_window)
+    assert window.toolbar.actions()[0] is window.new_action
+    window.new_action.trigger()  # the tests' stand-in for the unsaved-changes question says "discard"
+    assert window.project.models == []

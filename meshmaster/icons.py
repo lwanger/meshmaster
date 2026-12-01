@@ -31,6 +31,11 @@ def _dashed(p):
     p.setPen(pen)
 
 
+def _new(p):
+    _poly(p, (6, 3), (14, 3), (19, 8), (19, 21), (6, 21), closed=True)
+    _poly(p, (14, 3), (14, 8), (19, 8))
+
+
 def _open(p):
     _poly(p, (3, 8), (3, 19), (20, 19), (20, 8), (11, 8), (9, 5), (3, 5), closed=True)
 
@@ -127,6 +132,6 @@ def _fit(p):
     p.drawRect(QRectF(9, 9, 6, 6))
 
 
-DRAW = {"open": _open, "save": _save, "undo": _undo, "redo": _redo, "import": _import, "export": _export,
+DRAW = {"new": _new, "open": _open, "save": _save, "undo": _undo, "redo": _redo, "import": _import, "export": _export,
         "center": _center, "lay_flat": _lay_flat, "group": _group, "ungroup": _ungroup, "shaded": _shaded,
         "wire": _wire, "front": _front, "top": _top, "right": _right, "fit": _fit}

@@ -146,3 +146,16 @@ def test_writing_a_file_is_an_event_with_its_text_and_commands_carry_their_ids()
     result = json.dumps({"type": "user", "message": {"content": [{
         "type": "tool_result", "tool_use_id": "t2", "content": "boom", "is_error": True}]}})
     assert agent.parse_line(result)[0].ref == "t2"
+
+
+def test_statements_run_together_with_semicolons_are_put_one_to_a_line():
+    one = "project.set_unit('millimeter'); w = 3 * 25.4; box = project.add_shape('box', size=(w, w, w))"
+    assert agent.tidy_script(one) == "project.set_unit('millimeter')\nw = 3 * 25.4\nbox = project.add_shape('box', size=(w, w, w))"
+    tidy = "# a comment\nx = 1\n\ny = 2\n"
+    assert agent.tidy_script(tidy) == tidy  # nothing to fix: left as written
+    assert agent.tidy_script("x = (") == "x = ("  # not valid: left as written
+
+
+def test_the_brief_tells_it_to_change_what_is_there_not_add_beside_it(tmp_path):
+    text = agent.brief(tmp_path)
+    assert "describe" in text and "project.delete" in text and "next to" in text

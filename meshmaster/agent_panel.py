@@ -78,6 +78,9 @@ class AgentPanel(QWidget):
         menu = QMenu(self.export_button)
         menu.addAction("Conversation...", self._choose_conversation_file)
         menu.addAction("Script...", self._choose_script_file)
+        menu.addSeparator()
+        self.include_details_action = menu.addAction("Include commands and details in the conversation")
+        self.include_details_action.setCheckable(True)
         self.export_button.setMenu(menu)
         self.details_box = QCheckBox("Show details")
         self.details_box.setToolTip("Also show the commands it runs and what they print.")
@@ -90,6 +93,9 @@ class AgentPanel(QWidget):
         self.busy.setFixedSize(90, 12)
         self.busy.hide()
         self.status = QLabel("")
+        self.totals = QLabel("")  # what the whole conversation has cost so far
+        self._total_cost = self._total_steps = self._total_seconds = 0
+        self._working = False
         buttons = QHBoxLayout()
         for widget in (self.send_button, self.undo_button, self.new_button, self.export_button):
             buttons.addWidget(widget)
@@ -100,6 +106,7 @@ class AgentPanel(QWidget):
         options.addWidget(self.details_box)
         options.addWidget(self.model_box)
         options.addStretch(1)
+        options.addWidget(self.totals)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.addWidget(self.log, 1)
@@ -248,9 +255,16 @@ class AgentPanel(QWidget):
             if event.session_id:
                 self.session_id = event.session_id
             self.show(event)
-            if event.kind in ("done", "failed") and event.cost:
-                took = f", {event.turns} steps, {event.seconds:.0f} s" if event.turns else ""
-                self.status.setText(f"{event.kind}: ${event.cost:.2f}{took}")
+            if event.kind in ("done", "failed"):
+                self._working = False  # the clock must not overwrite the result
+                if event.cost:
+                    took = f", {event.turns} steps, {event.seconds:.0f} s" if event.turns else ""
+                    self.status.setText(f"{event.kind}: ${event.cost:.2f}{took}")
+                    self._total_cost += event.cost
+                    self._total_steps += event.turns
+                    self._total_seconds += event.seconds
+                    self.totals.setText(f"Total: ${self._total_cost:.2f}, {self._total_steps} steps, "
+                                        f"{self._total_seconds:.0f} s")
 
     def _finished(self, code, _status):
         if self._buffer.strip():
@@ -278,6 +292,7 @@ class AgentPanel(QWidget):
         self.new_button.setEnabled(not running)
         self.model_box.setEnabled(not running)
         self.busy.setVisible(running)
+        self._working = running
         if running:
             self._clock.start()
             self._tick()
@@ -288,7 +303,8 @@ class AgentPanel(QWidget):
                 self.status.setText("")
 
     def _tick(self):
-        self.status.setText(f"Working... {time.monotonic() - self._started:.0f} s")
+        if self._working:
+            self.status.setText(f"Working... {time.monotonic() - self._started:.0f} s")
 
     def stop(self):
         """End the request in progress. What it has already changed stays; Undo that takes it back."""
@@ -320,6 +336,8 @@ class AgentPanel(QWidget):
     def new_conversation(self):
         """Forget the conversation, so the next request starts fresh."""
         self.session_id = None
+        self._total_cost = self._total_steps = self._total_seconds = 0
+        self.totals.setText("")
         self._add("New conversation.", "color:gray; margin-top:8px")
 
     # ---- the model and the exports ---------------------------------------------------------
@@ -351,9 +369,9 @@ class AgentPanel(QWidget):
 
     def export_conversation(self, path):
         """Write the conversation as Markdown (.md), HTML (.html) or plain text. The commands it ran and what they
-        printed are included when Show details is on."""
+        printed are included when the export menu's details box is checked."""
         path = Path(path)
-        details = self.details_box.isChecked()
+        details = self.include_details_action.isChecked()
         entries = [e for e in self._entries if details or not e[2]]
         kind = path.suffix.lower()
         if kind in (".html", ".htm"):
@@ -395,7 +413,7 @@ class AgentPanel(QWidget):
                 last = run["request"]
                 asked = requests.get(last, "").replace("\n", " ")
                 lines += [f"# Request: {asked}", ""]
-            lines += [run["code"].rstrip(), ""]
+            lines += [agent.tidy_script(run["code"]).rstrip(), ""]
         Path(path).write_text("\n".join(lines), encoding="utf-8")
 
     def close_session(self):

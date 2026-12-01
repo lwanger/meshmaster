@@ -7,6 +7,7 @@ what the program prints; the panel that uses it is agent_panel.py.
 What the program may do is limited on the command line: it can run `meshmaster session ...` commands and read the
 pictures MeshMaster draws for it, and nothing else (no other commands, no other files). Each request is sent to
 Anthropic through the person's own Claude Code, so the panel asks before the first one."""
+import ast
 import json
 import os
 import re
@@ -27,6 +28,9 @@ allowed). Send one such command per call: no `cd`, no `&&`, `;` or pipes, or it 
 `render {pictures}/look.png --view iso` and then Read that picture to look at it, `undo`, and `help words` to
 list the calls a script can make (read the help for a call you have not used before). Write pictures only inside
 {pictures}. Do not open, new or save the project, and never use --force: it is the person's own work.
+The project may already hold models from your earlier requests. Start with `describe`. When asked to change
+something that is there, change that model, or delete it (`project.delete(model)`) and build it again; never leave
+the old version next to the new one. When you finish, `describe` should show only what the person wants.
 Keep to small steps, look at the result as you go, and finish with one or two plain sentences saying what you
 changed (or why you could not). Do not ask questions unless the request cannot be done without an answer: pick the
 plainest reading and say which you took.
@@ -200,3 +204,16 @@ def script_code(command, files=None):
     if files and named:
         return files.get(Path(named[0].replace("\\", "/")).name)
     return None
+
+
+def tidy_script(code):
+    """The script with one statement to a line, when it was written with several joined by semicolons; otherwise
+    exactly as it was."""
+    try:
+        tree = ast.parse(code)
+    except SyntaxError:
+        return code
+    lines = [node.lineno for node in tree.body]
+    if len(lines) == len(set(lines)):
+        return code
+    return "\n".join(ast.get_source_segment(code, node) or "" for node in tree.body)

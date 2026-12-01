@@ -446,7 +446,7 @@ class MainWindow(QMainWindow):
         for action in (self.shaded_action, self.wire_action, self.center_action, self.lay_flat_action):
             self.addAction(action)
         front, top, right = (self.view_actions[n] for n in ("front", "top", "right"))
-        icons = {self.open_action: ("open", "Open"), self.save_action: ("save", "Save"),
+        icons = {self.new_action: ("new", "New"), self.open_action: ("open", "Open"), self.save_action: ("save", "Save"),
                  self.undo_action: ("undo", "Undo"), self.redo_action: ("redo", "Redo"),
                  self.import_action: ("import", "Import"), self.export_action: ("export", "Export"),
                  self.center_action: ("center", "Center"), self.lay_flat_action: ("lay_flat", "Lay flat"),
@@ -468,7 +468,7 @@ class MainWindow(QMainWindow):
         self.toolbar = QToolBar("Toolbar", self)
         self.toolbar.setMovable(False)
         self.toolbar.setIconSize(QSize(20, 20))
-        groups = ((self.open_action, self.save_action, self.undo_action, self.redo_action),
+        groups = ((self.new_action, self.open_action, self.save_action, self.undo_action, self.redo_action),
                   (self.import_action, self.export_action),
                   (self.center_action, self.lay_flat_action),
                   (self.group_action, self.ungroup_action),

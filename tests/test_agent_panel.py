@@ -255,14 +255,14 @@ def test_the_commands_are_shown_only_when_details_are_on(panel, qapp):
     assert "project.add_shape" not in panel.log.toPlainText()
 
 
-def test_the_conversation_can_be_saved_and_the_details_follow_the_checkbox(panel, qapp, tmp_path):
+def test_the_conversation_can_be_saved_with_or_without_details_by_a_checkbox_of_its_own(panel, qapp, tmp_path):
     ask(qapp, panel, "make this into a minecart")
     target = tmp_path / "chat.txt"
     panel.export_conversation(target)
     text = target.read_text(encoding="utf-8")
     assert "You: make this into a minecart" in text and "Made a minecart." in text
     assert "project.add_shape" not in text and "boom" not in text
-    panel.details_box.setChecked(True)
+    panel.include_details_action.setChecked(True)
     panel.export_conversation(target)
     text = target.read_text(encoding="utf-8")
     assert 'project.add_shape("cylinder"' in text and "line 1: boom" in text
@@ -270,7 +270,7 @@ def test_the_conversation_can_be_saved_and_the_details_follow_the_checkbox(panel
 
 def test_the_conversation_can_be_saved_as_markdown_or_html(panel, qapp, tmp_path):
     ask(qapp, panel, "make this into a minecart")
-    panel.details_box.setChecked(True)
+    panel.include_details_action.setChecked(True)
     panel.export_conversation(tmp_path / "chat.md")
     md = (tmp_path / "chat.md").read_text(encoding="utf-8")
     assert "**You:** make this into a minecart" in md and "Made a minecart." in md
@@ -327,3 +327,32 @@ def test_the_end_shows_how_long_and_how_many_steps(panel):
     panel._handle('{"type": "result", "subtype": "success", "result": "x", "total_cost_usd": 0.05, '
                   '"duration_ms": 41500, "num_turns": 7}')
     assert "7 steps" in panel.status.text() and "42 s" in panel.status.text() and "$0.05" in panel.status.text()
+
+
+def test_the_totals_stay_at_the_bottom_and_add_up_over_the_conversation(panel):
+    result = ('{"type": "result", "subtype": "success", "result": "x", "total_cost_usd": 0.05, '
+              '"duration_ms": 41500, "num_turns": 7}')
+    panel._handle(result)
+    panel._handle(result)
+    assert "$0.10" in panel.totals.text() and "14 steps" in panel.totals.text()
+    panel._show_running(False)
+    assert "$0.10" in panel.totals.text()  # not cleared when it finishes
+    panel.new_conversation()
+    assert panel.totals.text() == ""
+
+
+def test_the_clock_does_not_overwrite_the_result_once_it_is_in(panel):
+    panel._started = 0.0
+    panel._show_running(True)
+    panel._handle('{"type": "result", "subtype": "success", "result": "x", "total_cost_usd": 0.05, '
+                  '"duration_ms": 1000, "num_turns": 2}')
+    panel._tick()
+    assert "$0.05" in panel.status.text()
+    panel._show_running(False)
+    assert "$0.05" in panel.status.text()
+
+
+def test_the_script_has_one_statement_to_a_line(panel, tmp_path):
+    panel.show(agent.Event("do", "meshmaster session --session window run -c 'a = 1; b = 2'"))
+    panel.export_script(tmp_path / "s.py")
+    assert "a = 1\nb = 2\n" in (tmp_path / "s.py").read_text(encoding="utf-8")

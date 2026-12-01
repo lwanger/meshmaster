@@ -14,6 +14,8 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 - The Assistant failed with "the prompt was too long" on Windows, even for a short request, because Claude Code was started with a very long command line. The instructions now go in a file and the request on standard input, so a request can be any length, and any text the system prints is shown in the panel instead of being dropped.
 
 ### Added
+- A New button at the start of the toolbar (File > New was the only way to empty the project; the first button was Open).
+- Assistant panel: the export menu has its own checkbox for including commands and details; exported scripts have one statement to a line; the cost, steps and time of the whole conversation stay at the bottom; the assistant is told to change or replace what it built earlier instead of adding a second copy beside it.
 - Assistant panel: conversations export as Markdown or HTML as well as text, following the Show details switch; Haiku is the default model; the assistant writes longer scripts to a file in its own work folder (the only place it may write) instead of using here-documents, which Claude Code refuses.
 - Assistant panel: type the next request while one is running, a working indicator with a clock, cost/steps/time at the end, a Show details switch, a model choice, and Export of the conversation or of the script of steps that worked.
 - Live sessions for AI assistants. `meshmaster session serve` keeps a project open with no window, and `meshmaster session run`, `eval`, `describe`, `render`, `open`, `new`, `save`, `undo`, `redo`, `list` and `stop` drive it one command at a time, so an assistant can change something, look, and adjust. Each `run` is one undo step, and a failed one changes nothing.
