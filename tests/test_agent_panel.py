@@ -30,6 +30,10 @@ FAKE = textwrap.dedent('''
     if "slow" in request:
         emit(type="assistant", message={"content": [{"type": "text", "text": "Thinking."}]})
         time.sleep(60)
+    if "expired" in request:
+        emit(type="assistant", message={"content": [{"type": "text", "text": "Failed to authenticate: OAuth session expired"}]})
+        emit(type="result", subtype="success", is_error=True, result="Failed to authenticate: OAuth session expired")
+        sys.exit(1)
     if "plain" in request:
         print("The command line is too long.")
         sys.exit(1)
@@ -155,6 +159,13 @@ def test_a_program_that_fails_shows_why(panel, qapp):
     ask(qapp, panel, "crash")
     assert "not signed in" in panel.log.toPlainText()
     assert panel.send_button.isEnabled() and not panel.running
+
+
+def test_an_expired_sign_in_is_said_once_with_what_to_do(panel, qapp):
+    ask(qapp, panel, "expired")
+    text = panel.log.toPlainText()
+    assert text.count("Failed to authenticate") == 1
+    assert "run `claude`, type /login" in text
 
 
 def test_text_that_is_not_a_report_is_shown_not_dropped(panel, qapp):

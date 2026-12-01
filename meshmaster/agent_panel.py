@@ -18,6 +18,8 @@ from meshmaster import agent, settings
 PLACEHOLDER = "Ask for a change, for example: add four wheels to the hollow box to make it a minecart"
 NOT_INSTALLED = ("Claude Code was not found. Install it (https://claude.com/claude-code), sign in once, and "
                  "restart MeshMaster. Or set assistant_command in the settings file to the command that starts it.")
+SIGN_IN = ("Claude Code needs you to sign in again. Open a terminal, run `claude`, type /login and follow the "
+           "steps, then try again here.")
 NOTICE = ("Each request is sent to Anthropic through your own Claude Code, along with descriptions and pictures "
           "of your model and the contents of your request. It can only run `meshmaster session` commands and "
           "read the pictures MeshMaster draws for it, and you can undo what it does with Ctrl+Z.\n\nContinue?")
@@ -101,9 +103,17 @@ class AgentPanel(QWidget):
         elif event.kind == "saw":
             self._add(event.text, "color:#b00020; margin-left:12px")
         elif event.kind == "failed":
-            self._add(f"It stopped: {event.text}", "color:#b00020")
+            if event.text != self._last_said:  # the same words are often already shown as what it said
+                self._add(f"It stopped: {event.text}", "color:#b00020")
+            self._explain(event.text)
         elif event.kind == "done" and event.text != self._last_said:  # the end usually repeats the last words
             self._add(event.text)
+
+    def _explain(self, text):
+        """Say what to do about a failure we know the cure for."""
+        lowered = text.lower()
+        if any(word in lowered for word in ("authenticate", "oauth", "not logged in", "log in", "login", "api key")):
+            self._add(SIGN_IN, "color:#b00020")
 
     # ---- one request ---------------------------------------------------------------------
 
@@ -168,6 +178,7 @@ class AgentPanel(QWidget):
     def _handle(self, line):
         if line.strip() and not line.lstrip().startswith("{"):  # not the program's report: an error from the system
             self._add(line.strip()[-600:], "color:#b00020")
+            self._explain(line)
         for event in agent.parse_line(line):
             if event.session_id:
                 self.session_id = event.session_id
