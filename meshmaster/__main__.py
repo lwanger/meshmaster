@@ -42,6 +42,9 @@ def build_parser():
     parser.add_argument("--save", metavar="FILE", action="append",
                         help="after the scripts, write the project (.meshmaster) or all its models (.stl); repeat "
                              "to write several")
+    parser.add_argument("--assistant", action="store_true",
+                        help="let an assistant connect to the project in the window (same as the Tools menu item; "
+                             "see `meshmaster session --help`)")
     parser.add_argument("--quit", action="store_true",
                         help="run headless: no window, then exit (0 done, 1 failed, with the reason on stderr)")
     parser.add_argument("--version", action="version", version=f"MeshMaster {__version__}")
@@ -74,6 +77,8 @@ def create_window(argv):
         except (OSError, ValueError, KeyError) as error:
             build_parser().error(f"could not open {args.file}: {error}")
     run_startup_scripts(window, args)
+    if args.assistant:
+        window.assistant_action.setChecked(True)
     return window
 
 

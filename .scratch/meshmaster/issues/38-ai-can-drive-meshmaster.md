@@ -4,7 +4,7 @@
 
 **Blocked by:** 31 (scripts and `docs/scripts.md`: the calls an AI uses are the calls a script uses)
 
-**Status:** phase 1 done (describe, render, skill, docs/ai.md, tested with a spiral-stair run by a fresh agent 2026-11-21); MCP server and attach-to-window not started
+**Status:** phase 1 done (describe, render, skill, docs/ai.md, tested with a spiral-stair run by a fresh agent 2026-11-21); phase 2 done 2026-12-01 (live sessions: `meshmaster session ...`, headless `serve` and attach to the window, Tools > Let an assistant connect); MCP server not started (chat-only clients)
 
 ## MCP server or skill?
 
@@ -38,8 +38,8 @@ They answer different questions, and both stand on the same foundation, so the p
 ## To build
 - [ ] `render()` off screen, and `Project.describe()`, with tests
 - [ ] `skills/meshmaster/SKILL.md` with a worked example; check it by having an agent build the spiral stair from a one-line request
-- [ ] `meshmaster-mcp` (stdio) with open, new, save, describe, run, render; tests through the MCP client library
-- [ ] Attach to the running window: menu toggle, localhost socket with a token, "assistant connected" in the status bar, each `run` one undo step
+- [ ] `meshmaster-mcp` (stdio) with open, new, save, describe, run, render; tests through the MCP client library. Now thin: it can forward to the session socket (`meshmaster/session.py`), which already has all these ops.
+- [x] Attach to the running window: menu toggle, localhost socket with a token, "assistant connected" in the status bar, each `run` one undo step (done as `meshmaster/session.py`, `session_cli.py`, `assistant.py`; headless `session serve` keeps a project open with no window)
 - [ ] `docs/ai.md`: setting up the skill and the server in Claude Code and the Claude desktop app
 
 ## Decisions (2026-11-18)
@@ -58,3 +58,8 @@ They answer different questions, and both stand on the same foundation, so the p
   - Suggest a changed request that might work ("a 0.5 mm fillet instead of 1 mm", "fewer pegs"), for the user to approve and resubmit.
   - Report any difference from the request, even on success ("used 0.5 mm because 1 mm was refused").
 - Whether the agent edits the user's file in place or always writes a copy (leaning: always a copy).
+
+## Phase 2 notes (2026-12-01)
+- One request/reply protocol (JSON lines on 127.0.0.1, token in a 0600 file in the `sessions` folder beside the settings) serves both a window (`assistant.py`, requests handed to the interface thread) and a headless host (`session serve`). An MCP server can speak the same protocol.
+- `run` and `eval` use the script sandbox, so a session is no more dangerous than a script. `open`/`new` refuse unsaved changes unless `force`.
+- Known gaps: a long `run` blocks the window (same as a script; ticket 48 would move scripts to a process); no Stop button; one assistant at a time is assumed (requests are serialized, not owned); the token file is readable by any process of the same user.

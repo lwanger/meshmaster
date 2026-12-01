@@ -1,0 +1,28 @@
+# 49: A prompt box in MeshMaster, so you can ask for changes in plain words
+
+**What to build:** A panel in the window where you type "add four wheels to the hollow box to make it a minecart", and MeshMaster makes the change on the project you are looking at, with an AI doing the work. Each request is one undo step. You see what it did and can ask again.
+
+**Status:** needs-triage (asked 2026-12-01)
+
+**Blocked by:** 38 phase 2 (done): the session ops (`run`, `describe`, `render`, `undo`) are the tools the AI uses.
+
+## What it takes
+
+The pieces that already exist: sandboxed `run` as one undo step, `describe()` and `render()` so the AI can check its work, the skill text that teaches the calls, and a way to run requests on the interface thread (`assistant.py`). What is new:
+
+1. **A model to talk to.** Two ways, and the panel can sit on an interface that allows both:
+   - **A. The Anthropic API.** The panel calls the model itself with the user's API key (settings; stored in the OS keychain, not the settings file). New dependency: the `anthropic` package. We write the loop: send the request with the skill text as the system prompt and three tools (`run`, `describe`, `render`; render returns the picture to the model), execute each tool call through `session.handle`, send results back, until the model says it is done. About a day for a working loop; more for polish.
+   - **B. A local Claude Code (or other agent) as a subprocess.** The panel starts `claude -p "<request>"` with the session already attached (the window has Tools > Let an assistant connect on for that run) and the skill installed, and shows its output. No key handling and no model loop to write, uses the user's existing subscription. Needs the CLI installed and signed in; progress comes from its streamed JSON, which is less controllable.
+   Recommendation: B first as a prototype (about a day, proves the panel), A as the real feature.
+2. **The panel.** A dockable panel: a text box, a Send button (Enter), a running log of "what I'm doing" (the code each `run` executed, collapsed by default, plus the model's one-line summary), a Stop button, and "Undo that" (one request may be several `run` steps, so group them: all steps of a request become one undo step, or the panel undoes N steps).
+3. **Threads.** The network call and the model loop run off the interface thread; each tool call hops to the interface thread (the same hand-off as `assistant.py`). Stop must cancel between tool calls.
+4. **Context about the project.** Start each request by sending `describe()` and a small render, so "the hollow box" can be found without a name; send the current selection, since people point at things ("this face").
+5. **Safety and trust.** Code runs in the existing sandbox; show the code that ran; the model cannot save or open files unless the user allows it; cap the number of tool calls and the total tokens per request; show a clear "this sends your model's description and pictures to Anthropic" notice the first time, and never send without an explicit key or sign-in.
+6. **Cost and privacy.** Each request costs tokens (a render is an image). Let the user choose the model and a maximum spend per request; offline use is impossible with A.
+7. **Testing.** A fake model that returns canned tool calls tests the loop, the panel and undo grouping without a network. A few live checks by hand ("minecart", "make this wall thicker").
+
+## Open questions
+- A or B first? (leaning B)
+- Do requests see the user's selection and camera view, or only the project?
+- One conversation per project (follow-ups like "make them bigger"), kept in the file or discarded on close?
+- Can the panel also pick up a photo or sketch (the dog example)? Needs an image paste/drop box and a vision-capable model.

@@ -258,6 +258,8 @@ class SessionServer:
         if not hmac.compare_digest(str(request.get("token", "")), self.token):
             return {"ok": False, "error": "Wrong token. Read it from the session file again."}
         op = request.get("op")
+        if op == "ping":  # nothing to change, so it does not wait for the window's turn
+            return handle(self.host, request)
         if op == "stop":
             if self.host.kind != "headless":
                 return {"ok": False, "error": "Turn this off in the window (Tools > Let an assistant connect)."}

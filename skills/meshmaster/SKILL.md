@@ -23,6 +23,22 @@ MeshMaster is driven by a Python script that is given a variable called `project
    Check the sizes against the request, and that every model you mean to print is `closed`.
 4. Report: what was made, its size, the file written, anything that differs from the request.
 
+## A session that stays open
+
+For a longer job, or to work on the project the person has open in the window, use a session instead of rerunning a whole script each time:
+
+```
+meshmaster session list                          # what is running: a window (Tools > Let an assistant connect) or a headless one
+meshmaster session serve &                       # start a headless one if none is (a .meshmaster file argument opens it)
+meshmaster session run work.py                   # or -c 'code'; one undo step; the same calls as a script
+meshmaster session render look.png --view front  # then look at the picture
+meshmaster session describe                      # JSON: sizes, volumes, closed or not
+meshmaster session undo                          # takes back a whole run
+meshmaster session save result.meshmaster        # or .stl; then: meshmaster session stop (headless only)
+```
+
+A failed `run` changes nothing and says the line. If the person's window is the session, they see every change and can press Ctrl+Z: say what you are about to do, make small steps, and never `new` or `open` with `--force` in their window. Ask them to turn on Tools > Let an assistant connect if `session list` shows no window.
+
 ## Rules
 
 - Calls that make a model also select it, so `project.rotate(...)` or `project.move_to(...)` straight after `add_shape` acts on that new model. Rotating takes `about=(x, y, z)`.

@@ -32,6 +32,7 @@ from PySide6.QtWidgets import (
 )
 
 
+from meshmaster.assistant import Assistant
 from meshmaster.booleans import BooleanWorker
 from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ReducePanel, ShapePanel, TextPanel,
                                          SplitPanel)
@@ -377,6 +378,12 @@ class MainWindow(QMainWindow):
         self.single_triangle_action.toggled.connect(
             lambda checked: settings.update(single_triangle_picking=checked))
         tools.addAction(self.single_triangle_action)
+        self.assistant = Assistant(self)
+        self.assistant_action = QAction("Let an assistant connect", self, checkable=True)
+        self.assistant_action.setToolTip("Let an AI assistant on this computer work on the project open here. "
+                                         "You see each change as it happens, and Ctrl+Z undoes it.")
+        self.assistant_action.toggled.connect(self.assistant.set_enabled)
+        tools.addAction(self.assistant_action)
         scripts = self.menuBar().addMenu("Scripts")
         self.run_script_menu = scripts.addMenu("Run script")
         self.new_script_action = QAction("New script...", self, triggered=lambda c=False: self.edit_script(None))
@@ -877,6 +884,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         if self._resolve_unsaved():
+            self.assistant.set_enabled(False)
             self._cancel_boolean()  # only once the window is really closing
             event.accept()
         else:
