@@ -10,8 +10,12 @@ dependencies = [
     "smlibpy>=0.6.2",
 ]
 
+[project.optional-dependencies]
+mcp = ["mcp>=2"]
+
 [project.scripts]
 meshmaster = "meshmaster.__main__:main"
+meshmaster-mcp = "meshmaster.mcp_server:main"
 meshmaster-repair = "meshmaster.repair:main"
 
 [build-system]
@@ -24,4 +28,5 @@ packages = ["meshmaster"]
 [dependency-groups]
 dev = [
     "pytest",
+    "mcp>=2",
 ]

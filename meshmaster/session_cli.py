@@ -21,6 +21,8 @@ def build_parser():
     serve = commands.add_parser("serve", help="keep a project open with no window, until `session stop`")
     serve.add_argument("file", nargs="?", help="a .meshmaster project to open (default: a new project)")
     serve.add_argument("--name", help="a name to choose this session by")
+    helper = commands.add_parser("help", help="list the calls a script can make; add words to search them")
+    helper.add_argument("search", nargs="*")
     commands.add_parser("list", help="list the running sessions")
     commands.add_parser("stop", help="stop a session started with `serve`")
     run = commands.add_parser("run", help="run a script on the project, as one undo step")
@@ -103,6 +105,10 @@ def _show(reply):
 def _command(args):
     if args.command == "serve":
         return _serve(args)
+    if args.command == "help":
+        from meshmaster import script_help
+        print(script_help.reference(" ".join(args.search)))
+        return 0
     if args.command == "list":
         running = session.list_sessions()
         for info in running:

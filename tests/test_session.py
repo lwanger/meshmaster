@@ -249,3 +249,10 @@ def test_cli_serve_runs_until_stopped(capsys, tmp_path):
     assert run_cli(capsys, "stop")[0] == 0
     thread.join(10)
     assert not thread.is_alive() and result == [0]
+
+
+def test_cli_help_lists_the_script_calls_and_searches_them(capsys):
+    code, out, _ = run_cli(capsys, "help")
+    assert code == 0 and "project.add_shape" in out
+    code, out, _ = run_cli(capsys, "help", "fillet")
+    assert code == 0 and "Args" in out

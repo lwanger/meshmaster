@@ -328,3 +328,20 @@ def tree(text=""):
 def snippet(entry):
     """What to put in the editor for an entry: the call up to its opening bracket, or the name alone."""
     return entry.call.split("(")[0] + ("(" if "(" in entry.call else "")
+
+
+def reference(search=None, limit=15):
+    """The script calls as plain text for an assistant: with no search, one line per call (its signature and
+    what it does); with a search, the whole help of up to `limit` calls whose name or summary contains the
+    words (every word must appear)."""
+    made = entries()
+    if not search or not search.strip():
+        return "\n".join(f"{entry.call}: {entry.summary}" for entry in made)
+    words = search.lower().split()
+    found = [e for e in made if all(w in f"{e.call} {e.summary}".lower() for w in words)]
+    if not found:
+        return f"No script call matches {search!r}. Call this with no search to list them all."
+    text = "\n\n".join(describe(entry) for entry in found[:limit])
+    if len(found) > limit:
+        text += f"\n\n({len(found) - limit} more match; use a more specific search.)"
+    return text
