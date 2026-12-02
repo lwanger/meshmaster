@@ -38,7 +38,7 @@ from meshmaster.assistant import Assistant
 from meshmaster.booleans import BooleanWorker
 from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ReducePanel, ShapePanel, TextPanel,
                                          SplitPanel)
-from meshmaster import __version__, sandbox, settings, theme
+from meshmaster import __version__, background, sandbox, settings, theme
 from meshmaster.command_search import CommandSearch
 from meshmaster.empty_view import EmptyView
 from meshmaster.facts import FactsCard, facts_for
@@ -997,7 +997,7 @@ class MainWindow(QMainWindow):
     def run_script(self, name):
         """Run a stored script as one undo step. A script that fails changes nothing, and the window says why."""
         try:
-            self.project.run_script(name)
+            background.run(self, lambda: self.project.run_script(name), self.project)
         except Exception as error:
             QMessageBox.warning(self, "MeshMaster", f"The script {name!r} failed and changed nothing:\n\n"
                                                     f"{type(error).__name__}: {error}")

@@ -5,7 +5,7 @@ from PySide6.QtGui import QColor, QFontDatabase, QKeySequence, QPainter, QTextCu
 from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMessageBox,
                                QPlainTextEdit, QPushButton, QScrollArea, QTreeWidget, QTreeWidgetItem, QWidget)
 
-from meshmaster import script_help, theme
+from meshmaster import background, script_help, theme
 from meshmaster.operation_panels import _Panel
 from meshmaster.sandbox import ScriptRejected
 from meshmaster.project import error_line
@@ -372,7 +372,8 @@ class ScriptPanel(_Panel):
     def run(self):
         """Run the code in the editor, saved or not, as one undo step. A failure changes nothing and says why."""
         try:
-            self.project.run_source(self.editor.toPlainText())
+            source = self.editor.toPlainText()
+            background.run(self.window(), lambda: self.project.run_source(source), self.project)
         except Exception as error:
             rejected = isinstance(error, ScriptRejected)  # refused before running; its message names the line
             line = error.line if rejected else error_line(error)
@@ -402,7 +403,7 @@ class ScriptPanel(_Panel):
         if not line:
             return
         try:
-            value = self.project.run_line(line)
+            value = background.run(self.window(), lambda: self.project.run_line(line), self.project)
         except Exception as error:
             self.note.setText("")
             self.status.setText(f"{type(error).__name__}: {error}")

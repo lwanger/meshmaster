@@ -570,3 +570,16 @@ def test_the_scripting_guide_is_in_the_help_menu_and_opens_a_formatted_page(wind
     for topic in ("Saving, importing and exporting scripts", "inside the project file", "The objects a script works with",
                   "project.face_selection", "Finding out what a call does", "anywhere in a call's help"):
         assert topic in text, topic
+
+
+def test_stop_ends_a_script_from_the_editor_and_says_so(window, panel):
+    from PySide6.QtCore import QTimer
+
+    from meshmaster import background
+    window.project.add_shape("box", name="kept")
+    type_script(panel, "project.add_shape('sphere')\nwhile True:\n    pass\n")
+    QTimer.singleShot(300, background.stop)
+    panel.run()
+    assert "stopped" in panel.status.text()
+    assert [m.name for m in window.project.models] == ["kept"]
+    assert panel.run_button.isEnabled()

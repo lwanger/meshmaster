@@ -14,6 +14,7 @@ import functools
 import inspect
 import math
 import sys
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -39,6 +40,11 @@ class Limits:
 
 
 limits = Limits()
+stop = threading.Event()  # set by a Stop button: the running script ends at its next line
+
+
+class ScriptCancelled(ValueError):
+    """A script that the person stopped. Nothing it did is kept."""
 
 
 class ScriptTooLong(ValueError):
@@ -52,8 +58,8 @@ class _Stop(BaseException):
 
 class time_limit:
     """While active, a script (code compiled with filename) is stopped when it has run longer than
-    limits.seconds. Only lines of the script are watched, so ordinary Python costs a little; a single long call
-    into the mesh kernel cannot be interrupted from here."""
+    limits.seconds, or when `stop` is set (a Stop button). Only lines of the script are watched, so ordinary Python
+    costs a little; a single long call into the mesh kernel cannot be interrupted from here."""
 
     def __init__(self, filename):
         self.filename = filename
@@ -61,11 +67,11 @@ class time_limit:
     def __enter__(self):
         self.seconds = limits.seconds
         self.stopped = False
-        if self.seconds > 0:
-            self.deadline = time.monotonic() + self.seconds
-            self.lines = 0
-            self.before = sys.gettrace()
-            sys.settrace(self._global)
+        self.deadline = time.monotonic() + self.seconds if self.seconds > 0 else float("inf")
+        self.lines = 0
+        stop.clear()
+        self.before = sys.gettrace()
+        sys.settrace(self._global)
         return self
 
     def _global(self, frame, event, arg):
@@ -74,15 +80,16 @@ class time_limit:
     def _local(self, frame, event, arg):
         if event == "line":
             self.lines += 1
-            if self.stopped or (self.lines % 64 == 0 and time.monotonic() > self.deadline):
+            if self.stopped or stop.is_set() or (self.lines % 64 == 0 and time.monotonic() > self.deadline):
                 self.stopped = True
                 raise _Stop()
         return self._local
 
     def __exit__(self, kind, error, trace):
-        if self.seconds > 0:
-            sys.settrace(self.before)
+        sys.settrace(self.before)
         if kind is _Stop:
+            if stop.is_set():
+                raise ScriptCancelled("the script was stopped").with_traceback(trace) from None
             raise ScriptTooLong(f"the script ran longer than {self.seconds:g} seconds and was stopped "
                                 f"(is there a loop that never ends?)").with_traceback(trace) from None
         return False

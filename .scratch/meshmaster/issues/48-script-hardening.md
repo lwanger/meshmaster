@@ -2,7 +2,7 @@
 
 **What to build:** Make running a script safe even when the script is hostile or just wrong, beyond the locked-down Python of ticket 38 (`meshmaster/sandbox.py`).
 
-**Status:** in progress. Done 2026-12-01 (in-process stop-gaps): the script time limit (30 s, setting `script_time_limit`; a `settrace` watch on the script's own lines, not swallowable by `except`), and size caps for `array`, `array_around` and `add_text`. Still open: the separate process with a memory cap and Stop button, OS-level isolation, the attribute allow-list, the red-team repeat.
+**Status:** in progress. Done 2026-12-01 (in-process stop-gaps): the script time limit (30 s, setting `script_time_limit`; a `settrace` watch on the script's own lines, not swallowable by `except`), and size caps for `array`, `array_around` and `add_text`. Stop button done 2026-12-01 (scripts run on a worker thread in the window with a modal Stop box; `meshmaster/background.py`). Still open: the separate process with a memory cap and Stop button, OS-level isolation, the attribute allow-list, the red-team repeat.
 
 ## Why
 The sandbox stops the usual ways a script could read or write files, run programs or reach the network. It cannot stop a script from using up the machine, and an in-process list of blocked names is not a guarantee. A red-team pass (81 payloads) found no way out, two gaps (live lists, font paths; both fixed) and these open items.

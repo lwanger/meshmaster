@@ -106,6 +106,7 @@ class Project:
         self.last_moves = {}
         self._view_requests = []  # views a script asked for, for the window to show (see set_view)
         self._running = False  # a script is running (see run_source)
+        self._deferred = None  # while a set, changes are collected there (see deferring)
         self.script_folder = None  # the one folder scripts may read and write files in (None: no files)
         self.namespace = None  # the variables the last run left, for run_line to use (see run_source)
         self.last_output = ""  # what the last run or line printed
@@ -754,8 +755,23 @@ class Project:
         return lambda: self._listeners.remove(listener) if listener in self._listeners else None
 
     def _notify(self, *what):
+        if self._deferred is not None:
+            self._deferred.update(what)
+            return
         for listener in list(self._listeners):
             listener(set(what))
+
+    @contextlib.contextmanager
+    def deferring(self):
+        """While active, changes are not announced; they are announced together, once, when it ends. Lets a script
+        run on another thread while the window (which listens) is touched only from its own thread."""
+        self._deferred = set()
+        try:
+            yield
+        finally:
+            pending, self._deferred = self._deferred, None
+            if pending:
+                self._notify(*pending)
 
     def _transform(self, matrix):
         """Apply a 4 x 4 matrix (see geometry.py) to the selected models and planes, as one undo step."""
