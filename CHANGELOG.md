@@ -4,6 +4,10 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Fixed
+- Stop also ends a long `array` or `array_around` between copies, and the time limit does too, instead of waiting for the whole array.
+- `--render look` adds `.png` when the name has no ending.
+
 ### Added
 - The Assistant can work through your own Anthropic API key instead of Claude Code (install `uv sync --extra api`; the key is kept in the operating system's keychain). MeshMaster runs the conversation itself with tools to run a script, describe, render a picture, undo and look up a call; limits are steps and tokens. Not yet tried against the live service.
 - Edit > Preferences has an Assistant page (backend, model, most steps, most spend, most tokens, Claude Code command, API key) and a Scripts page (how long a script may run).

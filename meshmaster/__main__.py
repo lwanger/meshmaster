@@ -4,6 +4,7 @@ The 3D libraries and the mesh kernel take several seconds to load, so this modul
 at first: a small start-up window shows straight away, and the rest of the app is loaded behind it."""
 import argparse
 import sys
+from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
@@ -43,7 +44,7 @@ def build_parser():
                         help="after the scripts, write the project (.meshmaster) or all its models (.stl); repeat "
                              "to write several")
     parser.add_argument("--render", metavar="FILE.png",
-                        help="after the scripts, write a picture of the project (see --view and --size)")
+                        help="after the scripts, write a picture of the project (.png is added if missing; see --view and --size)")
     parser.add_argument("--view", default="iso", metavar="NAME",
                         help="the view for --render: iso, front, back, left, right, top, bottom, or sheet "
                              "(four views in one picture)")
@@ -65,6 +66,8 @@ def parse_args(argv):
     for name in args.save or []:
         if not name.lower().endswith((".meshmaster", ".stl")):
             parser.error(f"--save writes .meshmaster or .stl files, so {name} needs one of those endings")
+    if args.render and not Path(args.render).suffix:
+        args.render += ".png"  # a name with no ending gets one
     if args.render and not args.render.lower().endswith(".png"):
         parser.error(f"--render writes a .png picture, so {args.render} needs that ending")
     try:

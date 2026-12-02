@@ -56,6 +56,16 @@ class _Stop(BaseException):
     `except Exception` cannot swallow it, and it is raised again on every line after the first time."""
 
 
+_current = None  # the time_limit that is active, if a script is running
+
+
+def checkpoint():
+    """Called inside long loops in the project's own code (making many copies): ends the running script when it
+    has been stopped or has run out of time. Does nothing when no script is running."""
+    if _current is not None:
+        _current.check()
+
+
 class time_limit:
     """While active, a script (code compiled with filename) is stopped when it has run longer than
     limits.seconds, or when `stop` is set (a Stop button). Only lines of the script are watched, so ordinary Python
@@ -64,7 +74,14 @@ class time_limit:
     def __init__(self, filename):
         self.filename = filename
 
+    def check(self):
+        if self.stopped or stop.is_set() or time.monotonic() > self.deadline:
+            self.stopped = True
+            raise _Stop()
+
     def __enter__(self):
+        global _current
+        _current = self
         self.seconds = limits.seconds
         self.stopped = False
         self.deadline = time.monotonic() + self.seconds if self.seconds > 0 else float("inf")
@@ -86,6 +103,8 @@ class time_limit:
         return self._local
 
     def __exit__(self, kind, error, trace):
+        global _current
+        _current = None
         sys.settrace(self.before)
         if kind is _Stop:
             if stop.is_set():

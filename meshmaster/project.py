@@ -1414,6 +1414,7 @@ class Project:
         originals = list(self.selection)
         copies = []
         for matrix in layout["copies"]:
+            sandbox.checkpoint()  # a long array can be stopped between copies
             for model in originals:
                 # Copies count on from the source's number: "Sphere 3", "endcap 2".
                 new = Model(Mesh(geometry.apply(matrix, model.mesh.vertices), model.mesh.triangles),
@@ -1554,6 +1555,7 @@ class Project:
                 self.last_moves[id(model)] = (old, model.mesh, layout["original"])
         copies = []
         for matrix in layout["copies"]:
+            sandbox.checkpoint()
             for model, source in sources:
                 new = Model(Mesh(geometry.apply(matrix, source.vertices), source.triangles),
                             load_unit=model.load_unit, name=self._copy_name(model, name, copies),

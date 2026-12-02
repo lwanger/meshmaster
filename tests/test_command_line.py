@@ -159,3 +159,11 @@ def test_render_mistakes_are_answered_before_anything_runs(tmp_path):
     assert result.returncode == 2 and ".png" in result.stderr
     result = meshmaster("--render", str(tmp_path / "a.png"), "--size", "big", "--quit")
     assert result.returncode == 2 and "WIDTHxHEIGHT" in result.stderr
+
+
+def test_render_adds_png_when_the_name_has_no_ending(tmp_path, box_script):
+    result = meshmaster("--run", str(box_script), "--render", str(tmp_path / "look"), "--quit")
+    assert result.returncode == 0, result.stderr
+    assert (tmp_path / "look.png").exists()
+    assert entry.parse_args(["--render", "look"]).render == "look.png"
+    assert entry.parse_args(["--render", "LOOK.PNG"]).render == "LOOK.PNG"

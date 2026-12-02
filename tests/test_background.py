@@ -67,3 +67,30 @@ def test_deferring_collects_notifications_and_sends_them_at_the_end():
         project.add_shape("cone")
         assert heard == []
     assert len(heard) == 1 and "content" in heard[0]
+
+
+def test_stop_also_ends_a_long_array_between_copies(qapp):
+    import time
+    project = Project.new()
+    project.add_shape("box", size=(1, 1, 1), name="seed")
+    QTimer.singleShot(500, background.stop)
+    started = time.monotonic()
+    with pytest.raises(sandbox.ScriptCancelled):
+        background.run(None, lambda: project.run_source("project.array(count=(12, 12, 12))"), project)
+    assert time.monotonic() - started < 2.5  # not the several seconds the whole array takes
+    assert [m.name for m in project.models] == ["seed"]
+
+
+def test_the_time_limit_also_ends_a_long_array_between_copies(monkeypatch):
+    monkeypatch.setattr(sandbox.limits, "seconds", 0.4)
+    project = Project.new()
+    project.add_shape("box", size=(1, 1, 1))
+    with pytest.raises(sandbox.ScriptTooLong):
+        project.run_source("project.array(count=(12, 12, 12))")
+    assert len(project.models) == 1
+
+
+def test_a_checkpoint_outside_a_run_does_nothing():
+    sandbox.stop.set()
+    sandbox.checkpoint()  # no script is running: nothing to stop
+    sandbox.stop.clear()
