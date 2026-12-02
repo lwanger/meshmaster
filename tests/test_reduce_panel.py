@@ -20,9 +20,9 @@ def reduce_window(qapp):
     window.close()
 
 
-def test_reduce_is_a_tool_on_the_rail_after_array(qapp):
+def test_reduce_is_a_tool_on_the_rail_after_split(qapp):
     names = [t.name for t in TOOLS]
-    assert "reduce" in names and names.index("reduce") == names.index("array") + 1
+    assert "reduce" in names and names.index("reduce") == names.index("split") + 1
 
 
 def test_the_panel_shows_the_triangles_now_and_after(reduce_window):
