@@ -23,6 +23,8 @@ All files are in [examples/ai-louie](../examples/ai-louie).
 
 ![Louie from four sides](../examples/ai-louie/louie-views.png)
 
+![3D print of the Louie model](../examples/ai-louie/3d_print.png)
+
 ## The result
 
 [louie.py](../examples/ai-louie/louie.py) is the script, and the model is [louie.stl](../examples/ai-louie/louie.stl) (also [louie.meshmaster](../examples/ai-louie/louie.meshmaster)). It is about 62 x 47 x 63 mm, one solid, in one color.
