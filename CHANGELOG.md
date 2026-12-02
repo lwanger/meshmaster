@@ -4,6 +4,8 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-01
+
 ### Fixed
 - The MCP server now notices a window you open after it started (Tools > Let an assistant connect) and uses it from the next call, instead of staying on the headless project it began with.
 - Stop also ends a long `array` or `array_around` between copies, and the time limit does too, instead of waiting for the whole array.
