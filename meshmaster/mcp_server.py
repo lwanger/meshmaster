@@ -35,19 +35,20 @@ class Target:
         self._info = None
 
     def info(self):
-        if self._info is not None:
-            try:
-                session.request(self._info, "ping", timeout=3)
-                return self._info
-            except session.SessionError:
-                self._info = None
+        """The session to use now. A window is used as soon as one is open (even if the work began on a headless
+        session), the one in use stays while it is still there, and when nothing is running this process keeps
+        a project of its own."""
         running = session.list_sessions()
         if self.selector is not None:
             running = [s for s in running if self.selector in (s.get("name"), str(s["pid"]), s["kind"])]
+        same = [s for s in running if self._info and (s["pid"], s["port"]) == (self._info["pid"], self._info["port"])]
         windows = [s for s in running if s["kind"] == "window"]
-        chosen = windows or running
-        if chosen:
-            self._info = chosen[0]
+        if same and (same[0]["kind"] == "window" or not windows):
+            self._info = same[0]
+        elif windows:
+            self._info = windows[0]
+        elif running:
+            self._info = running[0]
         else:
             if self._own is None:
                 project = Project.new()

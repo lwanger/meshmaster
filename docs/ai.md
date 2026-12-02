@@ -77,7 +77,7 @@ or, in Claude Desktop's `claude_desktop_config.json`:
 {"mcpServers": {"meshmaster": {"command": "meshmaster-mcp"}}}
 ```
 
-(use the full path to `meshmaster-mcp` if it is not on the PATH of that app). The tools are `run_script`, `evaluate`, `describe_project`, `render_view` (it returns a picture the model can look at), `undo`, `redo`, `open_project`, `new_project`, `save_project`, `script_reference` (list or search the calls a script can make) and `session_info`. It works on the window if one has Tools > Let an assistant connect turned on, else on a headless session already running, else on a project of its own that lasts as long as the chat. `meshmaster-mcp --session window` (or `headless`, a name, a pid) chooses. The same safety rules apply as for scripts.
+(use the full path to `meshmaster-mcp` if it is not on the PATH of that app). The tools are `run_script`, `evaluate`, `describe_project`, `render_view` (it returns a picture the model can look at), `undo`, `redo`, `open_project`, `new_project`, `save_project`, `script_reference` (list or search the calls a script can make) and `session_info`. It works on the window if one has Tools > Let an assistant connect turned on, else on a headless session already running, else on a project of its own that lasts as long as the chat. It looks again before every tool call, so a window you open (or close) partway through is picked up (or dropped) from the next call; `session_info` says which one is in use. `meshmaster-mcp --session window` (or `headless`, a name, a pid) chooses. The same safety rules apply as for scripts.
 
 ## Example
 

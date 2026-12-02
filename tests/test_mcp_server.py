@@ -123,3 +123,28 @@ def test_it_works_over_stdio_as_a_chat_client_would_run_it():
             await client.call_tool("run_script", {"code": 'project.add_shape("cone", name="c")'})
             return (await client.call_tool("describe_project", {})).content[0].text
     assert '"name": "c"' in asyncio.run(go())
+
+
+def test_a_window_opened_later_is_used_as_soon_as_it_is_there_and_dropped_when_it_goes(target):
+    assert "headless" in text_of(call(target, "session_info"))  # nothing else is running: its own project
+    call(target, "run_script", code='project.add_shape("box", name="own")')
+    window_project = Project.new()
+    window = session.SessionServer(FakeWindowHost(window_project)).start()
+    try:
+        assert "window" in text_of(call(target, "session_info"))
+        call(target, "run_script", code='project.add_shape("box", name="in the window")')
+        assert [m.name for m in window_project.models] == ["in the window"]
+    finally:
+        window.stop()
+    assert "headless" in text_of(call(target, "session_info"))  # the window closed: back to its own project
+    assert text_of(call(target, "evaluate", code="len(project.models)")).strip() == "1"  # still has "own"
+
+
+def test_a_chosen_session_is_not_replaced_by_a_window(tmp_path):
+    target = mcp_server.Target(selector="headless")
+    window = session.SessionServer(FakeWindowHost(Project.new())).start()
+    try:
+        assert "headless" in text_of(call(target, "session_info"))
+    finally:
+        window.stop()
+        target.close()
