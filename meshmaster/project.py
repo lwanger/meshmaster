@@ -241,7 +241,7 @@ class Project:
         self.last_output = ""
         printed = io.StringIO()
         try:
-            with contextlib.redirect_stdout(printed):
+            with contextlib.redirect_stdout(printed), sandbox.time_limit(SOURCE_NAME):
                 value = eval(code, namespace)
         except BaseException:
             self.last_output = printed.getvalue()

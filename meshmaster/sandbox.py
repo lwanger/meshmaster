@@ -13,6 +13,9 @@ import builtins
 import functools
 import inspect
 import math
+import sys
+import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from meshmaster import api_types
@@ -24,6 +27,65 @@ class ScriptRejected(ValueError):
     def __init__(self, message, line=None):
         super().__init__(f"line {line}: {message}" if line else message)
         self.line = line
+
+
+@dataclass
+class Limits:
+    """What one script run may use. seconds is how long it may run (0: no limit); copies is the most models an
+    array may make; text is the most characters add_text takes."""
+    seconds: float = 30.0
+    copies: int = 2000
+    text: int = 1000
+
+
+limits = Limits()
+
+
+class ScriptTooLong(ValueError):
+    """A script that ran longer than the time limit and was stopped. Nothing it did is kept."""
+
+
+class _Stop(BaseException):
+    """Raised inside a running script when its time is up. It is not an Exception, so a script's own
+    `except Exception` cannot swallow it, and it is raised again on every line after the first time."""
+
+
+class time_limit:
+    """While active, a script (code compiled with filename) is stopped when it has run longer than
+    limits.seconds. Only lines of the script are watched, so ordinary Python costs a little; a single long call
+    into the mesh kernel cannot be interrupted from here."""
+
+    def __init__(self, filename):
+        self.filename = filename
+
+    def __enter__(self):
+        self.seconds = limits.seconds
+        self.stopped = False
+        if self.seconds > 0:
+            self.deadline = time.monotonic() + self.seconds
+            self.lines = 0
+            self.before = sys.gettrace()
+            sys.settrace(self._global)
+        return self
+
+    def _global(self, frame, event, arg):
+        return self._local if frame.f_code.co_filename == self.filename else None
+
+    def _local(self, frame, event, arg):
+        if event == "line":
+            self.lines += 1
+            if self.stopped or (self.lines % 64 == 0 and time.monotonic() > self.deadline):
+                self.stopped = True
+                raise _Stop()
+        return self._local
+
+    def __exit__(self, kind, error, trace):
+        if self.seconds > 0:
+            sys.settrace(self.before)
+        if kind is _Stop:
+            raise ScriptTooLong(f"the script ran longer than {self.seconds:g} seconds and was stopped "
+                                f"(is there a loop that never ends?)").with_traceback(trace) from None
+        return False
 
 
 # What scripts may read from `project` besides its documented calls.
@@ -122,18 +184,38 @@ class ScriptProject:
         raise AttributeError("a script cannot change project's attributes")
 
 
+def _check_size(name, arguments):
+    """Refuse a call that would make far more than a person could mean (it would freeze or crash the window)."""
+    if name == "array" and "count" in arguments:
+        count = arguments["count"]
+        copies = math.prod(count) if isinstance(count, (list, tuple)) else count
+        if copies > limits.copies:
+            raise ValueError(f"array would make {copies} copies; scripts are limited to {limits.copies}")
+    elif name == "array_around" and arguments.get("count", 0) > limits.copies:
+        raise ValueError(f"array_around would make {arguments['count']} copies; scripts are limited to "
+                         f"{limits.copies}")
+    elif name == "add_text" and len(arguments.get("text") or "") > limits.text:
+        raise ValueError(f"the text has {len(arguments['text'])} characters; scripts are limited to {limits.text}")
+
+
+SIZE_CHECKED = ("array", "array_around", "add_text")
+
+
 def _guarded(project, function):
     try:
         signature = inspect.signature(function)
     except (TypeError, ValueError):
         return function
     paths = [name for name, parameter in signature.parameters.items() if parameter.annotation is api_types.Path]
-    if not paths and "font" not in signature.parameters:
+    checked = getattr(function, "__name__", "") in SIZE_CHECKED
+    if not paths and "font" not in signature.parameters and not checked:
         return function
 
     @functools.wraps(function)
     def call(*args, **kwargs):
         bound = signature.bind(*args, **kwargs)
+        if checked:
+            _check_size(function.__name__, bound.arguments)
         for name in paths:
             if name in bound.arguments and bound.arguments[name] is not None:
                 bound.arguments[name] = confine(bound.arguments[name], project.script_folder)

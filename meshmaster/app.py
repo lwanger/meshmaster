@@ -38,7 +38,7 @@ from meshmaster.assistant import Assistant
 from meshmaster.booleans import BooleanWorker
 from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ReducePanel, ShapePanel, TextPanel,
                                          SplitPanel)
-from meshmaster import __version__, settings, theme
+from meshmaster import __version__, sandbox, settings, theme
 from meshmaster.command_search import CommandSearch
 from meshmaster.empty_view import EmptyView
 from meshmaster.facts import FactsCard, facts_for
@@ -232,6 +232,7 @@ class MainWindow(QMainWindow):
         self.build_preferences_dialog().exec()
 
     def _preferences_saved(self):
+        sandbox.limits.seconds = settings.get().script_time_limit  # how long a script may run
         self.single_triangle_action.setChecked(settings.get().single_triangle_picking)
         self.apply_theme()
 

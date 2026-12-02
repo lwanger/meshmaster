@@ -40,6 +40,7 @@ class Settings:
     assistant_max_turns: int = 30           # most steps (commands run) one request may take
     assistant_budget_usd: float = 2.0       # most one request may spend
     assistant_notice_accepted: bool = False  # the person has read that requests go to Anthropic
+    script_time_limit: float = 30.0         # seconds a script may run before it is stopped; 0 means no limit
 
 
 # Keys that may only hold one of a few words.
@@ -56,6 +57,7 @@ MINIMUMS = {
     "key_turn_degrees": 0, "key_pan_pixels": 0, "key_zoom_factor": 0.01, "length_decimals": 0,
     "snap_move": 0.0001, "snap_degrees": 0.01, "snap_scale": 0.001,
     "angle_decimals": 0, "assistant_max_turns": 1, "assistant_budget_usd": 0.01,
+    "script_time_limit": 0,
 }
 
 

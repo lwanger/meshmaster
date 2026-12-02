@@ -5,6 +5,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 ## [Unreleased]
 
 ### Added
+- Scripts are stopped after 30 seconds (setting `script_time_limit`, 0 for no limit), changing nothing, so a loop that never ends no longer freezes the window for good; an `array` of more than 2000 copies and `add_text` of more than 1000 characters are refused in scripts.
 - Pictures of results: `--render FILE.png` (with `--view` and `--size`) writes a picture after the scripts on the command line; the `sheet` view puts four views (iso, front, top, right) in one picture, in `project.render`, `session render` and `--render`; File > Save picture... saves the 3D view as it looks in the window.
 
 ## [0.3.3] - 2026-12-01

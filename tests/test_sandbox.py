@@ -265,3 +265,76 @@ def test_a_path_that_climbs_out_of_the_bundled_fonts_folder_is_still_refused(pro
 
     with pytest.raises(ValueError, match="folder"):
         project.run_source(f"project.add_text('A', font={sneaky!r})")
+
+
+# ---- ticket 48: a script that runs too long or asks for too much is stopped --------------------------------
+
+@pytest.fixture
+def quick_limit(monkeypatch):
+    monkeypatch.setattr(sandbox.limits, "seconds", 0.3)
+
+
+def test_a_script_that_never_ends_is_stopped_and_changes_nothing(project, quick_limit):
+    project.add_shape("box", name="before")
+    with pytest.raises(sandbox.ScriptTooLong, match="0.3 seconds"):
+        project.run_source("project.add_shape('sphere')\nwhile True:\n    pass\n")
+    assert [m.name for m in project.models] == ["before"]  # the run changed nothing
+
+
+def test_a_script_cannot_swallow_the_stop(project, quick_limit):
+    source = ("try:\n"
+              "    while True:\n"
+              "        pass\n"
+              "except Exception:\n"
+              "    pass\n"
+              "while True:\n"
+              "    try:\n"
+              "        pass\n"
+              "    except:\n"
+              "        pass\n")
+    with pytest.raises(sandbox.ScriptTooLong):
+        project.run_source(source)
+
+
+def test_the_limit_names_the_line_it_was_on(project, quick_limit):
+    from meshmaster.project import error_line
+    with pytest.raises(sandbox.ScriptTooLong) as caught:
+        project.run_source("x = 1\nwhile True:\n    x = x + 1\n")
+    assert error_line(caught.value) in (2, 3)
+
+
+def test_a_quick_script_is_not_affected_and_the_next_run_works(project, quick_limit):
+    with pytest.raises(sandbox.ScriptTooLong):
+        project.run_source("while True:\n    pass\n")
+    project.run_source("project.add_shape('box')")
+    assert len(project.models) == 1
+
+
+def test_the_stop_also_covers_one_line_runs(project, quick_limit):
+    with pytest.raises(sandbox.ScriptTooLong):
+        project.run_line("[i for i in range(10**12)]")
+
+
+def test_the_limit_can_be_turned_off_with_zero(project, monkeypatch):
+    monkeypatch.setattr(sandbox.limits, "seconds", 0)
+    project.run_source("total = 0\nfor i in range(200000):\n    total = total + i\n")
+
+
+def test_an_array_of_a_huge_number_of_copies_is_refused(project):
+    project.add_shape("box")
+    with pytest.raises(ValueError, match="copies"):
+        project.run_source("project.array(count=(100, 100, 100))")
+    with pytest.raises(ValueError, match="copies"):
+        project.run_source("project.array_around(count=100000)")
+    assert len(project.models) == 1
+
+
+def test_a_modest_array_is_still_fine(project):
+    project.add_shape("box", size=(5, 5, 5))
+    project.run_source("project.array(count=(4, 4, 2), gap=1)")
+    assert len(project.models) == 32
+
+
+def test_enormous_text_is_refused(project):
+    with pytest.raises(ValueError, match="characters"):
+        project.run_source("project.add_text('x' * 100000)")
