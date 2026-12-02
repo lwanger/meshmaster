@@ -23,7 +23,7 @@ All files are in [examples/ai-louie](../examples/ai-louie).
 
 ![Louie from four sides](../examples/ai-louie/louie-views.png)
 
-![3D print of the Louie model](../examples/ai-louie/3d_print.jpg)
+![3D print of the Louie model](../examples/ai-louie/3d_print_small.jpg)
 
 ## The result
 
