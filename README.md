@@ -3,6 +3,14 @@
 MeshMaster is a small desktop editor for STL meshes. Use it to make, combine, measure and clean up 3D models, then
 export them as STL files for printing or other tools.
 
+Meshmaster also supports using AI agents to create and modify models. See the documentation or help menu for more information.
+
+The source code for this project can be found at: https://github.com/lwanger/meshmaster
+
+Let me know what you think of this project by leaving comments in the Github project's discussion area (https://github.com/lwanger/meshmaster/discussions).
+
+Note: Claude code was used extensively for coding the project.
+
 ## What it does
 
 - **Shapes and planes.** Add boxes, spheres, cylinders, cones and pyramids, or cutting planes across X, Y and Z or
