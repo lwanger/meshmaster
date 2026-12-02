@@ -5,7 +5,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 ## [Unreleased]
 
 ### Added
-- The Assistant can work through your own Anthropic API key instead of Claude Code (install `uv sync --extra api`; the key is kept in the operating system's keychain). MeshMaster runs the conversation itself with tools to run a script, describe, render a picture, undo and look up a call; limits are steps and tokens.
+- The Assistant can work through your own Anthropic API key instead of Claude Code (install `uv sync --extra api`; the key is kept in the operating system's keychain). MeshMaster runs the conversation itself with tools to run a script, describe, render a picture, undo and look up a call; limits are steps and tokens. Not yet tried against the live service.
 - Edit > Preferences has an Assistant page (backend, model, most steps, most spend, most tokens, Claude Code command, API key) and a Scripts page (how long a script may run).
 - A Stop button for scripts: a script run from the Script tool or the Scripts menu now runs on its own thread, and a small box with Stop shows if it takes a moment; Stop ends it at its next line and changes nothing.
 - Scripts are stopped after 30 seconds (setting `script_time_limit`, 0 for no limit), changing nothing, so a loop that never ends no longer freezes the window for good; an `array` of more than 2000 copies and `add_text` of more than 1000 characters are refused in scripts.
