@@ -141,6 +141,7 @@ class Event:
     cost: float = 0.0
     seconds: float = 0.0
     turns: int = 0
+    tokens: int = 0      # for "done"/"failed" from the API: input plus output tokens used
     ref: str = ""        # which tool call this is (or, for "saw", which one it answers)
     content: str = ""    # for "write": the text of the file
 

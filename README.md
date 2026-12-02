@@ -56,7 +56,8 @@ Press **Ctrl+K** to find any command by part of its name. The **Help** menu has 
 and the scripting guide.
 
 For the AI features you also need [Claude Code](https://claude.com/claude-code) installed and signed in (run `claude`,
-then `/login`, once). To use the MCP server, install the extra: `uv sync --extra mcp`.
+then `/login`, once). To use the MCP server, install the extra: `uv sync --extra mcp`. To use an Anthropic API key instead of Claude Code,
+install `uv sync --extra api`.
 
 ## Files
 
@@ -101,8 +102,9 @@ what it did.
 - **The Assistant panel.** Click the speech-bubble button in the tool column, the **Enter a prompt** button on the empty
   start screen, or choose **Tools > Ask an assistant...**. Type a request and watch the model change. **Undo that**
   takes back a whole request, you can type the next request while one is running, and the conversation can be exported as
-  Markdown, HTML or text, or as a script. It runs Claude Code on your computer (Haiku by default; Sonnet and Opus can be
-  chosen), and each request is sent to Anthropic through your own Claude Code. Start with [Tutorial 4](docs/tutorials/4-ask-an-assistant.md).
+  Markdown, HTML or text, or as a script. It runs Claude Code on your computer, or works directly with your own Anthropic API key if you prefer (choose in
+  **Edit > Preferences > Assistant**; Haiku by default, Sonnet and Opus can be chosen), and each request is sent to
+  Anthropic. Start with [Tutorial 4](docs/tutorials/4-ask-an-assistant.md).
 - **Claude Code or another agent with a shell.** `meshmaster session serve` keeps a project open with no window, and
   `meshmaster session run`, `describe`, `render`, `undo` and the rest drive it one command at a time, so the agent can
   change something, look at a picture, and adjust. **Tools > Let an assistant connect** lets an agent work on the

@@ -4,7 +4,7 @@ Instead of choosing tools, you can describe what you want and let an AI assistan
 
 ## What you need
 
-The assistant is [Claude Code](https://claude.com/claude-code), which you install once and sign in to. MeshMaster starts it for you; you never type a command. If MeshMaster says Claude Code was not found, install it, sign in, and restart MeshMaster.
+The assistant is [Claude Code](https://claude.com/claude-code), which you install once and sign in to. MeshMaster starts it for you; you never type a command. If MeshMaster says Claude Code was not found, install it, sign in, and restart MeshMaster. (No Claude Code? In **Edit > Preferences > Assistant** you can choose **Anthropic API with my own key** instead; see [docs/ai.md](../ai.md).)
 
 ## 1. Open the Assistant panel
 
@@ -50,7 +50,7 @@ If something is selected in the window, the assistant is told, so "make this tal
 
 ## Limits and cost
 
-Each request uses your Claude Code plan or credits, and has a limit on steps and spend (`assistant_max_turns` and `assistant_budget_usd` in the settings file). It needs the internet. The model is built by scripts, which run in the same locked-down Python as any [script](3-scripting.md): they cannot reach your files or the network.
+Each request uses your Claude Code plan or credits, and has a limit on steps and spend (set in **Edit > Preferences > Assistant**). It needs the internet. The model is built by scripts, which run in the same locked-down Python as any [script](3-scripting.md): they cannot reach your files or the network.
 
 ## More
 

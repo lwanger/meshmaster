@@ -7,6 +7,7 @@ import html
 import os
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -14,7 +15,7 @@ from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QTextBrowser, QVBoxLayout, QWidget)
 
-from meshmaster import agent, settings, theme
+from meshmaster import agent, agent_api, keystore, session, settings, theme
 
 PLACEHOLDER = "Ask for a change, for example: add four wheels to the hollow box to make it a minecart"
 NOT_INSTALLED = ("Claude Code was not found. Install it (https://claude.com/claude-code), sign in once, and "
@@ -24,7 +25,19 @@ SIGN_IN = ("Claude Code needs you to sign in again. Open a terminal, run `claude
 NOTICE = ("Each request is sent to Anthropic through your own Claude Code, along with descriptions and pictures "
           "of your model and the contents of your request. It can only run `meshmaster session` commands and "
           "read the pictures MeshMaster draws for it, and you can undo what it does with Ctrl+Z.\n\nContinue?")
+NOTICE_API = ("Each request is sent to Anthropic using your own API key (billed to you), along with descriptions "
+              "and pictures of your model and the contents of your request. It can only run MeshMaster scripts and "
+              "look at pictures MeshMaster draws, and you can undo what it does with Ctrl+Z.\n\nContinue?")
+NEEDS_KEY = ("The assistant is set to use an Anthropic API key, and there is none. Add it in Edit > Preferences > "
+             "Assistant, or set the ANTHROPIC_API_KEY environment variable. Or switch to Claude Code there.")
+NEEDS_SDK = ("The `anthropic` package is not installed, so an API key cannot be used. Install it with "
+             "`uv sync --extra api` (or `pip install \"meshmaster[api]\"`), or switch to Claude Code in Preferences.")
 SHOWN_COMMAND_LINES = 8
+
+
+def default_client(key):
+    import anthropic
+    return anthropic.Anthropic(api_key=key)
 WAITING = "You can type the next request now; it is sent when this one is done."
 MODELS = (("Haiku (fastest)", "haiku"), ("Sonnet", "sonnet"), ("Opus (slowest)", "opus"), ("Claude Code's choice", ""))
 
@@ -44,9 +57,16 @@ class _RequestBox(QPlainTextEdit):
 class AgentPanel(QWidget):
     """The log, the box and the buttons. window supplies the project, the connection switch and refresh()."""
 
+    _api_event = Signal(object)  # from the API thread to the interface thread
+    _api_finished = Signal()
+
     def __init__(self, window, parent=None):
         super().__init__(parent)
         self.window = window
+        self.client_factory = default_client  # makes the API client from the key (replaced in tests)
+        self._api_agent = None
+        self._api_thread = None
+        self._cancel = False
         self.session_id = None
         self._steps_before = None
         self._buffer = ""
@@ -94,7 +114,7 @@ class AgentPanel(QWidget):
         self.busy.hide()
         self.status = QLabel("")
         self.totals = QLabel("")  # what the whole conversation has cost so far
-        self._total_cost = self._total_steps = self._total_seconds = 0
+        self._total_cost = self._total_tokens = self._total_steps = self._total_seconds = 0
         self._working = False
         buttons = QHBoxLayout()
         for widget in (self.send_button, self.undo_button, self.new_button, self.export_button):
@@ -118,6 +138,8 @@ class AgentPanel(QWidget):
         self._clock.timeout.connect(self._tick)
         self.details_box.toggled.connect(self._render)
         self.model_box.currentIndexChanged.connect(self._model_chosen)
+        self._api_event.connect(self._deliver)
+        self._api_finished.connect(self._api_done)
         self.box.submitted.connect(self.send)
         self.send_button.clicked.connect(self._send_or_stop)
         self.undo_button.clicked.connect(self.undo_that)
@@ -126,7 +148,7 @@ class AgentPanel(QWidget):
 
     @property
     def running(self):
-        return self._process is not None
+        return self._process is not None or self._api_thread is not None
 
     # ---- the log -----------------------------------------------------------------------
 
@@ -194,25 +216,45 @@ class AgentPanel(QWidget):
         request = self.box.toPlainText().strip()
         if not request or self.running:  # one at a time: what is typed waits in the box
             return
-        prefix = agent.command_prefix(settings.get().assistant_command)
-        if prefix is None:
-            self._add(NOT_INSTALLED, f"color:{theme.current.error_text}")
-            return
-        if not settings.get().assistant_notice_accepted:
-            if QMessageBox.question(self, "Ask an assistant", NOTICE) != QMessageBox.Yes:
+        config = settings.get()
+        using_api = config.assistant_backend == "api"
+        prefix = key = client = None
+        if using_api:
+            key = keystore.get_api_key()
+            if not key:
+                self._add(NEEDS_KEY, f"color:{theme.current.error_text}")
+                return
+            try:
+                client = self.client_factory(key)
+            except ImportError:
+                self._add(NEEDS_SDK, f"color:{theme.current.error_text}")
+                return
+        else:
+            prefix = agent.command_prefix(config.assistant_command)
+            if prefix is None:
+                self._add(NOT_INSTALLED, f"color:{theme.current.error_text}")
+                return
+        if not config.assistant_notice_accepted:
+            if QMessageBox.question(self, "Ask an assistant", NOTICE_API if using_api else NOTICE) != QMessageBox.Yes:
                 return
             settings.update(assistant_notice_accepted=True)
-        self.window.assistant_action.setChecked(True)  # the request works through the session
         self.box.clear()
         self._request_number += 1
         self._request = request
         self._say_you(request)
-        config = settings.get()
+        self._steps_before = self.window.project.undo_steps
+        self._started = time.monotonic()
+        if using_api:
+            self._start_api(client, self._with_selection(request), config)
+        else:
+            self._start_claude_code(prefix, request, config)
+
+    def _start_claude_code(self, prefix, request, config):
+        self.window.assistant_action.setChecked(True)  # the request works through the session
         command = agent.build_command(prefix, self._brief, self._pictures,
                                       session_id=self.session_id, model=config.assistant_model,
                                       max_turns=config.assistant_max_turns, budget=config.assistant_budget_usd,
                                       launcher=self._shims / "meshmaster", scripts=self._scripts)
-        self._steps_before = self.window.project.undo_steps
         self._buffer = ""
         process = QProcess(self)
         process.setProgram(command[0])
@@ -227,9 +269,39 @@ class AgentPanel(QWidget):
         process.finished.connect(self._finished)
         process.errorOccurred.connect(self._errored)
         self._process = process
-        self._started = time.monotonic()
         self._show_running(True)
         process.start()
+
+    def _start_api(self, client, request, config):
+        if self._api_agent is None:
+            self._api_agent = agent_api.ApiAgent(client, config.assistant_model, self._execute, self._pictures)
+        self._api_agent.model = agent_api.model_id(config.assistant_model)  # settings may have changed
+        self._api_agent.max_steps, self._api_agent.max_tokens = config.assistant_max_turns, config.assistant_max_tokens
+        self._cancel = False
+        self._api_thread = threading.Thread(target=self._api_work, args=(request,), daemon=True)
+        self._show_running(True)
+        self._api_thread.start()
+
+    def _api_work(self, request):
+        try:
+            self._api_agent.ask(request, self._api_event.emit, cancelled=lambda: self._cancel)
+        except Exception as error:  # a bug here must not leave the panel stuck on "Working"
+            self._api_event.emit(agent.Event("failed", f"{type(error).__name__}: {error}"))
+        finally:
+            self._api_finished.emit()
+
+    def _execute(self, op, **fields):
+        """One session operation for the API thread, run where the project may be touched (the interface thread)."""
+        assistant = self.window.assistant
+        return assistant._call(lambda: session.handle(assistant.host, {"op": op, **fields}))
+
+    def _api_done(self):
+        thread, self._api_thread = self._api_thread, None
+        if thread is not None:
+            thread.join(2)
+        self._show_running(False)
+        self.undo_button.setEnabled(self.window.project.undo_steps > (self._steps_before or 0))
+        self.window.refresh()
 
     def _give(self, request):
         """Send the request on standard input (a command line cannot hold a long one) and say it is complete."""
@@ -252,19 +324,27 @@ class AgentPanel(QWidget):
             self._add(line.strip()[-600:], f"color:{theme.current.error_text}")
             self._explain(line)
         for event in agent.parse_line(line):
-            if event.session_id:
-                self.session_id = event.session_id
-            self.show(event)
-            if event.kind in ("done", "failed"):
-                self._working = False  # the clock must not overwrite the result
-                if event.cost:
-                    took = f", {event.turns} steps, {event.seconds:.0f} s" if event.turns else ""
-                    self.status.setText(f"{event.kind}: ${event.cost:.2f}{took}")
-                    self._total_cost += event.cost
-                    self._total_steps += event.turns
-                    self._total_seconds += event.seconds
-                    self.totals.setText(f"Total: ${self._total_cost:.2f}, {self._total_steps} steps, "
-                                        f"{self._total_seconds:.0f} s")
+            self._deliver(event)
+
+    def _deliver(self, event):
+        """Show one event from either backend, and keep the status line and totals."""
+        if event.session_id:
+            self.session_id = event.session_id
+        self.show(event)
+        if event.kind in ("done", "failed"):
+            self._working = False  # the clock must not overwrite the result
+            if event.cost or event.tokens:
+                used = f"${event.cost:.2f}" if event.cost else f"{event.tokens:,} tokens"
+                took = f", {event.turns} steps, {event.seconds:.0f} s" if event.turns else ""
+                self.status.setText(f"{event.kind}: {used}{took}")
+                self._total_cost += event.cost
+                self._total_tokens += event.tokens
+                self._total_steps += event.turns
+                self._total_seconds += event.seconds
+                spent = [f"${self._total_cost:.2f}"] if self._total_cost else []
+                spent += [f"{self._total_tokens:,} tokens"] if self._total_tokens else []
+                self.totals.setText(f"Total: {', '.join(spent)}, {self._total_steps} steps, "
+                                    f"{self._total_seconds:.0f} s")
 
     def _finished(self, code, _status):
         if self._buffer.strip():
@@ -312,6 +392,9 @@ class AgentPanel(QWidget):
             self._process.terminate()
             QTimer.singleShot(3000, self, self._kill_if_still_running)
             self._add("Stopped.", "color:gray")
+        elif self._api_thread is not None:
+            self._cancel = True  # it stops before its next step
+            self._add("Stopping...", "color:gray")
 
     def _kill_if_still_running(self):
         if self._process is not None and self._process.state() != QProcess.NotRunning:
@@ -336,7 +419,8 @@ class AgentPanel(QWidget):
     def new_conversation(self):
         """Forget the conversation, so the next request starts fresh."""
         self.session_id = None
-        self._total_cost = self._total_steps = self._total_seconds = 0
+        self._api_agent = None
+        self._total_cost = self._total_tokens = self._total_steps = self._total_seconds = 0
         self.totals.setText("")
         self._add("New conversation.", "color:gray; margin-top:8px")
 
@@ -422,7 +506,10 @@ class AgentPanel(QWidget):
 
     def close_session(self):
         """Stop anything running (the window is closing)."""
+        self._cancel = True
         if self._process is not None:
             self._process.kill()
             self._process.waitForFinished(2000)
+        if self._api_thread is not None:
+            self._api_thread.join(2)
         self._work.cleanup()

@@ -2,7 +2,7 @@
 
 **What to build:** A panel in the window where you type "add four wheels to the hollow box to make it a minecart", and MeshMaster makes the change on the project you are looking at, with an AI doing the work. Each request is one undo step. You see what it did and can ask again.
 
-**Status:** option B done 2026-12-01 (Tools > Ask an assistant..., Claude Code as a subprocess: `meshmaster/agent.py`, `agent_panel.py`); option A (Anthropic API with the user's key), image drop and a settings dialog for the assistant settings not started
+**Status:** option A done 2026-12-01 (`agent_api.py`, `keystore.py`, Preferences > Assistant; not yet tried against the live API, only a stand-in client; token counts exclude cache reads, no dollar cost shown); settings dialog done. Not started: image drop. Option B done 2026-12-01 (Tools > Ask an assistant..., Claude Code as a subprocess: `meshmaster/agent.py`, `agent_panel.py`)
 
 **Blocked by:** 38 phase 2 (done): the session ops (`run`, `describe`, `render`, `undo`) are the tools the AI uses.
 

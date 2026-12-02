@@ -72,6 +72,7 @@ class PreferencesDialog(QDialog):
         self.model_combo = _combo(MODELS)
         self.turns_spin = _spin(1, 500, " steps")
         self.budget_spin = _decimal(0.01, 1000, 2, " US dollars")
+        self.tokens_spin = _spin(1000, 100_000_000, " tokens", 50_000)
         self.command_edit = QLineEdit()
         self.command_edit.setPlaceholderText("empty: find `claude` on the PATH")
         self.key_edit = QLineEdit()
@@ -99,6 +100,7 @@ class PreferencesDialog(QDialog):
             ("Assistant", [("Works through", self.backend_combo), ("Model", self.model_combo),
                            ("Most steps per request", self.turns_spin),
                            ("Most spend per request (Claude Code)", self.budget_spin),
+                           ("Most tokens per request (API key)", self.tokens_spin),
                            ("Claude Code command", self.command_edit),
                            ("Anthropic API key", self.key_edit), ("", self.key_note)]),
         ]
@@ -164,6 +166,7 @@ class PreferencesDialog(QDialog):
         self.model_combo.setCurrentIndex(self.model_combo.findData(current.assistant_model))
         self.turns_spin.setValue(current.assistant_max_turns)
         self.budget_spin.setValue(current.assistant_budget_usd)
+        self.tokens_spin.setValue(current.assistant_max_tokens)
         self.command_edit.setText(current.assistant_command)
         self._show_key_state()
 
@@ -207,6 +210,7 @@ class PreferencesDialog(QDialog):
             "assistant_model": self.model_combo.currentData(),
             "assistant_max_turns": self.turns_spin.value(),
             "assistant_budget_usd": self.budget_spin.value(),
+            "assistant_max_tokens": self.tokens_spin.value(),
             "assistant_command": self.command_edit.text().strip(),
         }
 

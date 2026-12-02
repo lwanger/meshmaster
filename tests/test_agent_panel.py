@@ -356,3 +356,124 @@ def test_the_script_has_one_statement_to_a_line(panel, tmp_path):
     panel.show(agent.Event("do", "meshmaster session --session window run -c 'a = 1; b = 2'"))
     panel.export_script(tmp_path / "s.py")
     assert "a = 1\nb = 2\n" in (tmp_path / "s.py").read_text(encoding="utf-8")
+
+
+# ---- the API backend ------------------------------------------------------------------------------
+
+from types import SimpleNamespace as NS
+
+
+class _FakeClient:
+    def __init__(self, *replies):
+        self.replies, self.asked = list(replies), []
+        self.messages = self
+
+    def create(self, **kwargs):
+        kwargs["messages"] = list(kwargs["messages"])  # as it was when asked, not as it grows later
+        self.asked.append(kwargs)
+        return self.replies.pop(0)
+
+
+def _reply(*blocks, stop="tool_use", tokens=(100, 20)):
+    return NS(content=list(blocks), stop_reason=stop, usage=NS(input_tokens=tokens[0], output_tokens=tokens[1]))
+
+
+def _text(words):
+    return NS(type="text", text=words)
+
+
+def _tool(name, id="t1", **given):
+    return NS(type="tool_use", id=id, name=name, input=given)
+
+
+@pytest.fixture
+def api_panel(panel, monkeypatch):
+    from meshmaster import keystore
+    settings.update(assistant_backend="api", assistant_command="/nonexistent/claude", assistant_notice_accepted=True)
+    monkeypatch.setattr(keystore, "get_api_key", lambda: "sk-test")
+    return panel
+
+
+def test_through_the_api_a_request_changes_the_window_and_one_undo_takes_it_back(api_panel, qapp):
+    panel = api_panel
+    client = _FakeClient(
+        _reply(_text("Making a block."), _tool("run_script", code="project.add_shape('box', name='block')")),
+        _reply(_text("Made a block."), stop="end_turn"))
+    panel.client_factory = lambda key: client
+    panel.details_box.setChecked(True)
+    ask(qapp, panel, "make a block")
+    assert [m.name for m in panel.window.project.models] == ["block"]
+    text = panel.log.toPlainText()
+    assert "You: make a block" in text and "Making a block." in text and "Made a block." in text
+    assert "project.add_shape" in text
+    assert "240 tokens" in panel.status.text() and "2 steps" in panel.status.text()
+    assert "240 tokens" in panel.totals.text()
+    assert not panel.window.assistant_action.isChecked()  # no connection to the outside was needed
+    panel.undo_that()
+    assert panel.window.project.models == []
+
+
+def test_through_the_api_a_follow_up_continues_and_a_new_conversation_starts_fresh(api_panel, qapp):
+    panel = api_panel
+    client = _FakeClient(_reply(_text("one"), stop="end_turn"), _reply(_text("two"), stop="end_turn"),
+                         _reply(_text("three"), stop="end_turn"))
+    panel.client_factory = lambda key: client
+    ask(qapp, panel, "first")
+    ask(qapp, panel, "second")
+    assert len(client.asked[1]["messages"]) == 3
+    panel.new_conversation()
+    ask(qapp, panel, "third")
+    assert len(client.asked[2]["messages"]) == 1
+
+
+def test_through_the_api_the_model_and_limits_come_from_the_settings(api_panel, qapp):
+    panel = api_panel
+    settings.update(assistant_model="sonnet", assistant_max_turns=2)
+    client = _FakeClient(*[_reply(_tool("describe", id=f"t{i}")) for i in range(5)])
+    panel.client_factory = lambda key: client
+    ask(qapp, panel, "go")
+    assert client.asked[0]["model"] == "claude-sonnet-5-5"
+    assert len(client.asked) == 2 and "2 steps" in panel.log.toPlainText()
+
+
+def test_through_the_api_without_a_key_it_says_what_to_do(api_panel, qapp, monkeypatch):
+    from meshmaster import keystore
+    monkeypatch.setattr(keystore, "get_api_key", lambda: "")
+    api_panel.box.setPlainText("go")
+    api_panel.send()
+    assert not api_panel.running and "API key" in api_panel.log.toPlainText()
+    assert api_panel.box.toPlainText() == "go"
+
+
+def test_through_the_api_without_the_library_it_says_how_to_get_it(api_panel, qapp):
+    def missing(key):
+        raise ImportError("no anthropic")
+
+    api_panel.client_factory = missing
+    api_panel.box.setPlainText("go")
+    api_panel.send()
+    assert not api_panel.running and "uv sync --extra api" in api_panel.log.toPlainText()
+
+
+def test_through_the_api_stop_ends_it_at_the_next_step(api_panel, qapp):
+    panel = api_panel
+    client = _FakeClient(*[_reply(_tool("describe", id=f"t{i}")) for i in range(50)])
+    panel.client_factory = lambda key: client
+    panel.box.setPlainText("go")
+    panel.send()
+    deadline = time.time() + 20
+    while not client.asked and time.time() < deadline:
+        qapp.processEvents()
+        time.sleep(0.005)
+    panel._send_or_stop()
+    wait_until_done(qapp, panel, 20)
+    assert "Stopped" in panel.log.toPlainText() and len(client.asked) < 50
+
+
+def test_the_notice_for_the_api_says_the_key_is_used(api_panel, monkeypatch):
+    settings.update(assistant_notice_accepted=False)
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: asked.append(a[2]) or QMessageBox.No))
+    api_panel.box.setPlainText("go")
+    api_panel.send()
+    assert asked and "API key" in asked[0]

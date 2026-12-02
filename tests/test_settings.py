@@ -40,7 +40,7 @@ def test_the_defaults():
         "single_triangle_picking": False, "single_triangle_above": 2_000_000, "key_turn_degrees": 5.0,
         "key_pan_pixels": 40, "key_zoom_factor": 0.9, "length_decimals": 2, "angle_decimals": 1, "theme": "light",
         "snap_move": 1.0, "snap_degrees": 15.0, "snap_scale": 0.1, "section_caps": True, "array_in_group": False,
-        "assistant_backend": "claude_code", "assistant_command": "", "assistant_model": "haiku", "assistant_max_turns": 30, "assistant_budget_usd": 2.0,
+        "assistant_backend": "claude_code", "assistant_command": "", "assistant_model": "haiku", "assistant_max_turns": 30, "assistant_budget_usd": 2.0, "assistant_max_tokens": 400_000,
         "assistant_notice_accepted": False, "script_time_limit": 30.0,
     }
 
