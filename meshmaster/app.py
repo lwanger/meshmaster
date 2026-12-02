@@ -198,6 +198,7 @@ class MainWindow(QMainWindow):
         QGuiApplication.styleHints().colorSchemeChanged.connect(
             lambda *_: self.apply_theme() if settings.get().theme == "system" else None)
         self.choose_tool("select")
+        sandbox.limits.seconds = settings.get().script_time_limit  # how long a script may run
         self.apply_theme()
 
     def show_assistant(self):
@@ -234,6 +235,7 @@ class MainWindow(QMainWindow):
     def _preferences_saved(self):
         sandbox.limits.seconds = settings.get().script_time_limit  # how long a script may run
         self.single_triangle_action.setChecked(settings.get().single_triangle_picking)
+        self.agent_panel.refresh_settings()
         self.apply_theme()
 
     def _build_menus(self):

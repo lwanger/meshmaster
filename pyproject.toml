@@ -12,6 +12,7 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = ["mcp>=2"]
+api = ["anthropic>=0.40", "keyring>=25"]
 
 [project.scripts]
 meshmaster = "meshmaster.__main__:main"

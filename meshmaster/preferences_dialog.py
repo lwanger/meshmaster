@@ -1,11 +1,15 @@
 """The Preferences window: edits the Settings and saves them all at once."""
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout,
-                               QListWidget, QPushButton, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDoubleSpinBox, QFormLayout, QHBoxLayout, QLabel,
+                               QLineEdit, QListWidget, QPushButton, QSpinBox, QStackedWidget, QVBoxLayout,
+                               QWidget)
 
-from meshmaster import settings
+from meshmaster import keystore, settings
 from meshmaster.status import UNIT_NAMES
 
+BACKENDS = (("claude_code", "Claude Code on this computer"), ("api", "Anthropic API with my own key"))
+MODELS = (("haiku", "Haiku (fastest)"), ("sonnet", "Sonnet"), ("opus", "Opus (slowest)"),
+          ("", "Whatever the backend chooses"))
 THEME_NAMES = (("light", "Light"), ("dark", "Dark"), ("system", "Match system"))
 
 
@@ -62,6 +66,19 @@ class PreferencesDialog(QDialog):
         self.snap_degrees_spin = _decimal(0.1, 180, 1, "°")
         self.snap_scale_spin = _decimal(0.01, 10, 2, "×")
 
+        self.script_time_spin = _spin(0, 3600, " seconds")
+        self.script_time_spin.setSpecialValueText("No limit")
+        self.backend_combo = _combo(BACKENDS)
+        self.model_combo = _combo(MODELS)
+        self.turns_spin = _spin(1, 500, " steps")
+        self.budget_spin = _decimal(0.01, 1000, 2, " US dollars")
+        self.command_edit = QLineEdit()
+        self.command_edit.setPlaceholderText("empty: find `claude` on the PATH")
+        self.key_edit = QLineEdit()
+        self.key_edit.setEchoMode(QLineEdit.Password)
+        self.key_note = QLabel()
+        self.key_note.setWordWrap(True)
+
         pages = [
             ("General", [("Theme", self.theme_combo), ("Decimals for lengths", self.length_decimals_spin),
                          ("Decimals for angles", self.angle_decimals_spin)]),
@@ -78,6 +95,12 @@ class PreferencesDialog(QDialog):
                                 ("Ctrl-drag turns in steps of", self.snap_degrees_spin),
                                 ("Ctrl-drag scales in steps of", self.snap_scale_spin)]),
             ("Shapes", [("Sides for round shapes", self.segments_spin)]),
+            ("Scripts", [("Stop a script after", self.script_time_spin)]),
+            ("Assistant", [("Works through", self.backend_combo), ("Model", self.model_combo),
+                           ("Most steps per request", self.turns_spin),
+                           ("Most spend per request (Claude Code)", self.budget_spin),
+                           ("Claude Code command", self.command_edit),
+                           ("Anthropic API key", self.key_edit), ("", self.key_note)]),
         ]
         self.page_list = QListWidget()
         self.page_list.setFixedWidth(150)
@@ -110,7 +133,7 @@ class PreferencesDialog(QDialog):
         outer = QVBoxLayout(self)
         outer.addLayout(body, 1)
         outer.addLayout(buttons)
-        self.resize(640, 380)
+        self.resize(700, 420)
         self.show_settings(settings.get())
 
     def show_settings(self, current):
@@ -134,6 +157,29 @@ class PreferencesDialog(QDialog):
         self.snap_move_spin.setValue(current.snap_move)
         self.snap_degrees_spin.setValue(current.snap_degrees)
         self.snap_scale_spin.setValue(current.snap_scale)
+        self.script_time_spin.setValue(int(current.script_time_limit))
+        self.backend_combo.setCurrentIndex(max(0, self.backend_combo.findData(current.assistant_backend)))
+        if self.model_combo.findData(current.assistant_model) < 0:  # a model named in the settings file
+            self.model_combo.addItem(current.assistant_model, current.assistant_model)
+        self.model_combo.setCurrentIndex(self.model_combo.findData(current.assistant_model))
+        self.turns_spin.setValue(current.assistant_max_turns)
+        self.budget_spin.setValue(current.assistant_budget_usd)
+        self.command_edit.setText(current.assistant_command)
+        self._show_key_state()
+
+    def _show_key_state(self):
+        """Say whether a key is stored; the key itself is never shown."""
+        self.key_edit.clear()
+        if not keystore.keychain_available():
+            self.key_edit.setEnabled(False)
+            self.key_note.setText("No keychain is available (install `keyring`). Set the ANTHROPIC_API_KEY "
+                                  "environment variable instead.")
+            return
+        self.key_edit.setEnabled(True)
+        has_key = bool(keystore.get_api_key())
+        self.key_edit.setPlaceholderText("a key is stored; type here to replace it" if has_key else "sk-ant-...")
+        self.key_note.setText("A key is stored in your keychain." if has_key else
+                              "Kept in your operating system's keychain, never in the settings file.")
 
     def values(self):
         """The settings the fields show, as keyword arguments for settings.update."""
@@ -156,9 +202,17 @@ class PreferencesDialog(QDialog):
             "snap_move": self.snap_move_spin.value(),
             "snap_degrees": self.snap_degrees_spin.value(),
             "snap_scale": self.snap_scale_spin.value(),
+            "script_time_limit": float(self.script_time_spin.value()),
+            "assistant_backend": self.backend_combo.currentData(),
+            "assistant_model": self.model_combo.currentData(),
+            "assistant_max_turns": self.turns_spin.value(),
+            "assistant_budget_usd": self.budget_spin.value(),
+            "assistant_command": self.command_edit.text().strip(),
         }
 
     def save(self):
         settings.update(**self.values())
+        if self.key_edit.text().strip():  # a blank field leaves the stored key alone
+            keystore.store_api_key(self.key_edit.text().strip())
         self.saved.emit()
         self.accept()

@@ -353,6 +353,10 @@ class AgentPanel(QWidget):
         self.model_box.setCurrentIndex(self.model_box.findData(chosen))
         self.model_box.blockSignals(False)
 
+    def refresh_settings(self):
+        """The settings were changed elsewhere (Preferences): show the model now chosen."""
+        self._fill_models()
+
     def _model_chosen(self, _index):
         settings.update(assistant_model=self.model_box.currentData() or "")
 

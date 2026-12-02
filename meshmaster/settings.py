@@ -35,6 +35,7 @@ class Settings:
     array_in_group: bool = False            # the Array tool: put the originals and copies in a new group
     section_caps: bool = True               # cap the cut of a section view, so solids do not look hollow
     theme: str = "light"
+    assistant_backend: str = "claude_code"  # "claude_code" (your Claude Code) or "api" (an Anthropic API key)
     assistant_command: str = ""             # how to start Claude Code for the Assistant panel; empty finds `claude`
     assistant_model: str = "haiku"          # the model to ask for (fast and cheap); empty means Claude Code's own choice
     assistant_max_turns: int = 30           # most steps (commands run) one request may take
@@ -50,6 +51,7 @@ CHOICES = {
     "export_format": ("binary", "text"),
     "export_unit": ("project",) + UNITS,
     "theme": ("light", "dark", "system"),
+    "assistant_backend": ("claude_code", "api"),
 }
 # The smallest value each number may have; anything below it counts as a bad value.
 MINIMUMS = {
