@@ -14,7 +14,7 @@ from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QTextBrowser, QVBoxLayout, QWidget)
 
-from meshmaster import agent, settings
+from meshmaster import agent, settings, theme
 
 PLACEHOLDER = "Ask for a change, for example: add four wheels to the hollow box to make it a minecart"
 NOT_INSTALLED = ("Claude Code was not found. Install it (https://claude.com/claude-code), sign in once, and "
@@ -167,13 +167,13 @@ class AgentPanel(QWidget):
             self._add(f"Wrote {Path(event.text.replace(chr(92), '/')).name}:\n{event.content}",
                       "font-family:monospace; color:gray; margin-left:12px", True, kind="command")
         elif event.kind == "saw":
-            self._add(event.text, "color:#b00020; margin-left:12px", True, kind="error")
+            self._add(event.text, f"color:{theme.current.error_text}; margin-left:12px", True, kind="error")
             mine = [run for run in self._runs if event.ref and run["ref"] == event.ref] or self._runs[-1:]
             for run in mine:
                 run["failed"] = True
         elif event.kind == "failed":
             if event.text != self._last_said:  # the same words are often already shown as what it said
-                self._add(f"It stopped: {event.text}", "color:#b00020")
+                self._add(f"It stopped: {event.text}", f"color:{theme.current.error_text}")
             self._explain(event.text)
         elif event.kind == "done" and event.text != self._last_said:  # the end usually repeats the last words
             self._add(event.text)
@@ -182,7 +182,7 @@ class AgentPanel(QWidget):
         """Say what to do about a failure we know the cure for."""
         lowered = text.lower()
         if any(word in lowered for word in ("authenticate", "oauth", "not logged in", "log in", "login", "api key")):
-            self._add(SIGN_IN, "color:#b00020")
+            self._add(SIGN_IN, f"color:{theme.current.error_text}")
 
     # ---- one request ---------------------------------------------------------------------
 
@@ -196,7 +196,7 @@ class AgentPanel(QWidget):
             return
         prefix = agent.command_prefix(settings.get().assistant_command)
         if prefix is None:
-            self._add(NOT_INSTALLED, "color:#b00020")
+            self._add(NOT_INSTALLED, f"color:{theme.current.error_text}")
             return
         if not settings.get().assistant_notice_accepted:
             if QMessageBox.question(self, "Ask an assistant", NOTICE) != QMessageBox.Yes:
@@ -249,7 +249,7 @@ class AgentPanel(QWidget):
 
     def _handle(self, line):
         if line.strip() and not line.lstrip().startswith("{"):  # not the program's report: an error from the system
-            self._add(line.strip()[-600:], "color:#b00020")
+            self._add(line.strip()[-600:], f"color:{theme.current.error_text}")
             self._explain(line)
         for event in agent.parse_line(line):
             if event.session_id:
@@ -272,7 +272,7 @@ class AgentPanel(QWidget):
         self._buffer = ""
         errors = bytes(self._process.readAllStandardError()).decode("utf-8", "replace").strip()
         if code != 0 and errors:
-            self._add(errors[-600:], "color:#b00020")
+            self._add(errors[-600:], f"color:{theme.current.error_text}")
         self._process.deleteLater()
         self._process = None
         self._show_running(False)
@@ -281,7 +281,7 @@ class AgentPanel(QWidget):
 
     def _errored(self, error):
         if error == QProcess.FailedToStart:
-            self._add(NOT_INSTALLED, "color:#b00020")
+            self._add(NOT_INSTALLED, f"color:{theme.current.error_text}")
             self._process.deleteLater()
             self._process = None
             self._show_running(False)

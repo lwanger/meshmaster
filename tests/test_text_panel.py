@@ -19,9 +19,9 @@ def text_window(qapp):
     window.close()
 
 
-def test_text_is_a_tool_on_the_rail_after_add_shape(qapp):
+def test_text_is_a_tool_on_the_rail_after_add_plane(qapp):
     names = [t.name for t in TOOLS]
-    assert names.index("add_text") == names.index("add_shape") + 1
+    assert names.index("add_text") == names.index("add_plane") + 1
 
 
 def test_the_add_menu_has_text_and_opens_the_tool(text_window):
