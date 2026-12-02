@@ -4,7 +4,7 @@
 
 **Blocked by:** None. Best written after the new window (step 3 of the improvement plan), so the screenshots and steps match the app.
 
-**Status:** needs-triage (added 2026-11-15; not to start yet)
+**Status:** done (closed 2026-12-01: README with features, running, tutorials, AI, security and credits; four tutorials; scripting guide and reference; docs/ai.md)
 
 - [ ] README.md for GitHub: what MeshMaster is (a general mesh editor; useful for preparing 3D-print models without being tied to a printer), a screenshot, the main features, and the license.
 - [ ] Installation instructions for Windows, macOS and Linux: Python version, how to get smlibpy, `uv` and `pip` routes, how to start the app, and the Windows shortcut with the app icon.

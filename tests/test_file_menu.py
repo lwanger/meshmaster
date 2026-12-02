@@ -193,3 +193,16 @@ def test_export_each_can_split_a_group_into_one_file_per_model(window, tmp_path)
     window.export_each_to(str(tmp_path), keep_groups=False)
 
     assert sorted(p.name for p in tmp_path.iterdir()) == ["Box 1.stl", "Box 2.stl"]
+
+
+def test_save_picture_writes_the_view_the_window_shows(make_window, monkeypatch, tmp_path):
+    from pathlib import Path
+
+    from PySide6.QtWidgets import QFileDialog
+    window = make_window(Project.new())
+    target = tmp_path / "look"
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", staticmethod(lambda *a, **k: (str(target), "")))
+    monkeypatch.setattr(window.viewport, "screenshot", lambda path: Path(path).write_bytes(b"png"))
+    window.save_picture_action.trigger()
+    assert (tmp_path / "look.png").read_bytes() == b"png"
+    assert window.save_picture_action in window.menuBar().actions()[0].menu().actions()

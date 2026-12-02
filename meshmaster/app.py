@@ -247,11 +247,13 @@ class MainWindow(QMainWindow):
                                      triggered=lambda c=False: self._import_stl_dialog())
         self.export_action = QAction("Export...", self, shortcut="Ctrl+E",
                                      triggered=lambda c=False: self._export_dialog())
+        self.save_picture_action = QAction("Save picture...", self,
+                                           triggered=lambda c=False: self._save_picture_dialog())
         for action in (self.new_action, self.open_action, self.save_action, self.save_as_action):
             file_menu.addAction(action)
             self.addAction(action)
         file_menu.addSeparator()
-        for action in (self.import_action, self.export_action):
+        for action in (self.import_action, self.export_action, self.save_picture_action):
             file_menu.addAction(action)
             self.addAction(action)
         file_menu.addSeparator()
@@ -1159,6 +1161,14 @@ class MainWindow(QMainWindow):
                                               f"MeshMaster project (*{self.PROJECT_SUFFIX})")
         if path:
             self._run_file_action(lambda: self.save_project_to(path))
+
+    def _save_picture_dialog(self):
+        """Save the 3D view as it looks now (same camera and colors) as a PNG."""
+        path, _ = QFileDialog.getSaveFileName(self, "Save picture", "", "Picture (*.png)")
+        if path:
+            if not path.lower().endswith(".png"):
+                path += ".png"
+            self._run_file_action(lambda: self.viewport.screenshot(path))
 
     def build_export_dialog(self):
         return ExportDialog(self)

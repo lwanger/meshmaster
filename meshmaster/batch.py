@@ -64,6 +64,16 @@ def save(project, path):
         raise ScriptFailed(f"{path}: --save writes .meshmaster or .stl files.")
 
 
+def render(project, args):
+    """After the scripts, write the picture --render asked for (nothing when it was not asked for)."""
+    if not args.render:
+        return
+    try:
+        project.render(args.render, view=args.view, size=args.size)
+    except (ValueError, OSError) as error:
+        raise ScriptFailed(f"{args.render}: {error}") from error
+
+
 def run(args):
     """The headless run for parsed arguments; returns the exit code (0, or 1 with the reason on stderr)."""
     try:
@@ -76,6 +86,7 @@ def run(args):
         project = run_files(args.run or [], project, args.run_stored or [])
         for name in args.save or []:
             save(project, name)
+        render(project, args)
     except ScriptFailed as error:
         print(f"meshmaster: {error}", file=sys.stderr)
         return 1

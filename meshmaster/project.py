@@ -1878,7 +1878,7 @@ class Project:
 
         Args:
             path: the PNG file to write.
-            view: "iso", "front", "back", "left", "right", "top" or "bottom".
+            view: "iso", "front", "back", "left", "right", "top" or "bottom"; or "sheet" for four views (iso, front, top, right) in one picture.
             size: (width, height) in pixels.
             models: the models to draw (or their names); None: every shown model.
 

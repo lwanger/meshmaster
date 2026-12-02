@@ -93,3 +93,15 @@ def test_render_can_limit_itself_to_named_models(tmp_path):
     project.render(one, size=(200, 200), models=["Base"])
 
     assert Image.open(all_).tobytes() != Image.open(one).tobytes()
+
+
+def test_a_contact_sheet_shows_four_views_in_one_picture(tmp_path):
+    from PIL import Image
+    project, _ = two_models()
+    sheet, single = tmp_path / "sheet.png", tmp_path / "single.png"
+    project.render(sheet, view="sheet", size=(400, 300))
+    project.render(single, view="iso", size=(400, 300))
+    assert png_size(sheet) == (400, 300)
+    assert Image.open(sheet).tobytes() != Image.open(single).tobytes()
+    colors = Image.open(sheet).convert("RGB").getcolors(maxcolors=100000)
+    assert len(colors) > 5

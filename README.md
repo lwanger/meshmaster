@@ -48,6 +48,7 @@ Other ways to start it:
 ```
 uv run meshmaster saves/endcap.meshmaster   open a saved project
 uv run meshmaster --demo                    start with a box, a sphere and a cone
+uv run meshmaster --run part.py --render part.png --quit   run a script and save a picture of the result
 uv run meshmaster --help                    show all the options
 ```
 

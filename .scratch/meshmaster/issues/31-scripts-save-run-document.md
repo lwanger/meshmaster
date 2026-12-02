@@ -4,7 +4,7 @@
 
 **Blocked by:** None
 
-**Status:** phase 1 built (2026-11-18); waiting for a check on victus
+**Status:** phase 1 built (2026-11-18) and validated by the owner (2026-12-01)
 
 **Decisions (from discussion):**
 - Scripts are stored in the project file (ticket 24 is decided: keep scripts, with export).

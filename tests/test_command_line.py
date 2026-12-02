@@ -138,3 +138,24 @@ def test_session_command_with_no_session_fails_with_a_hint():
     result = meshmaster("session", "describe")
     assert result.returncode == 1
     assert "meshmaster session serve" in result.stderr
+
+
+def test_render_writes_a_picture_after_the_scripts(tmp_path, box_script):
+    from PIL import Image
+    out = tmp_path / "look.png"
+    result = meshmaster("--run", str(box_script), "--render", str(out), "--view", "front", "--size", "320x200",
+                        "--quit")
+    assert result.returncode == 0, result.stderr
+    assert Image.open(out).size == (320, 200)
+
+
+def test_render_of_an_empty_project_says_why(tmp_path):
+    result = meshmaster("--render", str(tmp_path / "a.png"), "--quit")
+    assert result.returncode == 1 and "nothing" in result.stderr
+
+
+def test_render_mistakes_are_answered_before_anything_runs(tmp_path):
+    result = meshmaster("--render", str(tmp_path / "a.txt"), "--quit")
+    assert result.returncode == 2 and ".png" in result.stderr
+    result = meshmaster("--render", str(tmp_path / "a.png"), "--size", "big", "--quit")
+    assert result.returncode == 2 and "WIDTHxHEIGHT" in result.stderr

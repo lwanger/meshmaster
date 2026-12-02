@@ -4,6 +4,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Added
+- Pictures of results: `--render FILE.png` (with `--view` and `--size`) writes a picture after the scripts on the command line; the `sheet` view puts four views (iso, front, top, right) in one picture, in `project.render`, `session render` and `--render`; File > Save picture... saves the 3D view as it looks in the window.
+
 ## [0.3.3] - 2026-12-01
 
 ### Changed

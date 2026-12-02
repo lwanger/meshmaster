@@ -27,6 +27,7 @@ Running a whole script for every change works, but a long job goes better step b
 meshmaster session serve &                       # a project held open, no window (add a .meshmaster file to start from it)
 meshmaster session run -c 'project.add_shape("box", name="base")'
 meshmaster session render look.png --view iso    # then look at the picture
+meshmaster session render look.png --view sheet  # four views in one picture
 meshmaster session run -c 'project.find("base")'
 meshmaster session undo                          # a whole run is one step
 meshmaster session save part.meshmaster          # or part.stl

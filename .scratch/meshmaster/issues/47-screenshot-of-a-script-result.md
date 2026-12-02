@@ -2,7 +2,7 @@
 
 **What to build:** An easy way to show what a script made, for a person or an assistant.
 
-**Status:** needs-triage (added 2026-11-21)
+**Status:** built 2026-12-01: `--render FILE.png` with `--view`/`--size`, the `sheet` contact-sheet view, and File > Save picture... Not built: `project.screenshot(path)` from a script, and the window's colors, sections and selection highlights in off-screen pictures.
 
 ## Ideas
 - `--render FILE.png` (with `--view NAME`, `--size WxH`) on the command line, after the scripts: one command from script to picture, no code in the script.

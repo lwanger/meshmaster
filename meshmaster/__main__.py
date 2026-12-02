@@ -42,6 +42,12 @@ def build_parser():
     parser.add_argument("--save", metavar="FILE", action="append",
                         help="after the scripts, write the project (.meshmaster) or all its models (.stl); repeat "
                              "to write several")
+    parser.add_argument("--render", metavar="FILE.png",
+                        help="after the scripts, write a picture of the project (see --view and --size)")
+    parser.add_argument("--view", default="iso", metavar="NAME",
+                        help="the view for --render: iso, front, back, left, right, top, bottom, or sheet "
+                             "(four views in one picture)")
+    parser.add_argument("--size", default="800x600", metavar="WIDTHxHEIGHT", help="the picture size for --render")
     parser.add_argument("--assistant", action="store_true",
                         help="let an assistant connect to the project in the window (same as the Tools menu item; "
                              "see `meshmaster session --help`)")
@@ -59,7 +65,21 @@ def parse_args(argv):
     for name in args.save or []:
         if not name.lower().endswith((".meshmaster", ".stl")):
             parser.error(f"--save writes .meshmaster or .stl files, so {name} needs one of those endings")
+    if args.render and not args.render.lower().endswith(".png"):
+        parser.error(f"--render writes a .png picture, so {args.render} needs that ending")
+    try:
+        args.size = parse_size(args.size)
+    except ValueError:
+        parser.error(f"--size is WIDTHxHEIGHT in pixels, like 800x600, not {args.size!r}")
     return args
+
+
+def parse_size(text):
+    """(width, height) from text like 800x600."""
+    width, height = (int(part) for part in text.lower().split("x"))
+    if width < 1 or height < 1:
+        raise ValueError(text)
+    return width, height
 
 
 def create_window(argv):
@@ -100,6 +120,7 @@ def run_startup_scripts(window, args):
     try:
         for name in args.save or []:
             batch.save(window.project, name)
+        batch.render(window.project, args)
     except batch.ScriptFailed as error:
         print(f"meshmaster: {error}", file=sys.stderr)
 

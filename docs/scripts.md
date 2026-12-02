@@ -359,7 +359,7 @@ Each heading is a call on `project`.
 `project.describe()` : the project as plain data: unit, models (name, size, min, max, volume, triangles, closed, visible, group), groups, planes, scripts, the selected names and the selected faces (model, normal, center, area, size).
 
 ### render
-`project.render(path, view="iso", size=(800, 600), models=None)` : write a PNG picture, drawn off screen with no window. `view` is `"iso"`, `"front"`, `"back"`, `"left"`, `"right"`, `"top"` or `"bottom"`; `models` limits what is drawn.
+`project.render(path, view="iso", size=(800, 600), models=None)` : write a PNG picture, drawn off screen with no window. `view` is `"iso"`, `"front"`, `"back"`, `"left"`, `"right"`, `"top"` or `"bottom"`, or `"sheet"` for four views (iso, front, top, right) in one picture, which checks a whole part at a glance; `models` limits what is drawn.
 
 ### measurement
 `project.measurement()` : angle and distances between the two selected faces or planes.

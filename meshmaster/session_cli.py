@@ -33,7 +33,7 @@ def build_parser():
     commands.add_parser("describe", help="print the project as JSON: models, sizes, volumes, closed or not")
     render = commands.add_parser("render", help="write a picture of the project (PNG)")
     render.add_argument("path")
-    render.add_argument("--view", default="iso", help="iso, front, back, left, right, top or bottom")
+    render.add_argument("--view", default="iso", help="iso, front, back, left, right, top, bottom, or sheet (four views in one picture)")
     render.add_argument("--size", default="800x600", help="width x height in pixels")
     render.add_argument("--models", help="names of the models to draw, separated by commas (default: all shown)")
     for name, text in (("open", "open a .meshmaster project"), ("save", "write a .meshmaster or .stl file")):
