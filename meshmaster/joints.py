@@ -145,15 +145,32 @@ def _dovetail(low, high, cut, joints):
     _positive(joints.get("width"), "dovetail width")
     _positive(joints.get("depth"), "dovetail depth")
     width = joints.get("width") or cut.width / 3
-    depth = joints.get("depth") or width / 2
     clearance = joints["clearance"]
-    neck = width / 2 - depth * math.tan(FLANK)  # half the width where the tab meets the cut face
-    if neck <= 0:
-        raise ValueError("The dovetail is too deep for its width: make it wider or shallower.")
-    if width * 1.5 > cut.width:
-        raise ValueError("The cut is too narrow for a dovetail of that width: leave room on both sides.")
     middle_along = (cut.low + cut.high) / 2
     middle = cut.middle_across(middle_along)
+    # The slot (the depth plus the clearance) needs half a depth of the piece below left under it.
+    thickness = _thickness_below(low, cut, middle_along, middle)
+    deepest = (thickness - clearance) / 1.5
+    if joints.get("depth"):
+        depth = joints["depth"]
+        if depth > deepest:
+            if deepest <= 0:
+                raise ValueError(f"The piece below the cut is too thin for a dovetail: it is only {thickness:.3g} "
+                                 f"thick there.")
+            raise ValueError(f"The dovetail depth {depth:.3g} is too deep: the piece below the cut is {thickness:.3g} "
+                             f"thick there, so the depth can be at most {deepest:.3g}.")
+    else:
+        depth = min(width / 2, 0.95 * deepest)  # chosen to fit the piece below
+        if depth <= 0:
+            raise ValueError(f"The piece below the cut is too thin for a dovetail: it is only {thickness:.3g} thick "
+                             f"there.")
+    neck = width / 2 - depth * math.tan(FLANK)  # half the width where the tab meets the cut face
+    if neck <= 0:
+        raise ValueError(f"The dovetail depth {depth:.3g} is too deep for its width {width:.3g}: make it wider or "
+                         f"shallower (at this width the depth must be less than {width / 2 / math.tan(FLANK):.3g}).")
+    if width * 1.5 > cut.width:
+        raise ValueError(f"The dovetail width {width:.3g} is too wide for the cut, which is {cut.width:.3g} across: "
+                         f"the width can be at most {cut.width / 1.5:.3g}, to leave room on both sides.")
     start = cut.point(cut.low - cut.length * 0.05, middle)  # the tools run a little past both ends
 
     def prism(points):
@@ -174,8 +191,33 @@ def _dovetail(low, high, cut, joints):
     if tab is None or tab.volume < 0.5 * (neck + width / 2) * depth * cut.length:
         raise ValueError("The cut is too small or too uneven for a dovetail: it must run across the whole cut.")
     if not low.contains(tuple(cut.point(middle_along, middle, -slot_depth - depth / 2))):
-        raise ValueError("The piece is too thin for a dovetail of that depth.")
+        raise ValueError(f"The piece below the cut is too thin for a dovetail {depth:.3g} deep: make it shallower.")
     return _checked(low.cut(slot), low), _checked(high.fuse(tab), high)
+
+
+def _thickness_below(low, cut, along, across):
+    """How far the piece below reaches straight down from the cut, at a point of the cut: where it first ends."""
+    reach = float(low.bbox().diagonal) * 1.01  # longer than the piece is in any direction
+
+    def inside(down):
+        return low.contains(tuple(cut.point(along, across, -down)))
+    steps = 200
+    previous = 0.0
+    for i in range(1, steps + 1):  # walk down first, so a hollow below does not hide where the piece ends
+        down = reach * i / steps
+        if not inside(down):
+            break
+        previous = down
+    else:
+        return reach
+    low_end, high_end = previous, down
+    for _ in range(30):
+        half = (low_end + high_end) / 2
+        if inside(half):
+            low_end = half
+        else:
+            high_end = half
+    return low_end
 
 
 def _expect(actual, wanted, message):

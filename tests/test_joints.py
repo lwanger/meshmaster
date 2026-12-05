@@ -126,8 +126,32 @@ def test_pegs_that_would_break_through_are_refused():
 
 def test_a_dovetail_wider_than_the_cut_allows_is_refused():
     project, box, plane = box_project()
-    with pytest.raises(ValueError, match="too narrow"):
+    with pytest.raises(ValueError, match=r"width 1.2 is too wide.*at most 0.667"):
         project.split(plane, joints={"kind": "dovetail", "width": 1.2, "depth": 0.2})
+    assert len(project.models) == 1
+
+
+def thin_box_project():
+    """A 2 by 2 by 1 block cut across at half its height: the automatic dovetail is too deep for the 0.5 below."""
+    project = Project.new()
+    box = project.add_shape("box", size=(2.0, 2.0, 1.0))
+    plane = project.add_plane("z", 0.5)
+    project.select([box])
+    return project, box, plane
+
+
+def test_an_automatic_dovetail_depth_is_made_shallow_enough_for_the_piece_below():
+    project, box, plane = thin_box_project()
+    project.split(plane, joints={"kind": "dovetail", "clearance": C})
+    low, high = parts(project)
+    assert high.volume > 2.0 > low.volume
+    assert overlap(low, high) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_dovetail_depth_too_deep_for_the_piece_below_says_the_most_that_fits():
+    project, box, plane = thin_box_project()
+    with pytest.raises(ValueError, match=r"depth 0.5 is too deep.*0.5 thick.*at most 0.32"):
+        project.split(plane, joints={"kind": "dovetail", "depth": 0.5, "clearance": C})
     assert len(project.models) == 1
 
 
