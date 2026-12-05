@@ -63,6 +63,16 @@ Click the speech-bubble button in the tool column (below Add text), the **Enter 
 - The first request asks before sending anything, because the request and descriptions and pictures of your model go to Anthropic (through your Claude Code, or with your key).
 - The same Preferences page has the model, the most steps per request, the most spend (Claude Code), the most tokens (API key) and the command that starts Claude Code (empty finds `claude`). The Scripts page sets how long a script may run before it is stopped.
 
+### Speaking a request
+
+You can say your request instead of typing it, with the voice typing built into your computer. Click in the Assistant's request box, start voice typing, speak, and check the words before you press Enter. A misheard size ("eight" for "eighteen") would cost a whole request, so look at the numbers.
+
+- **Windows:** press **Win+H** in the request box. Windows voice typing opens and types what you say into the box. Press Win+H again, or pause, to stop. Spoken punctuation works too ("comma", "period").
+- **macOS:** turn on Dictation in **System Settings > Keyboard**, then use the Dictation shortcut it shows, with the request box clicked.
+- **Linux:** there is no voice typing built in; a dictation tool that types into the focused window works the same way.
+
+Saying sizes the way you would write them helps: "forty by twenty by ten millimeters", "a three quarter inch hole".
+
 ## For chat apps with no shell (MCP)
 
 `meshmaster-mcp` is an MCP server (stdio), so an app such as Claude Desktop can drive MeshMaster. Install the extra, `pip install "meshmaster[mcp]"` (in the repository: `uv sync`, which includes it), then register it:

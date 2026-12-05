@@ -42,7 +42,8 @@ If something is selected in the window, the assistant is told, so "make this tal
 
 ## Tips for good requests
 
-- Give sizes and units: "3 inch", "40 mm". If you do not, it picks the plainest reading and says which.
+- Give sizes and units: "3 inch", "40 mm". If you leave something important out (how big a hole is, which face it goes in), it asks first, with suggested answers you can pick from.
+- You can speak a request instead of typing it: on Windows, click in the box and press **Win+H**. See [Speaking a request](../ai.md#speaking-a-request) for macOS and Linux.
 - Say where things go: "a third of the way along X", "centered on the top face", "on the front face".
 - Ask for one thing at a time when it gets complicated, and look at the result between requests.
 - A request can be long. Say everything you know about the part.
