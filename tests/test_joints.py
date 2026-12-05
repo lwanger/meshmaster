@@ -126,7 +126,7 @@ def test_pegs_that_would_break_through_are_refused():
 
 def test_a_dovetail_wider_than_the_cut_allows_is_refused():
     project, box, plane = box_project()
-    with pytest.raises(ValueError, match=r"width 1.2 is too wide.*at most 0.667"):
+    with pytest.raises(ValueError, match=r"width 1.2 is too wide.*at most 0.627"):
         project.split(plane, joints={"kind": "dovetail", "width": 1.2, "depth": 0.2})
     assert len(project.models) == 1
 
@@ -142,7 +142,7 @@ def test_one_dovetail_is_the_default_and_a_count_of_one_gives_the_same_pieces():
 
 def test_two_dovetails_add_twice_the_tab_and_fit_without_overlapping():
     project, box, plane = box_project()
-    width, depth = 0.2, 0.1
+    width, depth = 0.15, 0.1
     project.split(plane, joints={"kind": "dovetail", "count": 2, "width": width, "depth": depth, "clearance": C})
     low, high = parts(project)
     neck = width / 2 - depth * math.tan(math.radians(15))
@@ -154,7 +154,7 @@ def test_two_dovetails_add_twice_the_tab_and_fit_without_overlapping():
 
 def test_two_dovetails_are_spread_evenly_across_the_cut():
     project, box, plane = box_project()
-    project.split(plane, joints={"kind": "dovetail", "count": 2, "width": 0.2, "depth": 0.1, "clearance": C})
+    project.split(plane, joints={"kind": "dovetail", "count": 2, "width": 0.15, "depth": 0.1, "clearance": C})
     _, high = parts(project)
     tips = [f.bbox() for f in high.faces() if f.bbox().min.x == pytest.approx(-0.1) and
             f.bbox().max.x == pytest.approx(-0.1)]  # the tabs' flat tips, 0.1 past the cut at x = 0
@@ -164,7 +164,7 @@ def test_two_dovetails_are_spread_evenly_across_the_cut():
 
 def test_too_many_dovetails_for_their_width_are_refused_and_say_the_most_that_fits():
     project, box, plane = box_project()
-    with pytest.raises(ValueError, match=r"3 dovetails 0.3 wide do not fit.*at most 0.167"):
+    with pytest.raises(ValueError, match=r"3 dovetails 0.3 wide do not fit.*at most 0.127"):
         project.split(plane, joints={"kind": "dovetail", "count": 3, "width": 0.3, "depth": 0.1})
     assert len(project.models) == 1
 
@@ -175,6 +175,51 @@ def test_a_dovetail_count_must_be_a_whole_number(count):
     with pytest.raises(ValueError, match="whole number"):
         project.split(plane, joints={"kind": "dovetail", "count": count})
     assert len(project.models) == 1
+
+
+def tiny_box_project():
+    """A 2 by 1 by 1 mm block cut at half its height: the default 0.2 mm clearance is most of a dovetail there."""
+    project = Project.new()
+    project.set_unit("millimeter")
+    box = project.add_shape("box", size=(2.0, 1.0, 1.0))
+    plane = project.add_plane("z", 0.5)
+    project.select([box])
+    return project, box, plane
+
+
+@pytest.mark.parametrize("count, most", [(1, "0.11"), (2, "0.037")])
+def test_a_clearance_too_big_for_the_dovetails_is_refused_and_says_the_most_that_fits(count, most):
+    project, box, plane = tiny_box_project()
+    with pytest.raises(ValueError, match=rf"clearance 0.2 is too big.*at most {most}"):
+        project.split(plane, joints={"kind": "dovetail", "count": count})
+    assert len(project.models) == 1
+
+
+@pytest.mark.parametrize("count, most", [(1, 0.11), (2, 0.037)])
+def test_the_clearance_suggested_for_a_small_part_works(count, most):
+    project, box, plane = tiny_box_project()
+    project.split(plane, joints={"kind": "dovetail", "count": count, "clearance": most})
+    low, high = parts(project)
+    assert overlap(low, high) == pytest.approx(0.0, abs=1e-9)
+
+
+def test_a_dovetail_much_narrower_than_its_clearance_is_refused():
+    project, box, plane = box_project()
+    with pytest.raises(ValueError, match=r"width 0.05 is too narrow for the clearance 0.02.*at least 0.08"):
+        project.split(plane, joints={"kind": "dovetail", "width": 0.05, "depth": 0.02, "clearance": C})
+    assert len(project.models) == 1
+
+
+@pytest.mark.parametrize("count", [1, 2, 3])
+def test_automatic_dovetails_fit_a_printable_part(count):
+    project = Project.new()
+    project.set_unit("millimeter")
+    box = project.add_shape("box", size=(40.0, 20.0, 20.0))
+    plane = project.add_plane("z", 10.0)
+    pieces = project.split(plane, on=box, joints={"kind": "dovetail", "count": count})
+    assert len(pieces) == 2 and all(project.is_watertight(p) for p in pieces)
+    low, high = parts(project)
+    assert overlap(low, high) == pytest.approx(0.0, abs=1e-6)
 
 
 def thin_box_project():

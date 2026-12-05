@@ -160,10 +160,18 @@ def _dovetail(low, high, cut, joints):
     span = last - first
     spacing = span / (count + 1)  # the tabs are spread evenly across the cut, the way pegs are along it
     centers = [first + (i + 1) * spacing for i in range(count)]
-    # Room for each tab: half a width of cut beside the outer ones, and half a width between neighbors.
-    widest = span / 1.5 if count == 1 else min(span / (1.5 * count), spacing / 1.5)
-    width = joints.get("width") or span / (3 * count)
     clearance = joints["clearance"]
+    # Room for each slot (the tab and the clearance on both sides): half a slot of cut beside the outer ones, and
+    # half a slot between neighbors, so the slots never run into each other or break out of the piece.
+    widest_slot = span / 1.5 if count == 1 else min(span / (1.5 * count), spacing / 1.5)
+    widest = widest_slot - 2 * clearance
+    # A tab narrower than about four clearances rattles in its slot: the gap would be most of the joint.
+    if widest < 4 * clearance:
+        dovetails = "a dovetail" if count == 1 else f"{count} dovetails"
+        raise ValueError(f"The clearance {clearance:.3g} is too big for {dovetails} on this cut, which is {span:.3g} "
+                         f"across: the gap around each tab would be most of the joint. Use a clearance of at most "
+                         f"{0.99 * widest_slot / 6:.2g}" + (", or fewer dovetails." if count > 1 else "."))
+    width = joints.get("width") or min(max(span / (3 * count), 4 * clearance), widest)
     # The slot (the depth plus the clearance) needs half a depth of the piece below left under it.
     thickness = min(_thickness_below(low, cut, middle_along, c) for c in centers)
     deepest = (thickness - clearance) / 1.5
@@ -187,9 +195,15 @@ def _dovetail(low, high, cut, joints):
     if width > widest:
         if count == 1:
             raise ValueError(f"The dovetail width {width:.3g} is too wide for the cut, which is {span:.3g} across: "
-                             f"the width can be at most {widest:.3g}, to leave room on both sides.")
+                             f"with the clearance, the width can be at most {widest:.3g}, to leave room on both "
+                             f"sides.")
         raise ValueError(f"{count} dovetails {width:.3g} wide do not fit across the cut, which is {span:.3g} across: "
-                         f"the width can be at most {widest:.3g} for {count}, or use fewer dovetails.")
+                         f"with the clearance, the width can be at most {widest:.3g} for {count}, or use fewer "
+                         f"dovetails.")
+    if width < 4 * clearance:
+        raise ValueError(f"The dovetail width {width:.3g} is too narrow for the clearance {clearance:.3g}: the gap "
+                         f"around the tab would be most of the joint. Make it at least {4 * clearance:.3g} wide, or "
+                         f"use a smaller clearance.")
 
     def prism(points, center):
         start = cut.point(cut.low - cut.length * 0.05, center)  # the tools run a little past both ends
