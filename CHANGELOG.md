@@ -4,6 +4,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Added
+- A split can make several dovetails, spread evenly across the cut: the Split panel has a **Dovetails** field (default 1), and scripts give `count` (`joints={"kind": "dovetail", "count": 2}`). When they do not fit, the message gives the widest dovetail that fits for that count.
+
 ### Changed
 - The assistant skill now has the agent ask about anything vague in a request before building (how big a hole is, which face it goes into, whether it goes all the way through), offering example answers so the person sees what a useful answer looks like.
 

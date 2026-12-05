@@ -1680,8 +1680,9 @@ class Project:
 
         `joints` (only with keep="both") adds joints so the pieces line up when put back together, made on the
         exact solids (see meshmaster.joints): {"kind": "pegs", "count", "diameter", "length", "clearance"} or
-        {"kind": "dovetail", "width", "depth", "clearance"}, in the project's unit; a missing value is chosen from
-        the cut. Pegs and the dovetail tab are on the piece above the plane.
+        {"kind": "dovetail", "count", "width", "depth", "clearance"}, in the project's unit; a missing value is
+        chosen from the cut (one dovetail unless `count` says more; several are spread evenly across the cut). Pegs
+        and the dovetail tabs are on the piece above the plane.
 
         Args:
             plane: the plane to cut with, or its name.
