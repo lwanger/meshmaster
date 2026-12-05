@@ -22,6 +22,16 @@ Things that are often left open, with the kinds of answers to offer:
 
 Skip the questions when the request already says everything needed, or the person asks you not to ask. Then pick the plainest reading and say which you took. A vague value that is easy to change afterward, such as a fillet radius, can be picked and reported instead of asked. Never ask about something the request already answers. When you are working in the person's open window, ask in the conversation before changing anything. Once they answer, repeat back in one line what you will build, then build it.
 
+## Before you build: find out where the person will see it
+
+The person can only watch the work in their own MeshMaster window, and only when it is open with Tools > Let an assistant connect turned on. Before building, run `meshmaster session list`:
+
+- **A window is listed:** work in it with `meshmaster session run`, so the person sees each change as it happens (see "A session that stays open" below).
+- **No window is listed, and you are on the person's own computer:** say so, and ask whether they want to open MeshMaster and turn on Tools > Let an assistant connect so they can watch, or have you build it separately and hand them the file.
+- **You are not on the person's computer** (a cloud machine, a container, or a remote server; `session list` there never shows their window): say up front that you will build in a separate copy they will not see live, and hand over the `.meshmaster` file at the end. If your tools can run work on their computer instead, such as a Remote Control session, offer that as the way to watch it live.
+
+Skip this check inside the in-app Assistant panel: it already works in the window the person is looking at. Tell the person which way you chose in the same message as your questions about the request.
+
 ## The loop
 
 1. Write `work.py` (the calls are listed in `docs/scripts.md` in the MeshMaster repo; `project.set_unit("millimeter")` first).

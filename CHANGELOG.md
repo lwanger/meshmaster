@@ -4,6 +4,10 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Changed
+- The AI guide (`docs/ai.md`, "Speaking a request") and Tutorial 4 explain how to speak a request into the Assistant with the computer's own voice typing (Win+H on Windows, Dictation on macOS).
+- The assistant skill now checks where the person can see the work before building. It runs `meshmaster session list` and works in their open window when it is there. When it isn't, or when the agent runs on another machine, it says so up front and offers a way to watch live.
+
 ## [0.4.1] - 2026-12-05
 
 ### Added
