@@ -7,6 +7,21 @@ description: Make or change 3D models (STL meshes, .meshmaster projects) with Me
 
 MeshMaster is driven by a Python script that is given a variable called `project`. You write the script, run it from the command line, look at the picture it renders, and save.
 
+## Before you build: ask about what is vague
+
+Before writing any script, read the request for anything a maker would need that it leaves open, and ask the person about it first. Ask all your questions in one message, numbered, so they can answer in one reply. For each question, offer two or three concrete answers they could pick, with your recommendation first and why, so they see what a useful answer looks like. They can also answer in their own words or say "use your suggestions".
+
+Things that are often left open, with the kinds of answers to offer:
+
+- **A hole:** how big ("8 mm across, for an M8 bolt; or 22 mm, to hold a 608 bearing"), where ("in the middle of the top face; or 10 mm in from the left edge"), which face it goes into ("down from the top; or in from the front"), and whether it goes all the way through ("all the way through; or 15 mm deep, leaving a 5 mm floor").
+- **A box or plate:** the overall size and the unit ("40 x 20 x 10 mm"), and whether edges are rounded ("1 mm fillet on every edge; or sharp").
+- **Text:** the words, which face, how tall the letters are ("8 mm tall, about half the face"), raised or sunk ("sunk 0.6 mm, so it prints cleanly; or raised 1 mm"), and the font.
+- **A split or joint:** where it divides the part, what kind of joint ("pegs; or a dovetail that slides together"), which way the pieces go together, and the clearance ("0.2 mm for a snug fit on most printers").
+- **Anything that crosses another feature:** say what will happen ("the hole would cut into the dovetail") and ask which should move.
+- **The printer:** the bed size, if the part might not fit, and whether parts print in separate colors.
+
+Skip the questions when the request already says everything needed, or the person asks you not to ask. Then pick the plainest reading and say which you took. A vague value that is easy to change afterward, such as a fillet radius, can be picked and reported instead of asked. Never ask about something the request already answers. When you are working in the person's open window, ask in the conversation before changing anything. Once they answer, repeat back in one line what you will build, then build it.
+
 ## The loop
 
 1. Write `work.py` (the calls are listed in `docs/scripts.md` in the MeshMaster repo; `project.set_unit("millimeter")` first).
@@ -22,6 +37,8 @@ MeshMaster is driven by a Python script that is given a variable called `project
    ```
    Check the sizes against the request, and that every model you mean to print is `closed`.
 4. Report: what was made, its size, the file written, anything that differs from the request.
+
+Start the loop only after the questions above are answered, or there were none to ask.
 
 ## A session that stays open
 
@@ -43,7 +60,7 @@ A failed `run` changes nothing and says the line. If the person's window is the 
 
 - Calls that make a model also select it, so `project.rotate(...)` or `project.move_to(...)` straight after `add_shape` acts on that new model. Rotating takes `about=(x, y, z)`.
 - A line such as `bad X server connection` from the renderer is expected with no display; the picture is still written.
-- If the request is ambiguous (where a step starts, what a pitch measures), pick the plainest reading and say which you took.
+- If a detail is still ambiguous after asking (where a step starts, what a pitch measures), or the person said not to ask, pick the plainest reading and say which you took.
 - A shape from `add_shape` is centered on x and y with its bottom on z=0. `project.split` names its pieces `<name> low` and `<name> high` and replaces the original.
 - `project.move_to(x=, y=, z=)` puts the middle of the selection's bounding box there, not its bottom: to stand a 30 mm tall model on a surface at z=40, use z=55.
 - Pick a face with `project.select_face_toward(model, "top")` (or "bottom", "front", "back", "left", "right", or an (x, y, z) direction); all edges with `project.select_all_edges(model)`.

@@ -484,6 +484,7 @@ class SplitPanel(_Panel):
         self.layout_.addLayout(joints_row)
         self.joints.currentIndexChanged.connect(lambda _: self.update_enabled())
         self.count = FieldEdit("2")
+        self.dovetails = FieldEdit("1")
         self.diameter = FieldEdit("")
         self.length = FieldEdit("")
         self.width = FieldEdit("")
@@ -493,7 +494,8 @@ class SplitPanel(_Panel):
         self._joint_rows = {"pegs": [], "dovetail": [], "both": []}
         for kind, name, edit, blank in (
                 ("pegs", "Pegs", self.count, ""), ("pegs", "Peg diameter", self.diameter, "automatic"),
-                ("pegs", "Peg length", self.length, "automatic"), ("dovetail", "Dovetail width", self.width, "automatic"),
+                ("pegs", "Peg length", self.length, "automatic"), ("dovetail", "Dovetails", self.dovetails, "1"),
+                ("dovetail", "Dovetail width", self.width, "automatic"),
                 ("dovetail", "Dovetail depth", self.depth, "automatic"), ("both", "Clearance", self.clearance, "0.2 mm")):
             edit.setPlaceholderText(blank)
             edit.setFixedWidth(80)
@@ -538,7 +540,10 @@ class SplitPanel(_Panel):
                 raise ValueError("Pegs must be a whole number, at least 1.")
             return {"kind": "pegs", "count": int(count), "diameter": value(self.diameter, "The peg diameter"),
                     "length": value(self.length, "The peg length"), **chosen}
-        return {"kind": "dovetail", "width": value(self.width, "The dovetail width"),
+        dovetails = _number(self.dovetails, 1.0)
+        if dovetails < 1 or dovetails != int(dovetails):
+            raise ValueError("Dovetails must be a whole number, at least 1.")
+        return {"kind": "dovetail", "count": int(dovetails), "width": value(self.width, "The dovetail width"),
                 "depth": value(self.depth, "The dovetail depth"), **chosen}
 
     def _sync_joint_fields(self):
@@ -551,7 +556,7 @@ class SplitPanel(_Panel):
             for box in boxes:
                 box.setVisible(both and kind is not None and name in (kind, "both"))
         for name, label in self._joint_labels.items():
-            label.setText(name if name == "Pegs" else f"{name} ({unit})")
+            label.setText(name if name in ("Pegs", "Dovetails") else f"{name} ({unit})")
 
     def update_enabled(self):
         models = len(self.project.selection)
@@ -568,8 +573,8 @@ class SplitPanel(_Panel):
                                "Clearance is the room left around each peg.")
         elif self.keep.currentIndex() == 0 and self.joints.currentIndex() == 2:
             self._hint.setText("A dovetail tab on the piece above the plane slides into a slot in the piece below, "
-                               "along the longest direction of the cut. Leave a field empty to choose it from the "
-                               "size of the cut.")
+                               "along the longest direction of the cut. Several dovetails are spread evenly across "
+                               "the cut. Leave a field empty to choose it from the size of the cut.")
         elif self.keep.currentIndex() == 0:
             self._hint.setText("Cuts each selected model in two along the plane. Each model must be closed.")
         else:

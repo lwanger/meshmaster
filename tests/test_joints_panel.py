@@ -69,3 +69,27 @@ def test_bad_numbers_are_reported(panel):
     panel.count.setText("1.5")
     panel.apply()
     assert "whole number" in panel.status.text() and len(panel.project.models) == 1
+
+
+def test_the_dovetail_count_shows_for_a_dovetail_and_defaults_to_one(panel):
+    panel.joints.setCurrentIndex(1)
+    assert not panel.dovetails.isVisible()
+    panel.joints.setCurrentIndex(2)
+    assert panel.dovetails.isVisible()
+    assert panel.joints_choice()["count"] == 1
+    panel.dovetails.setText("2")
+    assert panel.joints_choice()["count"] == 2
+
+
+def test_splitting_with_two_dovetails_from_the_panel(panel):
+    panel.joints.setCurrentIndex(2)
+    panel.dovetails.setText("2")
+    panel.apply()
+    assert len(panel.project.models) == 2 and panel.changes
+
+
+def test_a_dovetail_count_that_is_not_a_whole_number_is_reported(panel):
+    panel.joints.setCurrentIndex(2)
+    panel.dovetails.setText("0")
+    panel.apply()
+    assert "whole number" in panel.status.text() and len(panel.project.models) == 1
