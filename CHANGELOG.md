@@ -4,6 +4,12 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Changed
+- The assistant skill now has the agent ask about anything vague in a request before building (how big a hole is, which face it goes into, whether it goes all the way through), offering example answers so the person sees what a useful answer looks like.
+
+### Fixed
+- A split with a dovetail and an automatic depth no longer fails with "too thin" when the piece below the cut is thin: the automatic depth is now made shallow enough to fit. A dovetail that does not fit now says which setting is too big, how big the cut or piece is, and the most that fits.
+
 ## [0.4.0] - 2026-12-01
 
 ### Fixed
