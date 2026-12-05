@@ -4,6 +4,8 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-05
+
 ### Added
 - A split can make several dovetails, spread evenly across the cut: the Split panel has a **Dovetails** field (default 1), and scripts give `count` (`joints={"kind": "dovetail", "count": 2}`). When they do not fit, the message gives the widest dovetail that fits for that count.
 
