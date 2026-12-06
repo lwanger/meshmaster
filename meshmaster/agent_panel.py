@@ -36,8 +36,9 @@ SHOWN_COMMAND_LINES = 8
 
 
 def default_client(key):
-    import anthropic
-    return anthropic.Anthropic(api_key=key)
+    # By name, so a folder left behind by an uninstall (importable, but empty) counts as not installed too.
+    from anthropic import Anthropic
+    return Anthropic(api_key=key)
 WAITING = "You can type the next request now; it is sent when this one is done."
 MODELS = (("Haiku (fastest)", "haiku"), ("Sonnet", "sonnet"), ("Opus (slowest)", "opus"), ("Claude Code's choice", ""))
 

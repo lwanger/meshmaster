@@ -4,6 +4,12 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Fixed
+- On Windows, a quoted path in **Edit > Preferences > Assistant > the command that starts Claude Code** (needed when the path has spaces, as in `"C:\Program Files\..."`) kept its quotes, so the program could not be started and every request failed.
+- With the Anthropic API chosen, a folder left behind by an uninstalled `anthropic` package no longer stops a request with an error: the panel says the package is not installed, as it does when it is missing.
+- The title above the Script tool's help list wraps, so it no longer makes the right-hand panel wider than it is shown.
+- Tests on Windows measure text with the interface font (Segoe UI), so the tests of panel widths and of clicking in the 3D view pass there.
+
 ## [0.4.2] - 2026-12-06
 
 ### Added

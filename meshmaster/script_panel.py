@@ -251,7 +251,9 @@ class ScriptPanel(_Panel):
         self.layout_.addWidget(self.note)
         self.layout_.addWidget(self.status)
 
-        self.layout_.addWidget(QLabel("Help: calls and objects (double-click to put one in the code)"))
+        help_title = QLabel("Help: calls and objects (double-click to put one in the code)")
+        help_title.setWordWrap(True)  # one long line would make the whole right-hand panel wider than it is shown
+        self.layout_.addWidget(help_title)
         self.help_filter = EnterField()
         self.help_filter.setPlaceholderText("Filter by any word, for example: hide, fillet, wireframe")
         self.help_filter.setClearButtonEnabled(True)

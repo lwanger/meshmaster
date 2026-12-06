@@ -3,6 +3,10 @@ import gc
 import os
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+if os.name == "nt":
+    # With no window system Qt on Windows finds no fonts and measures text with a stand-in about twice as wide,
+    # so panels that fit on screen "clip" in tests and the 3D view ends up a different size. Give it the real fonts.
+    os.environ.setdefault("QT_QPA_FONTDIR", os.path.join(os.environ.get("WINDIR", r"C:\Windows"), "Fonts"))
 
 import pytest
 from PySide6.QtWidgets import QApplication
@@ -14,6 +18,16 @@ from meshmaster.app import MainWindow
 @pytest.fixture(scope="session")
 def qapp():
     return QApplication.instance() or QApplication([])
+
+
+@pytest.fixture(scope="session", autouse=True)
+def the_windows_interface_font():
+    """On Windows, measure text with the font the app is really shown in. With no window system Qt takes the
+    first font file it finds (whatever that is), so widths would depend on which fonts a computer has."""
+    if os.name == "nt":
+        from PySide6.QtGui import QFont
+
+        (QApplication.instance() or QApplication([])).setFont(QFont("Segoe UI", 9))
 
 
 @pytest.fixture

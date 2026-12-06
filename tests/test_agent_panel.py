@@ -474,6 +474,7 @@ def test_the_notice_for_the_api_says_the_key_is_used(api_panel, monkeypatch):
     settings.update(assistant_notice_accepted=False)
     asked = []
     monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: asked.append(a[2]) or QMessageBox.No))
+    api_panel.client_factory = lambda key: object()  # the notice comes whether or not the `anthropic` package is here
     api_panel.box.setPlainText("go")
     api_panel.send()
     assert asked and "API key" in asked[0]

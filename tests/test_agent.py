@@ -36,6 +36,13 @@ def test_a_conversation_is_continued_and_a_model_and_limits_are_passed(tmp_path)
     assert "--resume" not in agent.build_command(["claude"], tmp_path / "b.md", tmp_path)
 
 
+def test_a_quoted_windows_path_in_the_command_loses_its_quotes_and_keeps_its_backslashes():
+    words = agent.split_command(r'"C:\Program Files\Python\python.exe" -u "C:\my tools\fake.py"', windows=True)
+    assert words == [r"C:\Program Files\Python\python.exe", "-u", r"C:\my tools\fake.py"]
+    assert agent.split_command(r"C:\tools\claude.cmd --flag", windows=True) == [r"C:\tools\claude.cmd", "--flag"]
+    assert agent.split_command('"/opt/my tools/claude" -x', windows=False) == ["/opt/my tools/claude", "-x"]
+
+
 def test_the_command_prefix_from_the_settings_text():
     assert agent.command_prefix("python3 -u fake.py") == ["python3", "-u", "fake.py"]
     assert agent.command_prefix("") == ([agent.shutil.which("claude")] if agent.shutil.which("claude") else None)
