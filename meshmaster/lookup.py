@@ -26,6 +26,7 @@ RESOLVING = {
     "select": {"on": ("items", ORDER)},
     "select_face": {"model": MODEL}, "select_face_toward": {"model": MODEL}, "select_all_edges": {"model": MODEL}, "select_edges_of_face": {"model": MODEL},
     "select_vertex": {"model": MODEL}, "select_edge": {"model": MODEL},
+    "select_edge_loop": {"model": MODEL}, "edge_loops": {"model": MODEL},
     "duplicate": {"on": ANY}, "delete": {"on": ANY}, "reduce_polygons": {"on": ANY}, "set_appearance": {"on": ANY}, "rename": {"item": ("one", ORDER)},
     "group": {"on": ANY}, "ungroup": {"on": ANY}, "move_to_group": {"on": ANY, "group": GROUP},
     "split": {"plane": PLANE, "on": ("many", ("model", "group"))}, "mirror": {"plane": PLANE}, "split_face": {"model": MODEL},

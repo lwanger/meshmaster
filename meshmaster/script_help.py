@@ -289,6 +289,7 @@ SECTIONS = {
                             "delete"],
     "Finding and naming": ["find", "get", "rename"],
     "Selection": ["select", "select_all", "invert_selection", "select_face", "select_face_toward", "select_vertex", "select_edge", "select_all_edges", "select_edges_of_face",
+                  "select_edge_loop", "edge_loops",
                   "is_selected", "selection_extent", "selection", "plane_selection", "face_selection",
                   "edge_selection", "vertex_selection"],
     "Groups": ["group", "ungroup", "move_to_group", "group_of"],

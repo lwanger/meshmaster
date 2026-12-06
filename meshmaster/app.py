@@ -318,6 +318,7 @@ class MainWindow(QMainWindow):
         self.viewport.split_point_picked.connect(self.split_face_panel.add_point)
         self.viewport.split_point_missed.connect(self.split_face_panel.missed)
         self.viewport.edge_missed.connect(self._on_viewport_edge_missed)
+        self.viewport.edge_loop_picked.connect(self._on_viewport_edge_loop_pick)
         self.viewport.vertex_missed.connect(self._on_viewport_vertex_missed)
         view = self.menuBar().addMenu("View")
         self.reset_view_action = QAction("Fit everything", self, shortcut="Home",
@@ -1375,6 +1376,10 @@ class MainWindow(QMainWindow):
 
     def _on_viewport_edge_pick(self, model, index, add):
         self.project.select_edge(model, index, add=add)
+        self.refresh()
+
+    def _on_viewport_edge_loop_pick(self, model, index, add):
+        self.project.select_edge_loop(model, edge=index, add=add)
         self.refresh()
 
     def _on_viewport_edge_missed(self, add):

@@ -4,6 +4,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Added
+- Selecting a whole loop of edges. In the Chamfer or fillet tool, double-click an edge to take the loop it is in, such as the rim of a hole or the edge around its floor (Ctrl adds the loop to the edges already selected). Scripts have `project.select_edge_loop(model, near=(x, y, z))`, which takes the edge nearest a point and follows it around, stopping at corners sharper than 30 degrees (`around="top"` takes a face's whole outline instead, for a box), and `project.edge_loops(model)`, which lists every closed loop with its center, size and diameter.
+
 ### Changed
 - The AI guide (`docs/ai.md`, "Speaking a request") and Tutorial 4 explain how to speak a request into the Assistant with the computer's own voice typing (Win+H on Windows, Dictation on macOS).
 - The assistant skill now tells an agent that has the MeshMaster MCP tools to use them instead of `meshmaster session` commands (a tool call answers in a fraction of a second; each command restarts the program first), to do a whole step in one script, and never to search for an edge or a size one call at a time.

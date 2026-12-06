@@ -36,7 +36,7 @@ TOOLS = (
          "along an edge. The face divides along the line between them."),
     Tool("push_pull", "Push or pull", "P", "Click a face, then drag its arrow out or in; hold Ctrl for steps. "
          "For an exact distance, use the field on the right.", "push"),
-    Tool("chamfer", "Chamfer or fillet", "E", "Click an edge; Ctrl-click adds more. Then choose round or flat and "
+    Tool("chamfer", "Chamfer or fillet", "E", "Click an edge; Ctrl-click adds more; double-click takes a whole loop. Then choose round or flat and "
          "the size on the right."),
     Tool("split", "Split", None, "Select one plane and the models to cut with it."),
     Tool("reduce", "Reduce", None, "Select the models. Keep a percentage of their triangles, or a number, with the "

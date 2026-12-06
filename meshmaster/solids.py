@@ -29,6 +29,7 @@ class Solid:
         self.face_of_triangle = np.asarray(face_of_triangle, dtype=int)
         self._faces = None
         self._edges = None
+        self._ends = None  # where each edge starts and ends, worked out once (see _edge_ends)
 
     def edges(self):
         if self._edges is None:
@@ -113,6 +114,151 @@ def _from_shells(mesh):
     if solid is None or not solid.is_valid() or abs(solid.volume - mesh.volume) > 1e-6 * max(abs(mesh.volume), 1e-12):
         return None
     return solid
+
+
+# ---- loops of edges ------------------------------------------------------------------
+#
+# A loop is found by walking: from an edge, go on to the edge at its end that carries straight on most nearly,
+# and stop at a corner. A round hole made of many flat strips turns a few degrees at each step, so the walk goes
+# all the way around its rim; the edge up the wall is a 90 degree turn and is never taken.
+
+LOOP_TURN = 30.0  # degrees: the sharpest turn a loop follows from one edge to the next
+
+
+def _edge_ends(solid):
+    """For every edge: where it starts and ends, and which way it is heading as it leaves each of them."""
+    if solid._ends is None:
+        edges = solid.edges()
+        at = lambda t: np.array([tuple(edge.point_at(t)) for edge in edges], dtype=float).reshape(-1, 3)  # noqa: E731
+        start, end = at(0.0), at(1.0)
+        solid._ends = (start, end, _units(at(0.02) - start), _units(end - at(0.98)))
+    return solid._ends
+
+
+def _units(vectors):
+    length = np.linalg.norm(vectors, axis=1, keepdims=True)
+    return vectors / np.where(length > 0, length, 1.0)
+
+
+def _tolerance(solid):
+    return 1e-6 * (float(np.max(np.ptp(np.asarray(solid.mesh.vertices, dtype=float), axis=0))) or 1.0)
+
+
+def _next_edge(solid, index, forward, max_turn):
+    """The edge that carries on from one end of an edge (its end when `forward`, else its start), and whether
+    that one is then walked forward; None at a corner sharper than `max_turn` or where nothing joins."""
+    start, end, leaving, arriving = _edge_ends(solid)
+    point = end[index] if forward else start[index]
+    heading = arriving[index] if forward else -leaving[index]
+    near = _tolerance(solid)
+    best, best_cos = None, np.cos(np.radians(max_turn)) - 1e-9
+    for begins, onward, way in ((start, leaving, True), (end, -arriving, False)):
+        for other in np.flatnonzero(np.linalg.norm(begins - point, axis=1) < near):
+            if other != index and float(onward[other] @ heading) > best_cos:
+                best, best_cos = (int(other), way), float(onward[other] @ heading)
+    return best
+
+
+def edge_loop(solid, index, max_turn=LOOP_TURN):
+    """The edges that run on from edge `index` without a sharp corner, in order, and whether they close into a
+    loop. An edge that is a whole circle is a loop by itself."""
+    start, end, _, _ = _edge_ends(solid)
+    index = int(index)
+    if not 0 <= index < len(start):
+        raise ValueError(f"there is no edge {index}: the edges are numbered 0 to {len(start) - 1}")
+    if np.linalg.norm(start[index] - end[index]) < _tolerance(solid):
+        return [index], True
+    chain, seen = [index], {index}
+    for forward in (True, False):
+        at, way = index, forward
+        while True:
+            found = _next_edge(solid, at, way, max_turn)
+            if found is None:
+                break
+            at, way = found
+            if at == index:
+                return chain, True
+            if at in seen:  # ran into itself somewhere else: not a simple loop, stop here
+                break
+            seen.add(at)
+            chain.append(at) if forward else chain.insert(0, at)
+    return chain, False
+
+
+def face_outline(solid, index, direction):
+    """The edges of the outline that edge `index` belongs to, on the face beside it that points most nearly
+    along `direction`: the way around a box's top from one of its edges."""
+    edge = solid.edges()[int(index)]
+    index_of = {e: i for i, e in enumerate(solid.edges())}
+    direction = np.asarray(direction, dtype=float)
+    vertices = np.asarray(solid.mesh.vertices, dtype=float)
+    triangles = np.asarray(solid.mesh.triangles)
+
+    def facing(face):
+        corners = vertices[triangles[solid.triangles_of(face)]]
+        normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]).sum(axis=0)
+        size = np.linalg.norm(normal)
+        return float(normal @ direction) / size if size else -2.0
+
+    beside = [face for face in solid.faces() if edge in face.edges()]
+    if not beside:
+        return [int(index)]
+    face = max(beside, key=facing)
+    for wire in face.wires():
+        if edge in wire.edges():
+            return sorted({index_of[e] for e in wire.edges() if e in index_of})
+    return [int(index)]
+
+
+def nearest_edge(solid, point):
+    """The index of the edge nearest a point. Where several are equally near (the point is on a corner), the
+    one that belongs to the longest closed loop."""
+    point = tuple(float(v) for v in point)
+    gaps = np.array([edge.distance_to(point) for edge in solid.edges()], dtype=float)
+    if not len(gaps):
+        raise ValueError("the model has no edges")
+    tied = np.flatnonzero(gaps <= gaps.min() + _tolerance(solid))
+    if len(tied) == 1:
+        return int(tied[0])
+
+    def rank(index):
+        chain, closed = edge_loop(solid, index)
+        return (closed, len(chain))
+
+    return int(max(tied, key=rank))
+
+
+def closed_loops(solid):
+    """Every closed loop of edges of the solid, each as its edge indexes in order."""
+    loops, seen = [], set()
+    for index in range(len(solid.edges())):
+        if index in seen:
+            continue
+        chain, closed = edge_loop(solid, index)
+        seen.update(chain)
+        if closed:
+            loops.append(chain)
+    return loops
+
+
+def loop_facts(solid, chain):
+    """What a loop is like, as plain numbers: its middle, its extent, its length, the direction it faces when
+    it is flat, and its diameter when it is round."""
+    edges = solid.edges()
+    points = np.vstack([solid.edge_points(i, samples=25)[:-1] if len(chain) == 1 else solid.edge_points(i, samples=5)
+                        for i in chain])
+    middle = points.mean(axis=0)
+    spread = points - middle
+    _, sizes, axes = np.linalg.svd(spread, full_matrices=False)
+    flat = sizes[2] <= 1e-6 * max(sizes[0], 1e-12)
+    axis = axes[2] * (1.0 if axes[2][np.argmax(np.abs(axes[2]))] > 0 else -1.0)
+    corners = np.array([solid.edge_points(i, samples=25)[:-1] if len(chain) == 1 else _edge_ends(solid)[0][[i]]
+                        for i in chain]).reshape(-1, 3)
+    reach = np.linalg.norm(corners - corners.mean(axis=0), axis=1)
+    round_ = bool(flat and len(corners) >= 8 and np.ptp(reach) <= 0.02 * reach.mean())
+    return {"edge": int(chain[0]), "edges": len(chain), "center": middle, "size": np.ptp(points, axis=0),
+            "length": float(sum(float(edges[i].length) for i in chain)),
+            "axis": axis if flat else None, "diameter": 2.0 * float(reach.mean()) if round_ else None}
 
 
 def line(a, b):
