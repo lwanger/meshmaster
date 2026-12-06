@@ -93,11 +93,20 @@ def write_shims(folder):
     return folder
 
 
+def split_command(text, windows):
+    """The words of a command line. On Windows a backslash is part of a path, not an escape, and the quotes
+    around a path with spaces in it mark one word and are not part of it."""
+    if not windows:
+        return shlex.split(text)
+    words = shlex.split(text, posix=False)  # keeps backslashes, but also keeps the quotes
+    return [word[1:-1] if len(word) >= 2 and word[0] == word[-1] == '"' else word for word in words]
+
+
 def command_prefix(setting=""):
     """The words that start Claude Code from the settings text (empty means find `claude` on the PATH), or None
     when it is not installed."""
     if setting.strip():
-        return shlex.split(setting, posix=os.name != "nt")
+        return split_command(setting, windows=os.name == "nt")
     found = shutil.which("claude")
     return [found] if found else None
 
