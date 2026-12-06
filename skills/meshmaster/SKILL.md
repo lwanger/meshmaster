@@ -30,7 +30,7 @@ The person can only watch the work in their own MeshMaster window, and only when
 - **No window is listed, and you are on the person's own computer:** say so, and ask whether they want to open MeshMaster and turn on Tools > Let an assistant connect so they can watch, or have you build it separately and hand them the file.
 - **You are not on the person's computer** (a cloud machine, a container, or a remote server; `session list` there never shows their window): say up front that you will build in a separate copy they will not see live, and hand over the `.meshmaster` file at the end. If your tools can run work on their computer instead, such as a Remote Control session, offer that as the way to watch it live.
 
-Skip this check inside the in-app Assistant panel: it already works in the window the person is looking at. Tell the person which way you chose in the same message as your questions about the request.
+Don't start a headless session or a `--run` command in place of their window without saying so. Skip this check inside the in-app Assistant panel: it already works in the window the person is looking at. Tell the person which way you chose in the same message as your questions about the request.
 
 ## The loop
 
@@ -85,7 +85,7 @@ meshmaster session undo                          # takes back a whole run
 meshmaster session save result.meshmaster        # or .stl; then: meshmaster session stop (headless only)
 ```
 
-A failed `run` changes nothing and says the line. If the person's window is the session, they see every change and can press Ctrl+Z: say what you are about to do, make small steps, and never `new` or `open` with `--force` in their window. Ask them to turn on Tools > Let an assistant connect if `session list` shows no window.
+A failed `run` changes nothing and says the line. If the person's window is the session, they see every change and can press Ctrl+Z: say what you are about to do, make small steps, and never `new` or `open` with `--force` in their window. If `session list` shows no window, follow "Before you build: find out where the person will see it" above. A test or check that succeeds in their window changes their model: undo it unless they asked for the change.
 
 ## Rules
 
@@ -96,7 +96,7 @@ A failed `run` changes nothing and says the line. If the person's window is the 
 - `project.move_to(x=, y=, z=)` puts the middle of the selection's bounding box there, not its bottom: to stand a 30 mm tall model on a surface at z=40, use z=55.
 - Pick a face with `project.select_face_toward(model, "top")` (or "bottom", "front", "back", "left", "right", or an (x, y, z) direction); all edges with `project.select_all_edges(model)`.
 - All sizes in `describe()` are in the project's unit (volume in unit³: mm³ for millimeter, so cm³ is mm³ / 1000). Read `describe()["models"][i]["size"]` to check a part against a print bed.
-- Edges: `project.select_edges_of_face(model, "top", outer_only=True)` takes the rim of a face (the outer top edge of a tube, leaving its bore), then `project.chamfer(1)` or `project.fillet(1)`.
+- Edges: `project.select_edges_of_face(model, "top", outer_only=True)` takes the rim of a face (the outer top edge of a tube, leaving its bore), then `project.chamfer(1)` or `project.fillet(1)`. A round hole is a polygon (a cylinder with `segments=96` has 96 short sides), so a fillet on its rim can be no bigger than about half a side, and it may be refused at any size (ticket 55). A small chamfer on the same rim often works: offer that instead.
 - A new model's name gets a number when taken, even by the inputs of the Boolean making it (`ring` becomes `ring 2`); use `project.rename(model, "ring")` afterward.
 - Shapes stand along z. For a horizontal cylinder, `project.rotate("y", 90)` straight after `add_shape`.
 - `project.array_around(axis="z", count=8, about="origin")` makes `count - 1` new copies and keeps the original; without `about` it turns around the middle of the selection.
