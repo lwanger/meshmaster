@@ -211,6 +211,17 @@ Each heading is a call on `project`.
 ### select_edges_of_face
 `project.select_edges_of_face(model, side, outer_only=False)` : select the edges around the largest face that points toward `side` (as in `select_face_toward`). `outer_only=True` takes just its outer outline, leaving the edges of holes in it: the outer rim of a tube's top, for a chamfer.
 
+### select_edge_loop
+`project.select_edge_loop(model, near=None, edge=None, around=None, add=False)` : select a whole loop of edges from one of them, such as the rim of a hole or the edge around its floor. The loop starts at the edge nearest the point `near=(x, y, z)` (or at edge number `edge`) and runs on from edge to edge wherever the next one carries straight on, stopping at any corner sharper than 30 degrees. A round hole made of flat strips is followed all the way around, and the edges up its wall are left. On a shape with sharp corners (a box) that is one edge: give `around="top"` (a side or a direction) to take the whole outline of the face beside the edge that points that way. `add=True` adds the loop to the selected edges.
+
+```python
+project.select_edge_loop(block, near=(0, 9.5, 15))   # the floor of a hole whose axis runs along x, 9.5 from its middle
+project.chamfer(0.5)
+```
+
+### edge_loops
+`project.edge_loops(model)` : the closed loops of edges of a model, largest first, to find one without knowing where its edges are. Each is a dict with `edge`, the number of one of its edges, to give as `select_edge_loop(model, edge=...)`; `edges`, how many it has; `center`; `size`, its extent along x, y, z; `length`; `axis`, the direction it faces when flat, else `None`; `diameter` when round, else `None`. Outlines with sharp corners, such as a box's top, are not listed.
+
 ### select_vertex
 `project.select_vertex(model, index, add=False)`
 

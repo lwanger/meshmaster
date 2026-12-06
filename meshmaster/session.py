@@ -21,9 +21,11 @@ import threading
 import time
 from pathlib import Path
 
-from meshmaster import batch, settings
-from meshmaster.project import Project, error_line
-from meshmaster.sandbox import ScriptRejected
+from meshmaster import settings
+
+# The project, the mesh kernel and the 3D libraries are loaded by the functions that hold a project (the host's
+# side), never here: a client only sends a request, and `meshmaster session describe` must not wait seconds to
+# load what it does not use.
 
 FILE_ERRORS = (OSError, ValueError, KeyError)  # what reading or writing a project or picture can raise
 REQUEST_TIMEOUT = 600  # seconds a client waits for a reply; a boolean on a big model can take a while
@@ -53,6 +55,8 @@ class HeadlessHost:
         self.project, self.path = project, path
 
     def save(self, path):
+        from meshmaster import batch
+
         batch.save(self.project, path)
         if str(path).lower().endswith(".meshmaster"):
             self.path = str(path)
@@ -68,6 +72,9 @@ class HeadlessHost:
 
 def _failure(error, project=None):
     """A reply for an error: the text, the line of the code when known, and what the code printed first."""
+    from meshmaster.project import error_line
+    from meshmaster.sandbox import ScriptRejected
+
     reply = {"ok": False, "output": getattr(project, "last_output", "") if project else ""}
     if isinstance(error, ScriptRejected):  # its message already names the line
         reply.update(error=str(error), line=error.line, output="")
@@ -117,6 +124,8 @@ def _guard_unsaved(host, force):
 
 
 def _open(host, path, force=False):
+    from meshmaster.project import Project
+
     refused = _guard_unsaved(host, force)
     if refused:
         return refused
@@ -130,6 +139,8 @@ def _open(host, path, force=False):
 
 
 def _new(host, force=False):
+    from meshmaster.project import Project
+
     refused = _guard_unsaved(host, force)
     if refused:
         return refused
@@ -138,6 +149,8 @@ def _new(host, force=False):
 
 
 def _save(host, path):
+    from meshmaster import batch
+
     try:
         host.save(path)
     except batch.ScriptFailed as error:

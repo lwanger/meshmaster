@@ -1,17 +1,15 @@
 """Starting MeshMaster.
 
-The 3D libraries and the mesh kernel take several seconds to load, so this module loads only Qt and the icon
-at first: a small start-up window shows straight away, and the rest of the app is loaded behind it."""
+The 3D libraries and the mesh kernel take several seconds to load, so starting a window loads only Qt and the
+icon at first: a small start-up window shows straight away, and the rest of the app is loaded behind it.
+
+This module itself loads nothing but the standard library. `meshmaster session ...` only sends a request to a
+session that is already running, and `--quit` and `--version` show no window, so none of them load Qt."""
 import argparse
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
-from PySide6.QtWidgets import QApplication, QSplashScreen
-
-from meshmaster import __version__, settings, theme
-from meshmaster.icon import app_icon, claim_taskbar_entry, icon_pixmap
+from meshmaster import __version__
 
 
 def demo_project():
@@ -134,6 +132,13 @@ def splash_text():
 
 def build_splash():
     """The start-up window: the icon and the app's name, on a plain card in the chosen theme's colors."""
+    from PySide6.QtCore import Qt
+    from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
+    from PySide6.QtWidgets import QSplashScreen
+
+    from meshmaster import settings, theme
+    from meshmaster.icon import icon_pixmap
+
     colors = theme.resolve(settings.get().theme)
     width, height = 340, 120
     card = QPixmap(width, height)
@@ -164,6 +169,10 @@ def start(argv):
     """Show the start-up window, load the app behind it, then show the main window. Returns
     (application, window, start-up window)."""
     parse_args(argv[1:])  # --version and mistakes answer before anything loads
+    from PySide6.QtWidgets import QApplication
+
+    from meshmaster.icon import app_icon, claim_taskbar_entry
+
     claim_taskbar_entry()  # before any window: the taskbar shows our icon, not Python's
     application = QApplication.instance() or QApplication(argv)
     application.setWindowIcon(app_icon())

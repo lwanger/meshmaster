@@ -1,11 +1,14 @@
 """Finds parts of one mesh that cross each other. A boolean needs a surface that does not cut through itself."""
 import numpy as np
-import pyvista as pv
 from smlibpy import Mesh
-from vtkmodules.vtkFiltersGeneral import vtkIntersectionPolyDataFilter
+
+# pyvista and VTK take about a second to load and only the check for crossing parts uses them, so they are
+# loaded there, on first use: a script run with no window, or the MCP server, starts without them.
 
 
 def _polydata(vertices, triangles):
+    import pyvista as pv
+
     faces = np.hstack([np.full((len(triangles), 1), 3), np.asarray(triangles)]).ravel()
     return pv.PolyData(np.asarray(vertices, dtype=float), faces)
 
@@ -18,6 +21,8 @@ def overlapping_shells(mesh):
     """
     if len(mesh.triangles) == 0:
         return []
+    from vtkmodules.vtkFiltersGeneral import vtkIntersectionPolyDataFilter
+
     shells = [body.extract_surface(algorithm="dataset_surface") for body in _polydata(mesh.vertices, mesh.triangles).split_bodies()]
     pairs = []
     for i in range(len(shells)):

@@ -124,7 +124,8 @@ class ChamferFilletPanel(_Panel):
             size = None
         self.button.setEnabled(count > 0 and size is not None and size > 0)
         if not count:
-            self.hint.setText("Click an edge of a model; Ctrl-click adds more. Then choose round or flat and the "
+            self.hint.setText("Click an edge of a model; Ctrl-click adds more. Double-click an edge to take the "
+                              "whole loop it is in, such as the rim of a hole. Then choose round or flat and the "
                               "size, and press the button.")
         else:
             what = "edge" if count == 1 else "edges"

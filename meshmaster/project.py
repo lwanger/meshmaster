@@ -1020,8 +1020,8 @@ class Project:
         self.select_face(model, self._triangle_toward(model, side), add)
 
     @staticmethod
-    def _triangle_toward(model, side):
-        """The largest triangle of a model that points toward a side (a name or a direction)."""
+    def _direction_of(side):
+        """A side (a name or a direction) as a direction of length 1."""
         sides = {"top": (0, 0, 1), "bottom": (0, 0, -1), "front": (0, -1, 0), "back": (0, 1, 0),
                  "left": (-1, 0, 0), "right": (1, 0, 0)}
         if isinstance(side, str):
@@ -1031,7 +1031,12 @@ class Project:
         direction = np.asarray(side, dtype=float)
         if direction.shape != (3,) or not np.linalg.norm(direction):
             raise ValueError("a direction is three numbers (x, y, z), not all zero")
-        direction /= np.linalg.norm(direction)
+        return direction / np.linalg.norm(direction)
+
+    @classmethod
+    def _triangle_toward(cls, model, side):
+        """The largest triangle of a model that points toward a side (a name or a direction)."""
+        direction = cls._direction_of(side)
         vertices = np.asarray(model.mesh.vertices, dtype=float)
         corners = vertices[np.asarray(model.mesh.triangles)]
         cross = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
@@ -1094,6 +1099,77 @@ class Project:
             add: True to add to (or remove from) the selected edges instead of replacing them.
         """
         self._pick_one_kind(Edge(model, index, model.mesh), "edge", add)
+
+    def select_edge_loop(self, model: ModelOrName, near: Optional[Point] = None, edge: Optional[int] = None,
+                         around: Optional[Side] = None, add: bool = False) -> None:
+        """Select a whole loop of edges from one of them: the rim of a hole, or the edge around its floor.
+
+        The loop starts at the edge nearest the point `near` (or edge number `edge`) and runs on from edge to
+        edge wherever the next one carries straight on, stopping at any corner sharper than 30 degrees. A round
+        hole made of flat strips is followed all the way around; the edges up its wall are not taken. On a
+        shape with sharp corners (a box) that gives one edge: give `around` to take the outline of the face
+        beside the edge that points that way instead.
+
+        Args:
+            model: the model, or its name.
+            near: a point (x, y, z) on or close to an edge of the loop.
+            edge: the number of an edge of the loop in the model's solid, instead of `near`.
+            around: "top", "bottom", "front", "back", "left", "right" or a direction (x, y, z): take the whole
+                outline, corners and all, on the face beside the edge that points most nearly that way.
+            add: True to add the loop to the selected edges instead of replacing them.
+
+        Raises:
+            ValueError: when neither `near` nor `edge` is given, or both are, or there is no such edge.
+
+        Example:
+            project.select_edge_loop(block, near=(0, 9.5, 15))    # the floor of a hole, 9.5 from its middle
+            project.chamfer(0.5)
+        """
+        if (near is None) == (edge is None):
+            raise ValueError("give the point `near` the loop or the number `edge` of one of its edges, one of them")
+        solid = solids.solid_of(model.mesh)
+        if near is not None:
+            point = np.asarray(near, dtype=float)
+            if point.shape != (3,):
+                raise ValueError("near is a point: three numbers (x, y, z)")
+            edge = solids.nearest_edge(solid, point)
+        if around is None:
+            indexes, _ = solids.edge_loop(solid, edge)
+        else:
+            solids.edge_loop(solid, edge)  # refuses a number that is not an edge
+            indexes = solids.face_outline(solid, edge, self._direction_of(around))
+        loop = [Edge(model, i, model.mesh) for i in indexes]
+        kept = [e for e in self.edge_selection if e not in loop] if add else []
+        self.selected.replace(kept + loop, kinds={"edge"})
+
+    def edge_loops(self, model: ModelOrName) -> list[dict]:
+        """The closed loops of edges of a model: rims of holes, the edges around their floors, round outlines.
+
+        Use it to find a loop without knowing where its edges are, then select it with
+        `select_edge_loop(model, edge=...)`. Outlines with sharp corners (a box's top) are not loops here.
+
+        Args:
+            model: the model, or its name.
+
+        Returns:
+            A list of dicts, largest first: edge (the number of one of its edges), edges (how many), center
+            (x, y, z), size (its extent along x, y, z), length (all the way around), axis (the direction it
+            faces, when flat; else None) and diameter (when round; else None).
+
+        Example:
+            hole = [l for l in project.edge_loops(block) if l["diameter"]][0]
+            project.select_edge_loop(block, edge=hole["edge"])
+        """
+        solid = solids.solid_of(model.mesh)
+        loops = []
+        for chain in solids.closed_loops(solid):
+            facts = solids.loop_facts(solid, chain)
+            for key in ("center", "size", "axis"):
+                facts[key] = None if facts[key] is None else [_short(v) for v in facts[key]]
+            facts["length"] = _short(facts["length"])
+            facts["diameter"] = None if facts["diameter"] is None else _short(facts["diameter"])
+            loops.append(facts)
+        return sorted(loops, key=lambda loop: -loop["length"])
 
     def chamfer(self, length: float) -> None:
         """Cut the selected edges flat, as one undo step.

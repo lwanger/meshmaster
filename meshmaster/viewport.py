@@ -141,6 +141,7 @@ class Viewport(QtInteractor):
     vertex_picked = Signal(object, int, bool)  # (model, vertex index, Ctrl held), from a click in the Vertices filter
     vertex_missed = Signal(bool)  # a click in the Vertices filter with no corner near it (Ctrl held)
     edge_picked = Signal(object, int, bool)  # (model, edge index in its solid, Ctrl held): Chamfer or fillet tool
+    edge_loop_picked = Signal(object, int, bool)  # the same, for a double-click: the whole loop the edge is in
     edge_missed = Signal(bool)  # a click in the Chamfer or fillet tool with no edge near it (Ctrl held)
     EDGE_PIXELS = 10  # how near the pointer an edge must be, on screen, to be picked
     split_point_picked = Signal(object, object, str)  # (model, point, "corner" or "edge"): Split a face tool
@@ -615,6 +616,18 @@ class Viewport(QtInteractor):
             self._press_shift = bool(event.modifiers() & Qt.ShiftModifier)
             self._press_ctrl = bool(event.modifiers() & Qt.ControlModifier)
         super().mousePressEvent(event)
+
+    def mouseDoubleClickEvent(self, event):
+        """In the Chamfer or fillet tool a double-click on an edge takes the whole loop it belongs to (the rim of
+        a hole); Ctrl adds the loop to the edges already selected."""
+        if self.click_picks_edges and event.button() == Qt.LeftButton:
+            model, index = self.pick_edge_at(event.position().x(), event.position().y())
+            if model is not None:
+                self._press_at = None
+                self.edge_loop_picked.emit(model, index, bool(event.modifiers() & Qt.ControlModifier))
+                event.accept()
+                return
+        super().mouseDoubleClickEvent(event)
 
     def mouseMoveEvent(self, event):
         if self._gizmo_drag:
