@@ -114,11 +114,16 @@ def test_the_server_tells_the_assistant_how_to_work(target):
 
 
 def test_it_works_over_stdio_as_a_chat_client_would_run_it():
+    import os
     import sys
     from mcp import StdioServerParameters
 
     async def go():
-        params = StdioServerParameters(command=sys.executable, args=["-m", "meshmaster.mcp_server"])
+        # The whole environment goes along, so the server reads this test's private settings (see conftest). The
+        # MCP client passes on only a few variables by default: without this the server looked in the real
+        # settings folder, found a MeshMaster window the person had open, and added the cone to their project.
+        params = StdioServerParameters(command=sys.executable, args=["-m", "meshmaster.mcp_server"],
+                                       env=dict(os.environ))
         async with Client(params) as client:
             await client.call_tool("run_script", {"code": 'project.add_shape("cone", name="c")'})
             return (await client.call_tool("describe_project", {})).content[0].text

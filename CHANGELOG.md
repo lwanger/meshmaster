@@ -4,6 +4,8 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+## [0.4.2] - 2026-12-06
+
 ### Added
 - Selecting a whole loop of edges. In the Chamfer or fillet tool, double-click an edge to take the loop it is in, such as the rim of a hole or the edge around its floor (Ctrl adds the loop to the edges already selected). Scripts have `project.select_edge_loop(model, near=(x, y, z))`, which takes the edge nearest a point and follows it around, stopping at corners sharper than 30 degrees (`around="top"` takes a face's whole outline instead, for a box), and `project.edge_loops(model)`, which lists every closed loop with its center, size and diameter.
 
@@ -12,6 +14,11 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 - The assistant skill now tells an agent that has the MeshMaster MCP tools to use them instead of `meshmaster session` commands (a tool call answers in a fraction of a second; each command restarts the program first), to do a whole step in one script, and never to search for an edge or a size one call at a time.
 - The assistant skill tells the agent to undo a test change made in the person's window unless they asked for it, and to offer a chamfer when a fillet on a round hole's rim is refused.
 - The assistant skill now checks where the person can see the work before building. It runs `meshmaster session list` and works in their open window when it is there. When it isn't, or when the agent runs on another machine, it says so up front and offers a way to watch live.
+- `meshmaster session` commands that only send a request to a session (`list`, `run`, `eval`, `describe`, `render`, `undo`, `redo`, `save`) no longer load Qt, the mesh kernel or the 3D libraries, so each answers in under 2 seconds instead of 4 to 6. Only `session serve` loads the project code.
+- Runs with no window (`--quit`) and `--version` no longer load Qt, and the project code no longer loads pyvista until a check or a picture needs it. The MCP server loads the project code on the first call that needs it, not when it starts.
+
+### Fixed
+- A test that starts the MCP server as a chat client would now gives it the test's private settings. Before, the server looked in the real settings folder, and with a MeshMaster window open and Tools > Let an assistant connect on, running the tests added a cone to the open project.
 
 ## [0.4.1] - 2026-12-05
 

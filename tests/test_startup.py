@@ -51,3 +51,37 @@ def test_the_start_up_window_names_the_app_and_its_version():
     from meshmaster.__main__ import splash_text
 
     assert splash_text() == f"MeshMaster {__version__}\nStarting…"
+
+
+def loaded_of(code, names):
+    """Which of the named modules are loaded after running `code` in a fresh Python."""
+    probe = f"{code}\nimport sys\nprint(sorted(m for m in {names!r} if m in sys.modules))"
+    result = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, timeout=120)
+    return result.stdout.strip().splitlines()[-1]
+
+
+HEAVY = ("PySide6", "pyvista", "smlibpy", "numpy", "matplotlib", "meshmaster.project", "meshmaster.app")
+
+
+def test_a_session_command_only_sends_a_request_so_it_loads_none_of_the_app():
+    # `meshmaster session list` and the rest talk to a session that is already running: no Qt, no kernel, no 3D
+    code = ("import contextlib, io\nimport meshmaster.__main__ as m\n"
+            "with contextlib.redirect_stdout(io.StringIO()):\n    m.main(['meshmaster', 'session', 'list'])")
+    assert loaded_of(code, HEAVY) == "[]"
+
+
+def test_a_run_with_no_window_does_not_load_qt():
+    code = "import meshmaster.__main__ as m\nm.main(['meshmaster', '--quit'])"
+    assert loaded_of(code, ("PySide6", "matplotlib", "meshmaster.app")) == "[]"
+
+
+def test_the_project_code_loads_without_the_3d_libraries():
+    # pyvista and VTK are for drawing and a few checks; a script run with no window starts without them
+    assert loaded_of("import meshmaster.project", ("pyvista", "vtkmodules", "matplotlib", "PySide6")) == "[]"
+
+
+def test_the_mcp_server_starts_without_loading_the_project_code():
+    # a client waits for the server to start; the kernel and numpy load on the first call that needs them
+    code = ("import meshmaster.mcp_server as m\n"
+            "m.build_server(m.Target())")
+    assert loaded_of(code, HEAVY) == "[]"

@@ -8,7 +8,6 @@ import sys
 from pathlib import Path
 
 from meshmaster import session
-from meshmaster.project import Project
 
 
 def build_parser():
@@ -72,6 +71,8 @@ def _source(args):
 
 
 def _serve(args):
+    from meshmaster.project import Project  # only `serve` holds a project; the other commands just send a request
+
     project = Project.new()
     path = None
     if args.file:

@@ -10,8 +10,10 @@ from pathlib import Path
 from mcp.server.mcpserver import Image, MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from meshmaster import script_help, session
-from meshmaster.project import Project
+from meshmaster import session
+
+# The project code (the mesh kernel and numpy) is loaded on first use, not here: a client waits for this server
+# to start, and working in a window that is already open needs none of it.
 
 INSTRUCTIONS = """\
 MeshMaster edits 3D meshes (STL) with a Python-like script run on a variable called `project`.
@@ -51,6 +53,8 @@ class Target:
             self._info = running[0]
         else:
             if self._own is None:
+                from meshmaster.project import Project
+
                 project = Project.new()
                 project.script_folder = Path.cwd()
                 self._own = session.SessionServer(session.HeadlessHost(project)).start()
@@ -86,6 +90,8 @@ def build_server(target):
     def script_reference(search: str = "") -> str:
         """The calls a script can make on `project`. With no search, one line per call; with a search (words
         that must all appear in the call or its summary), the full help for up to 15 matching calls."""
+        from meshmaster import script_help
+
         return script_help.reference(search)
 
     @server.tool()
