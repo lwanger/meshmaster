@@ -24,9 +24,9 @@ Skip the questions when the request already says everything needed, or the perso
 
 ## Before you build: find out where the person will see it
 
-The person can only watch the work in their own MeshMaster window, and only when it is open with Tools > Let an assistant connect turned on. Before building, run `meshmaster session list`:
+The person can only watch the work in their own MeshMaster window, and only when it is open with Tools > Let an assistant connect turned on. Before building, call the `session_info` tool if you have the MeshMaster tools (see "Use the MeshMaster tools when you have them" below), else run `meshmaster session list`:
 
-- **A window is listed:** work in it with `meshmaster session run`, so the person sees each change as it happens (see "A session that stays open" below).
+- **A window is listed:** work in it with the `run_script` tool, or `meshmaster session run` without the tools, so the person sees each change as it happens (see "A session that stays open" below).
 - **No window is listed, and you are on the person's own computer:** say so, and ask whether they want to open MeshMaster and turn on Tools > Let an assistant connect so they can watch, or have you build it separately and hand them the file.
 - **You are not on the person's computer** (a cloud machine, a container, or a remote server; `session list` there never shows their window): say up front that you will build in a separate copy they will not see live, and hand over the `.meshmaster` file at the end. If your tools can run work on their computer instead, such as a Remote Control session, offer that as the way to watch it live.
 
@@ -49,6 +49,27 @@ Don't start a headless session or a `--run` command in place of their window wit
 4. Report: what was made, its size, the file written, anything that differs from the request.
 
 Start the loop only after the questions above are answered, or there were none to ask.
+
+## Use the MeshMaster tools when you have them
+
+If your tools include MeshMaster's own (`run_script`, `describe_project`, `render_view`, `session_info` and the rest, from the `meshmaster` MCP server; some clients list them as `mcp__meshmaster__run_script` and load them on request), use them for all work in a session or in the person's window, and do not run `meshmaster session` commands. A tool call is answered in a fraction of a second. Each `meshmaster session` command starts the whole program again first, which takes several seconds every time.
+
+| Instead of | Call |
+| --- | --- |
+| `meshmaster session list` | `session_info` (says whether it is the person's window, and the models in it) |
+| `meshmaster session run work.py` | `run_script` with the code |
+| `meshmaster session eval` | `evaluate` |
+| `meshmaster session describe` | `describe_project` |
+| `meshmaster session render` | `render_view` (the picture comes back to you) |
+| `meshmaster session help fillet` | `script_reference` with the search |
+| `meshmaster session undo`, `redo`, `save` | `undo`, `redo`, `save_project` |
+
+With either, keep the number of round trips small:
+
+- Put the whole step in one script: select, change, then `print(project.describe()["models"])`. One `run_script` then does the work and reports it. Look at a picture once, at the end.
+- Look a call up with `script_reference` (or `meshmaster session help`) before reading MeshMaster's source.
+- Never find something by trying candidates one call at a time (one edge per call, one size per call). Loop inside one script, and use `try` / `except ValueError` there to test what the kernel accepts.
+- If the shell is all you have, start commands with `uv run --no-sync meshmaster ...` in a checkout, not plain `uv run`, which first re-checks the installation.
 
 ## A session that stays open
 
