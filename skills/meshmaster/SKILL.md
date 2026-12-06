@@ -7,6 +7,17 @@ description: Make or change 3D models (STL meshes, .meshmaster projects) with Me
 
 MeshMaster is driven by a Python script that is given a variable called `project`. You write the script, run it from the command line, look at the picture it renders, and save.
 
+## First: find the person's window
+
+If you were started from MeshMaster's own Assistant panel, you are already working in their window: skip this section.
+
+The person can watch the work live only if it happens in the MeshMaster window they have open. Otherwise, before building, run `meshmaster session list` (from the MeshMaster checkout: `uv run meshmaster session list`).
+
+- **A window is listed:** work in it with `meshmaster session ...` (see "A session that stays open" below), so they see each change and can undo it. Don't ask where to run it.
+- **No window is listed:** say so before you build, for example "I can't see your MeshMaster window, so I'll build this in a separate copy you won't see live." Then offer the ways to change that. If you are on their computer and the window is open, they can turn on Tools > Let an assistant connect. If you are running somewhere else, such as a cloud session, you can't reach their window at all: offer to have the work run on their computer instead. Go ahead in a separate copy only if they agree or don't mind.
+
+Don't start a headless session or a `--run` command in place of their window without saying so.
+
 ## Before you build: ask about what is vague
 
 Before writing any script, read the request for anything a maker would need that it leaves open, and ask the person about it first. Ask all your questions in one message, numbered, so they can answer in one reply. For each question, offer two or three concrete answers they could pick, with your recommendation first and why, so they see what a useful answer looks like. They can also answer in their own words or say "use your suggestions".
