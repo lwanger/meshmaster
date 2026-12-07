@@ -35,6 +35,7 @@ If something is selected in the window, the assistant is told, so "make this tal
 - **Undo that** takes back everything the last request did, however many steps it took. Ctrl+Z also works, one step at a time.
 - **Stop** ends a request in progress. What it has already changed stays; use Undo that to remove it.
 - **New conversation** makes the assistant forget the earlier requests.
+- When a request leaves something open (how big a hole is, which face it goes into), the assistant changes nothing and asks first: one numbered list of questions, each with example answers and its recommendation. Type your answers in the same box, by number ("1. 8 mm 2. the top") or in your own words, and press Enter; or press **Use suggestions** to take every recommendation. To skip the questions, say so in the request ("don't ask, use your best guess").
 - You can type the next request while the assistant is working; it is sent when you press Send after the current one finishes. A moving bar and a running clock show that it is working, and the end shows the cost, the number of steps and the time taken.
 - **Show details** (below the box) also shows the commands it runs and what they print. Off, you see only what it says.
 - The model list picks which Claude model does the work. Haiku, the default, answers fastest and costs least; larger ones (Opus) handle harder shapes. Most of the wait is the model thinking between steps, so the model matters more than anything else.

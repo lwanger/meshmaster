@@ -32,6 +32,9 @@ NEEDS_KEY = ("The assistant is set to use an Anthropic API key, and there is non
              "Assistant, or set the ANTHROPIC_API_KEY environment variable. Or switch to Claude Code there.")
 NEEDS_SDK = ("The `anthropic` package is not installed, so an API key cannot be used. Install it with "
              "`uv sync --extra api` (or `pip install \"meshmaster[api]\"`), or switch to Claude Code in Preferences.")
+ANSWERING = ("Answer the questions above, by number (1. 8 mm  2. the top) or in your own words, and press Enter. "
+             "Or press Use suggestions.")
+USE_SUGGESTIONS = "Use your suggestions."
 SHOWN_COMMAND_LINES = 8
 
 
@@ -72,6 +75,8 @@ class AgentPanel(QWidget):
         self._steps_before = None
         self._buffer = ""
         self._last_said = ""
+        self._last_words = ""  # the last thing it said in this request, to tell whether it ended on questions
+        self.awaiting_answers = False
         self._process = None
         self._entries = []  # everything in the log: (text, style, is_detail, full text, kind)
         self._runs = []  # the scripts it ran: {"request", "code", "failed", "undone"}
@@ -93,6 +98,9 @@ class AgentPanel(QWidget):
         self.box.setPlaceholderText(PLACEHOLDER)
         self.box.setFixedHeight(64)
         self.send_button = QPushButton("Send")
+        self.suggestions_button = QPushButton("Use suggestions")  # shown while it waits for answers
+        self.suggestions_button.setToolTip("Answer every question with the assistant's own recommendation.")
+        self.suggestions_button.hide()
         self.undo_button = QPushButton("Undo that")
         self.new_button = QPushButton("New conversation")
         self.export_button = QPushButton("Export")
@@ -118,7 +126,8 @@ class AgentPanel(QWidget):
         self._total_cost = self._total_tokens = self._total_steps = self._total_seconds = 0
         self._working = False
         buttons = QHBoxLayout()
-        for widget in (self.send_button, self.undo_button, self.new_button, self.export_button):
+        for widget in (self.send_button, self.suggestions_button, self.undo_button, self.new_button,
+                       self.export_button):
             buttons.addWidget(widget)
         buttons.addStretch(1)
         buttons.addWidget(self.busy)
@@ -143,6 +152,7 @@ class AgentPanel(QWidget):
         self._api_finished.connect(self._api_done)
         self.box.submitted.connect(self.send)
         self.send_button.clicked.connect(self._send_or_stop)
+        self.suggestions_button.clicked.connect(self.use_suggestions)
         self.undo_button.clicked.connect(self.undo_that)
         self.new_button.clicked.connect(self.new_conversation)
         self.undo_button.setEnabled(False)
@@ -174,6 +184,8 @@ class AgentPanel(QWidget):
 
     def show(self, event):
         """Put one event from the assistant in the log."""
+        if event.kind in ("say", "done") and event.text:
+            self._last_words = event.text
         if event.kind == "say":
             self._last_said = event.text
             self._add(event.text)
@@ -240,6 +252,8 @@ class AgentPanel(QWidget):
                 return
             settings.update(assistant_notice_accepted=True)
         self.box.clear()
+        self._last_words = ""
+        self._set_awaiting(False)
         self._request_number += 1
         self._request = request
         self._say_you(request)
@@ -301,8 +315,32 @@ class AgentPanel(QWidget):
         if thread is not None:
             thread.join(2)
         self._show_running(False)
-        self.undo_button.setEnabled(self.window.project.undo_steps > (self._steps_before or 0))
+        self._after_request()
+
+    def _after_request(self):
+        """The request has ended: offer the undo, and when it ended on questions and changed nothing, show that
+        the next thing typed is the answer."""
+        changed = self.window.project.undo_steps > (self._steps_before or 0)
+        self.undo_button.setEnabled(changed)
+        self._set_awaiting(not changed and agent.asks_questions(self._last_words))
         self.window.refresh()
+
+    def _set_awaiting(self, awaiting):
+        self.awaiting_answers = awaiting
+        self.suggestions_button.setVisible(awaiting)
+        if not self.running:
+            self.box.setPlaceholderText(ANSWERING if awaiting else PLACEHOLDER)
+        if awaiting:
+            self.status.setText("Waiting for your answers")
+            self.box.setFocus()
+        elif self.status.text() == "Waiting for your answers":
+            self.status.setText("")
+
+    def use_suggestions(self):
+        """Answer the questions with the assistant's own recommendations."""
+        if self.awaiting_answers and not self.running:
+            self.box.setPlainText(USE_SUGGESTIONS)
+            self.send()
 
     def _give(self, request):
         """Send the request on standard input (a command line cannot hold a long one) and say it is complete."""
@@ -357,8 +395,7 @@ class AgentPanel(QWidget):
         self._process.deleteLater()
         self._process = None
         self._show_running(False)
-        self.undo_button.setEnabled(self.window.project.undo_steps > (self._steps_before or 0))
-        self.window.refresh()
+        self._after_request()
 
     def _errored(self, error):
         if error == QProcess.FailedToStart:
@@ -423,6 +460,7 @@ class AgentPanel(QWidget):
         self._api_agent = None
         self._total_cost = self._total_tokens = self._total_steps = self._total_seconds = 0
         self.totals.setText("")
+        self._set_awaiting(False)
         self._add("New conversation.", "color:gray; margin-top:8px")
 
     # ---- the model and the exports ---------------------------------------------------------

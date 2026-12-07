@@ -19,6 +19,20 @@ from pathlib import Path
 SKILL_NAMES = (Path(__file__).resolve().parent / "SKILL.md",  # in an installed copy
                Path(__file__).resolve().parent.parent / "skills" / "meshmaster" / "SKILL.md")  # in the repository
 
+ASKING = """\
+Ask before you build. The guide below has a section "Before you build: ask about what is vague": follow it here.
+When the request leaves open something a maker would need (a size, which face, how deep, where), change nothing
+yet. You may look first (describe, a picture). Then reply with one message and stop: a line saying what you
+understood, then one numbered list of every question, each with two or three example answers and your
+recommendation first, and a last line telling them to answer by number or say "use your suggestions". The
+person reads it in the panel and types their answers in the box under it, by number
+("1. 8 mm  2. the top") or in their own words; "use your suggestions" means take every recommendation. Their
+answer arrives as your next message, so do not wait or ask again inside the same reply. When it arrives, say in
+one line what you will build, then build it. Ask once: for anything still open after their answer, or when they
+said not to ask, pick the plainest reading and say which you took. Do not ask when the request already says
+everything needed.
+"""
+
 HEADER = """\
 You are working inside MeshMaster, a 3D mesh editor. The person has a project open in the MeshMaster window and
 has asked you to change it. Everything you do shows up in their window as it happens, and they can press Ctrl+Z.
@@ -32,9 +46,9 @@ The project may already hold models from your earlier requests. Start with `desc
 something that is there, change that model, or delete it (`project.delete(model)`) and build it again; never leave
 the old version next to the new one. When you finish, `describe` should show only what the person wants.
 Keep to small steps, look at the result as you go, and finish with one or two plain sentences saying what you
-changed (or why you could not). Do not ask questions unless the request cannot be done without an answer: pick the
-plainest reading and say which you took.
+changed (or why you could not).
 
+{asking}
 What follows is the guide to working with MeshMaster. Where it talks about running `meshmaster --run`, use the
 `meshmaster session` commands above instead.
 
@@ -63,7 +77,7 @@ def shell_path(path):
 def brief(pictures, launcher=None, scripts=None):
     """The system prompt added to Claude Code for a request. pictures is the folder it may draw pictures in;
     launcher is the `meshmaster` script to fall back on when the shell cannot find the command by name."""
-    text = HEADER.format(pictures=pictures)
+    text = HEADER.format(pictures=pictures, asking=ASKING)
     if launcher:
         text += (f"If the shell says `meshmaster: command not found`, start the same commands with the full path "
                  f"instead: `{shell_path(launcher)} session --session window describe`. Do not search for the "
@@ -191,6 +205,13 @@ def parse_line(line):
                       data.get("session_id", ""), float(data.get("total_cost_usd") or 0),
                       float(data.get("duration_ms") or 0) / 1000, int(data.get("num_turns") or 0))]
     return []
+
+
+def asks_questions(text):
+    """Whether what the assistant said is a list of questions for the person: a numbered list, with a question
+    mark somewhere or the offer to use its suggestions (a question is often put as "Diameter: 8 mm or 22 mm")."""
+    numbered = re.search(r"(?m)^[ \t>*-]*\**\d+[.)]", text) is not None
+    return numbered and ("?" in text or "suggestions" in text.lower())
 
 
 def script_code(command, files=None):

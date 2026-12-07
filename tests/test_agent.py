@@ -166,3 +166,21 @@ def test_statements_run_together_with_semicolons_are_put_one_to_a_line():
 def test_the_brief_tells_it_to_change_what_is_there_not_add_beside_it(tmp_path):
     text = agent.brief(tmp_path)
     assert "describe" in text and "project.delete" in text and "next to" in text
+
+
+def test_the_brief_tells_it_to_ask_about_what_is_vague_before_changing_anything(tmp_path):
+    text = agent.brief(tmp_path)
+    assert "Ask before you build" in text and "numbered list" in text and "use your suggestions" in text
+    assert "Do not ask questions unless" not in text  # the old line, which overrode the guide's questions
+    assert "Before you build: ask about what is vague" in text  # the guide's own section is still there
+
+
+def test_a_numbered_list_of_questions_is_told_from_a_report():
+    asked = "A hole in the box. Before I start:\n1. How big? 8 mm (recommended) or 22 mm.\n2. Which face?\n"
+    assert agent.asks_questions(asked)
+    assert agent.asks_questions("**1.** Size\n   8 mm across, or 22 mm?\n")  # the mark is under the number
+    plain = "1. **Diameter:** 8 mm (my recommendation); or 22 mm.\nReply by number, or say \"use your suggestions\"."
+    assert agent.asks_questions(plain)  # questions are often written without a question mark
+    assert not agent.asks_questions("Made the hole.\n1. Drilled 8 mm.\n2. Rounded the rim.")
+    assert not agent.asks_questions("Done. Want anything else?")  # a closing remark is not a list to answer
+    assert not agent.asks_questions("")
