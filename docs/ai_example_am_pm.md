@@ -1,6 +1,6 @@
 # Example: an AI asks before it builds a two-color block
 
-This is a real session: a short prompt that leaves a lot open, the questions the assistant (Claude) asked before building anything, the answers, and a follow-up request that splits the block into two halves to print in different colors. The assistant worked in an open MeshMaster window (Tools > Let an assistant connect), so each change showed up as it was made. Other examples: [an AI designs a bicycle](ai_example.md) and [a cartoon dog from photos](ai_example_louie.md). To set up your own assistant, see [Working with an AI](ai.md).
+This is a real session: a short prompt that leaves a lot open, the questions the assistant (Claude) asked before building anything, the answers, a follow-up request that splits the block into two halves to print in different colors, and a last one that saves each half as its own file. The assistant worked in an open MeshMaster window (Tools > Let an assistant connect), so each change showed up as it was made. Other examples: [an AI designs a bicycle](ai_example.md) and [a cartoon dog from photos](ai_example_louie.md). To set up your own assistant, see [Working with an AI](ai.md).
 
 All files are in [examples/ai-am-pm-block](../examples/ai-am-pm-block).
 
@@ -62,15 +62,21 @@ Both halves are closed. The slots in the AM half are closed at the top and open 
 | --- | --- | --- |
 | ![The two halves](../examples/ai-am-pm-block/halves-iso.png) | ![The dovetails from below](../examples/ai-am-pm-block/halves-bottom.png) | ![The PM half](../examples/ai-am-pm-block/pm-half.png) |
 
+## Prompt 3
+
+> Perfect! Can you save it as two separate files so I can print it?
+
+The assistant wrote one STL per half with `project.export_stl(..., on="AM half")`: [am_half.stl](../examples/ai-am-pm-block/am_half.stl) and [pm_half.stl](../examples/ai-am-pm-block/pm_half.stl). The project is in inches, but STL files carry no unit and slicers read the numbers as millimeters, so the files are written in millimeters (`unit="millimeter"`): the AM half is 76.2 x 25.4 x 38.1 mm. Each half already sits flat on its bottom, so neither needs turning in the slicer.
+
 ## Reproduce it
 
-[am_pm_block.py](../examples/ai-am-pm-block/am_pm_block.py) holds both steps. From the `examples/ai-am-pm-block` folder:
+[am_pm_block.py](../examples/ai-am-pm-block/am_pm_block.py) holds all three steps. From the `examples/ai-am-pm-block` folder:
 
 ```
 meshmaster --run am_pm_block.py --save am_pm_block.meshmaster --quit
 ```
 
-The run also writes the renders and one STL per half, [am_half.stl](../examples/ai-am-pm-block/am_half.stl) and [pm_half.stl](../examples/ai-am-pm-block/pm_half.stl), in millimeters.
+The run also writes the renders and the two STL files.
 
 ## Limits
 
@@ -84,3 +90,4 @@ The run also writes the renders and one STL per half, [am_half.stl](../examples/
 - Each question offers answers to pick from, so "2, 3, 5, 6, 7 - yes" is a complete reply.
 - A question left unanswered gets the suggested answer, and the assistant says which it used.
 - A follow-up that is already specific is built without more questions.
+- Say what the files are for. "So I can print it" is why the STL files came out in millimeters, one per half.

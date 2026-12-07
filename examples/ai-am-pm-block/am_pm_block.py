@@ -1,5 +1,5 @@
 # AM/PM block: 3 x 2 x 1.5 inch, with a round hole in the top and sunk "AM" and "PM" lettering, split front/back
-# with two short dovetails so the halves print in two colors. The two parts below are the two scripts the
+# with two short dovetails so the halves print in two colors. The three parts below are the scripts the
 # assistant ran, one for each prompt (see docs/ai_example_am_pm.md).
 # X is width (left/right), Y is depth (front is -Y), Z is height.
 
@@ -72,6 +72,8 @@ project.render("halves-iso.png", view="iso")
 project.render("halves-bottom.png", view="bottom")
 project.render("pm-half.png", view="iso", models=["PM half"])
 
-# One STL per half, in millimeters (what slicers expect).
+# ---- Prompt 3: save each half as its own file to print ----
+
+# One STL per half, in millimeters (what slicers expect). Each half already sits flat on its bottom.
 project.export_stl("am_half.stl", unit="millimeter", on="AM half")
 project.export_stl("pm_half.stl", unit="millimeter", on="PM half")
