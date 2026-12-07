@@ -10,7 +10,7 @@ import json
 from pathlib import Path
 
 from meshmaster import script_help
-from meshmaster.agent import Event, skill_text
+from meshmaster.agent import ASKING, Event, skill_text
 
 MODEL_IDS = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
 MAX_REPLY_TOKENS = 4096
@@ -27,9 +27,9 @@ Do not guess call names. Keep to small steps and look at the result as you go.
 The project may already hold models from your earlier requests. Start with describe. When asked to change something
 that is there, change that model, or delete it (project.delete(model)) and build it again; never leave the old
 version next to the new one. When you finish, describe should show only what the person wants.
-Finish with one or two plain sentences saying what you changed (or why you could not). Do not ask questions unless
-the request cannot be done without an answer: pick the plainest reading and say which you took.
+Finish with one or two plain sentences saying what you changed (or why you could not).
 
+""" + ASKING + """
 What follows is the guide to working with MeshMaster. Where it talks about running `meshmaster --run` or
 `meshmaster session` commands, use the tools above instead.
 

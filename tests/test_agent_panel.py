@@ -48,6 +48,11 @@ FAKE = textwrap.dedent('''
     emit(type="assistant", message={"content": [{"type": "text", "text": "ASKED: " + request.replace("\\n", " | ")}]})
     if resumed:
         emit(type="assistant", message={"content": [{"type": "text", "text": "RESUMED " + resumed}]})
+    if "vague" in request:
+        questions = "A hole in the box. Before I start:\\n1. How big? 8 mm (recommended) or 22 mm.\\n2. Which face?"
+        emit(type="assistant", message={"content": [{"type": "text", "text": questions}]})
+        emit(type="result", subtype="success", is_error=False, result=questions, session_id="fake-1", total_cost_usd=0.01)
+        sys.exit(0)
     if "bigscript" in request:
         import tempfile
         path = tempfile.mkdtemp() + "/step.py"
@@ -478,3 +483,56 @@ def test_the_notice_for_the_api_says_the_key_is_used(api_panel, monkeypatch):
     api_panel.box.setPlainText("go")
     api_panel.send()
     assert asked and "API key" in asked[0]
+
+
+def test_questions_wait_for_an_answer_typed_in_the_same_box(panel, qapp):
+    from meshmaster import agent_panel
+    assert panel.suggestions_button.isHidden()
+    ask(qapp, panel, "a vague hole")
+    assert "1. How big?" in panel.log.toPlainText() and panel.window.project.models == []
+    assert panel.awaiting_answers and not panel.suggestions_button.isHidden()
+    assert panel.box.placeholderText() == agent_panel.ANSWERING and "answers" in panel.status.text()
+    assert not panel.undo_button.isEnabled()
+    ask(qapp, panel, "1. 8 mm 2. the top, make the minecart")
+    text = panel.log.toPlainText()
+    assert "You: 1. 8 mm 2. the top" in text and "RESUMED fake-1" in text  # the answer went to the same conversation
+    assert not panel.awaiting_answers and panel.suggestions_button.isHidden()
+    assert panel.box.placeholderText() == agent_panel.PLACEHOLDER
+
+
+def test_use_suggestions_answers_the_questions_in_one_press(panel, qapp):
+    ask(qapp, panel, "a vague hole")
+    panel.suggestions_button.click()
+    wait_until_done(qapp, panel)
+    text = panel.log.toPlainText()
+    assert "You: Use your suggestions." in text and "RESUMED fake-1" in text
+    assert not panel.awaiting_answers
+
+
+def test_a_new_conversation_stops_waiting_for_answers(panel, qapp):
+    ask(qapp, panel, "a vague hole")
+    panel.new_conversation()
+    assert not panel.awaiting_answers and panel.suggestions_button.isHidden()
+    panel.use_suggestions()  # nothing to answer: nothing is sent
+    assert not panel.running and "Use your suggestions." not in panel.log.toPlainText()
+
+
+def test_a_request_that_changed_the_model_is_not_taken_for_questions(panel, qapp):
+    panel.window.project.add_shape("box", name="there")
+    panel._steps_before = 0
+    panel._last_words = "Made it.\n1. Want wheels too?"
+    panel._after_request()
+    assert not panel.awaiting_answers and panel.undo_button.isEnabled()
+
+
+def test_through_the_api_questions_wait_for_an_answer_too(api_panel, qapp):
+    panel = api_panel
+    client = _FakeClient(_reply(_text("Before I start:\n1. How big? 8 mm or 22 mm."), stop="end_turn"),
+                         _reply(_text("Made the hole."), stop="end_turn"))
+    panel.client_factory = lambda key: client
+    ask(qapp, panel, "a hole")
+    assert panel.awaiting_answers and not panel.suggestions_button.isHidden()
+    panel.use_suggestions()
+    wait_until_done(qapp, panel)
+    assert client.asked[1]["messages"][-1]["content"] == "Use your suggestions."
+    assert not panel.awaiting_answers

@@ -50,6 +50,8 @@ How it is kept safe: the session listens only on this computer (127.0.0.1, never
 
 Click the speech-bubble button in the tool column (below Add text), the **Enter a prompt** button on the empty start screen, or choose Tools > Ask an assistant..., and a panel opens at the bottom of the window. Help > Tutorials > Tutorial 4 walks through it. Type what you want ("add four wheels to the hollow box to make it a minecart") and press Enter (Shift+Enter for a new line). MeshMaster starts Claude Code for you, it works on the project in this window, and you watch the changes appear while the panel shows what it says and the commands it runs.
 
+When a request leaves something open (how big a hole is, which face it goes into), the assistant changes nothing and asks first: one numbered list of questions, each with example answers and its recommendation. Type your answers in the same box, by number ("1. 8 mm 2. the top") or in your own words, and press Enter; or press **Use suggestions** to take every recommendation. To skip the questions, say so in the request ("don't ask, use your best guess").
+
 - **Undo that** takes back everything the last request did, however many steps it took. Ctrl+Z also works, one step at a time.
 - **Stop** ends a request in progress (what it already changed stays; use Undo that).
 - A follow-up ("now make them bigger") continues the conversation; **New conversation** starts fresh. If something is selected in the window, the assistant is told.

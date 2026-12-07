@@ -192,3 +192,10 @@ def test_the_system_prompt_is_the_guide_and_is_cached(tmp_path):
     agent.ask("x", events.append)
     system = client.asked[0]["system"]
     assert "MeshMaster" in system[0]["text"] and system[0]["cache_control"] == {"type": "ephemeral"}
+
+
+def test_the_system_prompt_tells_it_to_ask_about_what_is_vague(tmp_path):
+    agent, client, events = make(Project.new(), tmp_path, reply(text("ok"), stop="end_turn"))
+    agent.ask("x", events.append)
+    system = client.asked[0]["system"][0]["text"]
+    assert "Ask before you build" in system and "Do not ask questions unless" not in system

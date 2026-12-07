@@ -4,6 +4,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Changed
+- The Assistant panel now asks about anything a request leaves vague before it changes the model, as the assistant skill does elsewhere: one numbered list of questions with example answers and a recommendation. Answer in the same box, by number or in your own words, or press the new **Use suggestions** button; the panel shows "Waiting for your answers" until you do. Before, the panel's own instructions told the assistant not to ask, which overrode the skill.
+
 ### Fixed
 - On Windows, a quoted path in **Edit > Preferences > Assistant > the command that starts Claude Code** (needed when the path has spaces, as in `"C:\Program Files\..."`) kept its quotes, so the program could not be started and every request failed.
 - With the Anthropic API chosen, a folder left behind by an uninstalled `anthropic` package no longer stops a request with an error: the panel says the package is not installed, as it does when it is missing.
