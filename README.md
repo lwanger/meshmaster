@@ -92,7 +92,7 @@ project.set_view("fit")
 - [docs/scripts.md](docs/scripts.md) is the reference for every call.
 - The **Help > Scripting** menu item shows the guide inside the app.
 - The `examples/scripts` folder has complete scripts: `box_with_hole.py`, `pegged_split.py` and `spiral_stair.py`.
-- [Example: an AI designs a bicycle](docs/ai_example.md) shows two prompts and the two versions of the model (files in `examples/ai-bicycle`), [a cartoon dog from two photos](docs/ai_example_louie.md) (files in `examples/ai-louie`), [an AI asks before it builds a two-color block](docs/ai_example_am_pm.md) (files in `examples/ai-am-pm-block`), and [an AI builds a caffeine molecule from a .mol file](docs/ai_example_caffeine.md) (files in `examples/ai-caffeine`).
+- [Example: an AI designs a bicycle](docs/ai_example.md) shows two prompts and the two versions of the model (files in `examples/ai-bicycle`), [a cartoon dog from two photos](docs/ai_example_louie.md) (files in `examples/ai-louie`), [an AI asks before it builds a two-color block](docs/ai_example_am_pm.md) (files in `examples/ai-am-pm-block`), and [an AI makes a model of a molecule](docs/ai_example_caffeine.md) (files in `examples/ai-caffeine`).
 
 ## Working with AI
 
@@ -112,7 +112,7 @@ what it did.
 - **Chat apps with no shell.** `meshmaster-mcp` is an MCP server that offers the same operations as tools.
 
 [docs/ai.md](docs/ai.md) has the setup and details, and there are four worked examples:
-[an AI designs a bicycle](docs/ai_example.md), [a cartoon dog from two photos](docs/ai_example_louie.md), [an AI asks before it builds a two-color block](docs/ai_example_am_pm.md) and [an AI builds a caffeine molecule from a .mol file](docs/ai_example_caffeine.md).
+[an AI designs a bicycle](docs/ai_example.md), [a cartoon dog from two photos](docs/ai_example_louie.md), [an AI asks before it builds a two-color block](docs/ai_example_am_pm.md) and [an AI makes a model of a molecule](docs/ai_example_caffeine.md).
 
 ## Security
 

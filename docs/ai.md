@@ -93,7 +93,7 @@ or, in Claude Desktop's `claude_desktop_config.json`:
 
 ## Example
 
-Real sessions: [an AI designs a bicycle](ai_example.md) (two prompts, two versions), [an AI makes a cartoon dog from photos](ai_example_louie.md), [an AI asks before it builds a two-color block](ai_example_am_pm.md) and [an AI builds a caffeine molecule from a .mol file](ai_example_caffeine.md).
+Real sessions: [an AI designs a bicycle](ai_example.md) (two prompts, two versions), [an AI makes a cartoon dog from photos](ai_example_louie.md), [an AI asks before it builds a two-color block](ai_example_am_pm.md) and [an AI makes a model of a molecule](ai_example_caffeine.md).
 
 ## Safety
 

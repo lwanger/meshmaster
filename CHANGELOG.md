@@ -5,7 +5,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 ## [Unreleased]
 
 ### Added
-- A new AI example, [an AI builds a caffeine molecule from a .mol file](docs/ai_example_caffeine.md): a space-filling model with one colored sphere per atom, the hydrogens the file leaves out added, and those hydrogens in their own group so one click hides them. Files are in `examples/ai-caffeine`.
+- A new AI example, [make a model of a molecule](docs/ai_example_caffeine.md): a space-filling model of caffeine from PubChem's 3D structure, with one colored sphere per atom and the hydrogens in their own group so one click hides them. Files are in `examples/ai-caffeine`.
 
 ## [0.4.3] - 2026-12-09
 
