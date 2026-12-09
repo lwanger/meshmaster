@@ -88,7 +88,7 @@ Wherever a script takes a model, plane or group, a name string works. A string t
 
 ## Facts about models
 
-A model (from `add_shape`, `find` and so on) has read-only facts: `name`, `size` (x, y, z extents), `center`, `bounds` (low corner, high corner), `volume`, `triangle_count`, `hidden` (`visible` is its opposite), `wireframe`. Whether it is selected is a question for the project: `project.is_selected(model)`. A plane has `origin` plus `normal`. A group has `members`, and the same `size`, `center`, `bounds`. Printing any of them shows its kind and name.
+A model (from `add_shape`, `find` and so on) has read-only facts: `name`, `size` (x, y, z extents), `center`, `bounds` (low corner, high corner), `volume`, `triangle_count`, `hidden` (`visible` is its opposite), `wireframe`, `color` (`(red, green, blue)`, or `None` for the usual color), `opacity`. Whether it is selected is a question for the project: `project.is_selected(model)`. A plane has `origin` plus `normal`. A group has `members`, and the same `size`, `center`, `bounds`. Printing any of them shows its kind and name.
 
 ## Calls
 
@@ -350,7 +350,12 @@ project.chamfer(0.5)
 ## Display
 
 ### set_appearance
-`project.set_appearance(on=None, visible=None, wireframe=None)` : change how models, planes or groups are drawn. Only the settings given change: `visible=False` hides, `visible=True` shows, `wireframe=True` draws edges only (not for planes). Not an undo step. New drawing settings will be added here.
+`project.set_appearance(on=None, visible=None, wireframe=None, color=None, opacity=None)` : change how models, planes or groups are drawn. Only the settings given change: `visible=False` hides, `visible=True` shows, `wireframe=True` draws edges only, `color` gives models their own color, `opacity` (0 to 1) makes them see-through (these three not for planes). A color is `(red, green, blue)` from 0 to 255, `"#rrggbb"`, or a name such as `"red"`; `color="default"` goes back to the usual color. Color and opacity are saved in the project file, but no export (STL) carries them. A change of color or opacity is an undo step; showing, hiding and wireframe are not.
+
+```python
+project.set_appearance("oxygen*", color=(255, 13, 13))
+project.set_appearance("bond*", color=(200, 200, 200), opacity=0.5)
+```
 
 ### set_section
 `project.set_section(plane, side)` : hide one side of a plane in the view (`"front"` or `"back"`).

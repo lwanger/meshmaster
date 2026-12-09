@@ -4,6 +4,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Added
+- Model colors. Give the selected models their own display color and opacity with **View > Set color…** (Ctrl+Shift+C) or **Set color…** on the model list's right-click menu. The window has red, green and blue (as 0 to 255 or as percentages), a hex code, the system color picker, preset colors, an opacity slider, and **Reset to default**. Ctrl+Z undoes a color or opacity change. OK applies it to every selected model; with models of different colors, changing only the opacity keeps their colors. A colored model keeps its color when selected, outlined in the selection color, and the model list's swatch shows it. Scripts use `project.set_appearance(model, color="red", opacity=0.5)` (or `(r, g, b)`, `"#rrggbb"`, `color="default"`), and a model's `color` and `opacity` can be read. Copies, arrays, mirrors and split pieces keep the color; a boolean result takes the color of A (the base of a subtraction, otherwise the first selected model). Colors are saved in the project file (older files open with the usual color) and never exported: STL has no color.
+
 ### Changed
 - The Assistant panel now asks about anything a request leaves vague before it changes the model, as the assistant skill does elsewhere: one numbered list of questions with example answers and a recommendation. Answer in the same box, by number or in your own words, or press the new **Use suggestions** button; the panel shows "Waiting for your answers" until you do. Before, the panel's own instructions told the assistant not to ask, which overrode the skill.
 

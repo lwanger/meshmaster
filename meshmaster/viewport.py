@@ -12,7 +12,7 @@ from vtkmodules.vtkCommonMath import vtkMatrix4x4
 from vtkmodules.vtkFiltersGeneral import vtkContourTriangulator
 from vtkmodules.vtkRenderingCore import vtkActor, vtkBillboardTextActor3D, vtkPolyDataMapper, vtkRenderer
 
-from meshmaster import geometry, settings, solids, theme
+from meshmaster import colors, geometry, settings, solids, theme
 from meshmaster.faces import flat_face
 from meshmaster.measure import face_item
 from meshmaster.model import SavedView
@@ -246,6 +246,7 @@ class Viewport(QtInteractor):
         self._measure_actors = []
         self.setFocusPolicy(Qt.StrongFocus)  # so the arrow and zoom keys reach the view
         self._colors = {}
+        self._looks = {}  # id(model) -> (color, opacity, outlined) as drawn, so only a change is set again
         self._shaded = {}
         self._display_cache = {}
         self._pan_from = None
@@ -1154,13 +1155,18 @@ class Viewport(QtInteractor):
                 del self._display_cache[key]  # deleted models; a hidden one keeps its drawing for when it returns
             for model in visible:
                 key = id(model)
+                style = "wireframe" if model.wireframe else "surface"
+                outline = False  # a selected model with its own color keeps it, outlined in the selection color
                 if key in kept_ids:
                     color = theme.current.kept
                 elif key in cut_ids:
                     color = theme.current.cut
+                elif model.color is not None and not (key in selected and style == "wireframe"):
+                    color = colors.hex_of(model.color)
+                    outline = key in selected
                 else:
                     color = theme.current.selected if key in selected else theme.current.model
-                style = "wireframe" if model.wireframe else "surface"
+                look = (color, model.opacity, outline)
                 self._follow_move(project, model)
                 cached = self._display_cache.get(key)
                 current = cached is not None and cached[0] is model.mesh
@@ -1174,10 +1180,12 @@ class Viewport(QtInteractor):
                     self._display_cache[key] = (model.mesh, display)
                     self._styles[key] = style
                     self._shaded[key] = "Normals" in display.point_data
-                elif self._colors.get(key) != color:
-                    self._actors[key].prop.color = color
+                    self._looks.pop(key, None)
+                if self._looks.get(key) != look:
+                    self._set_look(self._actors[key], look)
                 self._models[key] = model
                 self._colors[key] = color
+                self._looks[key] = look
             for actor in self._plane_actors.values():
                 self.remove_actor(actor, reset_camera=False, render=False)
             self._plane_actors, self._planes, self._plane_colors = {}, {}, {}
@@ -1288,8 +1296,19 @@ class Viewport(QtInteractor):
 
     def _undraw(self, key):
         self.remove_actor(self._actors.pop(key), reset_camera=False, render=False)
-        for record in (self._models, self._colors, self._styles, self._shaded):
+        for record in (self._models, self._colors, self._looks, self._styles, self._shaded):
             record.pop(key, None)
+
+    @staticmethod
+    def _set_look(actor, look):
+        """Color, opacity (simple alpha blending) and selection outline of a model's drawing."""
+        color, opacity, outline = look
+        prop = actor.GetProperty()
+        prop.SetColor(*_hex_to_rgb(color))
+        prop.SetOpacity(opacity)
+        prop.SetEdgeVisibility(outline)
+        if outline:
+            prop.SetEdgeColor(*_hex_to_rgb(theme.current.selected))
 
     def _follow_move(self, project, model):
         """If the model's geometry was just moved by a known matrix (or that move was undone), move its drawing
@@ -1479,6 +1498,14 @@ class Viewport(QtInteractor):
 
     def color_of(self, model):
         return self._colors.get(id(model))
+
+    def opacity_of(self, model):
+        look = self._looks.get(id(model))
+        return None if look is None else look[1]
+
+    def is_outlined(self, model):
+        look = self._looks.get(id(model))
+        return bool(look and look[2])
 
     def is_shaded(self, model):
         return self._shaded.get(id(model), False)

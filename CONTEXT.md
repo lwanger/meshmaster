@@ -9,7 +9,7 @@ A saved, reloadable workspace that holds every **Model**, **Group** and **Plane*
 _Avoid_: Environment, scene, workspace
 
 **Model**:
-A single mesh in a **Project**, loaded from STL or made as a **Shape**. Its geometry is in the **Project's** **Units**. It can be transformed and exported on its own, shown as a wireframe, or hidden without being removed.
+A single mesh in a **Project**, loaded from STL or made as a **Shape**. Its geometry is in the **Project's** **Units**. It can be transformed and exported on its own, shown as a wireframe, given its own color and opacity (display only: no export carries them), or hidden without being removed.
 _Avoid_: Mesh, object, part
 
 **Group**:

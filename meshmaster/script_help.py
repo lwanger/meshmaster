@@ -218,6 +218,9 @@ MEMBERS = {
         ("hidden", "true or false", "True when it is hidden; change it with project.set_appearance"),
         ("visible", "true or false", "True when it is shown (the opposite of hidden)"),
         ("wireframe", "true or false", "True when it is drawn as a wireframe; change it with project.set_appearance"),
+        ("color", "(red, green, blue) or None", "its own display color, each 0 to 255; None: the usual color. "
+                  "Change it with project.set_appearance(color=...)"),
+        ("opacity", "number", "from 0 (invisible) to 1 (solid); change it with project.set_appearance(opacity=...)"),
         ("mesh", "a Mesh", "its triangles: mesh.vertices and mesh.triangles, as numpy arrays"),
     ]),
     "plane": ("A plane: a cutting plane, section or mirror.", [

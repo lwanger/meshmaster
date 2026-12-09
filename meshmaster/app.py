@@ -39,6 +39,7 @@ from meshmaster.booleans import BooleanWorker
 from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ReducePanel, ShapePanel, TextPanel,
                                          SplitPanel)
 from meshmaster import __version__, background, sandbox, settings, theme
+from meshmaster.color_dialog import ColorDialog
 from meshmaster.command_search import CommandSearch
 from meshmaster.empty_view import EmptyView
 from meshmaster.facts import FactsCard, facts_for
@@ -346,6 +347,11 @@ class MainWindow(QMainWindow):
                                              triggered=lambda checked=False: self._toggle_selection_wireframe())
         view.addAction(self.wire_selection_action)
         self.addAction(self.wire_selection_action)
+        self.color_action = QAction("Set color…", self, shortcut="Ctrl+Shift+C",
+                                    toolTip="Set the display color and opacity of the selected models",
+                                    triggered=lambda checked=False: self.open_color_dialog())
+        view.addAction(self.color_action)
+        self.addAction(self.color_action)
         view.addSeparator()
         self.hide_action = QAction("Hide selection", self, shortcut="H", triggered=lambda c=False: self._hide_selection())
         self.show_only_action = QAction("Show only the selection", self, shortcut="Shift+H",
@@ -356,7 +362,7 @@ class MainWindow(QMainWindow):
             self.addAction(action)
         self.model_list.set_menu_actions({
             "rename": self.rename_action, "duplicate": self.duplicate_action, "show_only": self.show_only_action,
-            "hide": self.hide_action, "wireframe": self.wire_selection_action,
+            "hide": self.hide_action, "wireframe": self.wire_selection_action, "color": self.color_action,
             "section": self.section_action, "flip_section": self.flip_section_action, "group": self.group_action,
             "ungroup": self.ungroup_action, "export": self.export_action, "delete": self.delete_action,
             "lay_flat": self.lay_flat_action})
@@ -1535,6 +1541,7 @@ class MainWindow(QMainWindow):
         for action in (self.center_action, *self.center_axis_actions.values()):
             action.setEnabled(movable)
         self.lay_flat_action.setEnabled(len(self.project.face_selection) == 1)
+        self.color_action.setEnabled(bool(models))
         for action, wire in ((self.shaded_action, False), (self.wire_action, True)):
             action.setEnabled(bool(models))
             action.setChecked(bool(models) and all(m.wireframe == wire for m in models))
@@ -1544,6 +1551,25 @@ class MainWindow(QMainWindow):
         for model in list(self.project.selection):
             self.project.set_appearance(model, wireframe=on)
         self.refresh()
+
+    def open_color_dialog(self):
+        """Ask for a color and opacity for the selected models, and set them on OK. Display only: no undo step,
+        and no export carries them."""
+        models = list(self.project.selection)
+        if not models:
+            return
+        self.color_dialog = ColorDialog(models, self)
+        try:
+            if self.color_dialog.exec() == QDialog.Accepted:
+                self.apply_color(models, self.color_dialog.changes())
+        finally:
+            self.color_dialog = None
+
+    def apply_color(self, models, changes):
+        """Set the color and opacity in `changes` (see ColorDialog.changes) on `models`."""
+        if changes and models:
+            self.project.set_appearance(models, **changes)
+            self.refresh()
 
     def _toggle_selection_wireframe(self):
         """The selected models go to wireframe, unless they all are already, in which case they go back to shaded."""

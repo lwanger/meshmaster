@@ -77,7 +77,7 @@ read is shown in *italics*.
 | Object | Where it comes from | What it is |
 | --- | --- | --- |
 | `project` | given to every script | The whole project. Every call a script can make is on it. |
-| model | `add_shape`, `find`, `get`, `duplicate`, ... | One mesh. Read it: `name`, `size`, `center`, `bounds`, `volume`, `triangle_count`, `hidden`, `visible`, `wireframe`, `mesh`. Change it with calls on `project`, for example `project.rename(model, "x")` or `project.set_appearance(model, wireframe=True)`. |
+| model | `add_shape`, `find`, `get`, `duplicate`, ... | One mesh. Read it: `name`, `size`, `center`, `bounds`, `volume`, `triangle_count`, `hidden`, `visible`, `wireframe`, `color`, `opacity`, `mesh`. Change it with calls on `project`, for example `project.rename(model, "x")` or `project.set_appearance(model, wireframe=True)`. |
 | plane | `add_plane`, `add_plane_at`, `find(kind="plane")` | A cutting plane. `name`, `origin`, `normal`, `hidden`, `section`. |
 | group | `group`, `find(kind="group")` | A set of models. `name`, `members`, and `size`, `center`, `bounds` of all of them. |
 | selection | `project.selection` and its relatives | What is selected now, as lists: `project.selection` (models), `project.plane_selection` (planes), `project.face_selection` (each face has `model` and `triangles`), `project.edge_selection` and `project.vertex_selection` (each has `model` and `index`). Set it with `project.select(...)`. |
