@@ -830,7 +830,8 @@ class Project:
         return (pts.max(axis=0) + pts.min(axis=0)) / 2, pts.max(axis=0) - pts.min(axis=0)
 
     def boolean(self, operation: Literal["union", "difference", "intersection"], keep_originals: bool = False,
-                base: Optional[Union[Model, Group, str]] = None, name: Optional[str] = None) -> Model:
+                base: Optional[Union[Model, Group, str]] = None, name: Optional[str] = None,
+                color_from: Optional[ModelOrName] = None) -> Model:
         """Combine the selected models into one new model.
 
         For a difference, the base is kept and every other selected model is cut away. With no base given, the
@@ -842,6 +843,8 @@ class Project:
             base: for a difference, the model (or group, or its name) that is kept; it must be selected.
                 None: the first selected model.
             name: the name of the new model; None: "Union 1", "Subtraction 1" or "Intersection 1", counted on.
+            color_from: the selected model (or its name) whose color and opacity the new model takes. None: the
+                base of a difference (the piece kept), otherwise the first selected model.
 
         Returns:
             The new model.
@@ -849,6 +852,7 @@ class Project:
         Raises:
             ValueError: when fewer than two models are selected.
             ValueError: when `base` is a model that is not selected, or a group with a member that is not.
+            ValueError: when `color_from` is not one of the selected models.
             ValueError: when a selected model is made of parts that cut through each other.
             ValueError: when `operation` is not "union", "difference" or "intersection".
             ValueError: when the result is empty (for example, an intersection of models that do not overlap).
@@ -858,14 +862,19 @@ class Project:
             project.select(["Block", ball])
             project.boolean("union", name="blob")
         """
-        plan = self.plan_boolean(operation, keep_originals=keep_originals, base=base, name=name)
+        plan = self.plan_boolean(operation, keep_originals=keep_originals, base=base, name=name,
+                                 color_from=color_from)
         result = combine(operation, plan.base, plan.cutters)
         return self.finish_boolean(plan, result.vertices, result.triangles)
 
-    def plan_boolean(self, operation, keep_originals=False, base=None, name=None):
+    def plan_boolean(self, operation, keep_originals=False, base=None, name=None, color_from=None):
         """Check a boolean and collect what the kernel needs. Raises ValueError for anything refused up front."""
         if len(self.selection) < 2:
             raise ValueError("a boolean needs at least two selected models")
+        if isinstance(color_from, str):
+            color_from = self.get(color_from)
+        if color_from is not None and not any(color_from is m for m in self.selection):
+            raise ValueError("the model the color comes from must be one of the selected models")
         if isinstance(base, Model) and not any(base is m for m in self.selection):
             raise ValueError("the base model must be one of the selected models")
         for model in self.selection:
@@ -892,7 +901,8 @@ class Project:
             raise ValueError(f"unknown boolean: {operation}")
         return BooleanPlan(operation=operation, keep_originals=keep_originals,
                            base=[_outward(m) for m in base_models], cutters=[_outward(m) for m in cutters],
-                           models=list(self.selection), name=name, lead=base_models[0])
+                           models=list(self.selection), name=name,
+                           lead=color_from if color_from is not None else base_models[0])
 
     def finish_boolean(self, plan, vertices, triangles):
         """Add the kernel's result to the project, replacing the operands unless they are kept."""
@@ -907,7 +917,8 @@ class Project:
         result = Mesh(np.asarray(vertices), np.asarray(triangles))
         # The result is wireframe only when every model that went into it was; otherwise it is shaded.
         wireframe = all(m.wireframe for m in plan.models)
-        # It takes the color and opacity of A: the base of a difference, otherwise the first selected model.
+        # It takes the color and opacity of the model chosen for it; by default the base of a difference (the piece
+        # kept), otherwise the first selected model.
         lead = plan.lead if plan.lead is not None else plan.models[0]
         chosen = (plan.name or "").strip()
         new = Model(result, load_unit=self.unit,

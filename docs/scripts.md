@@ -293,7 +293,7 @@ project.chamfer(0.5)
 ## Combining and cutting
 
 ### boolean
-`project.boolean(operation, keep_originals=False, base=None, name=None)` : `"union"`, `"difference"` or `"intersection"` of the selected models. Returns the new model, named `name` if given.
+`project.boolean(operation, keep_originals=False, base=None, name=None, color_from=None)` : `"union"`, `"difference"` or `"intersection"` of the selected models. Returns the new model, named `name` if given. It takes the color and opacity of `color_from` (a selected model or its name); by default, of the base of a difference (the piece kept), otherwise of the first selected model.
 
 ### split
 `project.split(plane, on=None, keep="both", joints=None)` : cut models with a plane. `keep` is `"both"`, `"above"` or `"below"`. `joints` is `None`, `{"kind": "pegs", "count": 2, "diameter": ..., "length": ..., "clearance": ...}` or `{"kind": "dovetail", "count": 1, "width": ..., "depth": ..., "clearance": ...}` (several dovetails are spread evenly across the cut); missing values are chosen from the cut, and the default clearance is 0.2 mm. Returns the new pieces, named `<name> low` and `<name> high` (the original is replaced; pegs stick out of one piece into the other, so a piece can be longer than half). `plane` is a plane or its name, from `project.add_plane("x", 0)` (a plane across the x axis; `"y"`, `"z"` likewise). Models the plane did not cut are left alone; their names are in `project.last_skipped`.

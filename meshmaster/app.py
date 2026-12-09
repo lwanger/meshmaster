@@ -927,11 +927,12 @@ class MainWindow(QMainWindow):
 
     BOOLEAN_LABELS = {"union": "union", "intersection": "intersection", "difference": "subtraction"}
 
-    def _run_boolean(self, operation, keep_originals=False, base=None, on_error=None):
+    def _run_boolean(self, operation, keep_originals=False, base=None, on_error=None, color_from=None):
         """Check, then combine in a worker process while a busy dialog with a Cancel button is shown.
         Problems are passed to on_error (the panel shows them in its own status line)."""
         try:
-            plan = self.project.plan_boolean(operation, keep_originals=keep_originals, base=base)
+            plan = self.project.plan_boolean(operation, keep_originals=keep_originals, base=base,
+                                             color_from=color_from)
         except ValueError as error:
             on_error(error)
             return

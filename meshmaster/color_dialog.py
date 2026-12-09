@@ -1,7 +1,7 @@
 """The Set color window: one display color and opacity for the selected models, applied when OK is pressed."""
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QColorDialog, QDialog, QDialogButtonBox, QDoubleSpinBox, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
+from PySide6.QtWidgets import (QColorDialog, QDialog, QDialogButtonBox, QFrame, QGridLayout, QGroupBox, QHBoxLayout,
                                QLabel, QLineEdit, QPushButton, QSlider, QSpinBox, QVBoxLayout)
 
 from meshmaster import colors, theme
@@ -43,11 +43,10 @@ class ColorDialog(QDialog):
             spin = QSpinBox()
             spin.setRange(0, 255)
             spin.valueChanged.connect(self._spins_changed)
-            percent = QDoubleSpinBox()
-            percent.setRange(0.0, 100.0)
-            percent.setDecimals(1)
+            percent = QSpinBox()  # whole percents: easy to type, and 100% is full
+            percent.setRange(0, 100)
             percent.setSuffix("%")
-            percent.valueChanged.connect(self._percents_changed)
+            percent.valueChanged.connect(lambda value, channel=row: self._percent_changed(channel, value))
             channels.addWidget(QLabel(name), row, 0)
             channels.addWidget(spin, row, 1)
             channels.addWidget(percent, row, 2)
@@ -156,7 +155,7 @@ class ColorDialog(QDialog):
 
     def _show_color(self):
         for spin, percent, value in zip(self.spins, self.percent_spins, self._rgb):
-            for widget, shown in ((spin, value), (percent, value / 255 * 100)):
+            for widget, shown in ((spin, value), (percent, round(value / 255 * 100))):
                 widget.blockSignals(True)
                 widget.setValue(shown)
                 widget.blockSignals(False)
@@ -168,8 +167,11 @@ class ColorDialog(QDialog):
     def _spins_changed(self):
         self.set_color([spin.value() for spin in self.spins])
 
-    def _percents_changed(self):
-        self.set_color([round(percent.value() / 100 * 255) for percent in self.percent_spins])
+    def _percent_changed(self, channel, value):
+        """Only the channel typed in changes, so a whole percent does not round the other two."""
+        rgb = list(self._rgb)
+        rgb[channel] = round(value / 100 * 255)
+        self.set_color(rgb)
 
     def _hex_finished(self):
         try:

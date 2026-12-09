@@ -362,13 +362,21 @@ def test_the_dialog_has_no_atom_presets(qapp, project):
 
 def test_each_channel_can_be_set_as_a_percentage(qapp, project):
     dialog = ColorDialog([project.get("Ball")])
-    dialog.percent_spins[0].setValue(100.0)
-    dialog.percent_spins[1].setValue(50.0)
-    dialog.percent_spins[2].setValue(0.0)
+    dialog.percent_spins[0].setValue(100)
+    dialog.percent_spins[1].setValue(50)
+    dialog.percent_spins[2].setValue(0)
     assert dialog.changes()["color"] == (255, 128, 0)
     assert [s.value() for s in dialog.spins] == [255, 128, 0]
     dialog.spins[2].setValue(51)
-    assert dialog.percent_spins[2].value() == 20.0
+    assert dialog.percent_spins[2].value() == 20
+    assert isinstance(dialog.percent_spins[2].value(), int)
+
+
+def test_a_percent_changes_only_its_own_channel(qapp, project):
+    dialog = ColorDialog([project.get("Ball")])
+    dialog.set_color((200, 13, 77))
+    dialog.percent_spins[1].setValue(100)
+    assert dialog.changes()["color"] == (200, 255, 77)
 
 
 def test_reset_in_the_dialog_gives_default_and_full_opacity(qapp, project):
@@ -376,3 +384,57 @@ def test_reset_in_the_dialog_gives_default_and_full_opacity(qapp, project):
     dialog = ColorDialog([project.get("Ball")])
     dialog.reset_button.click()
     assert dialog.changes() == {"color": "default", "opacity": 1.0}
+
+
+# ---- the Boolean panel's Color from
+
+
+def _panel(project):
+    from meshmaster.operation_panels import BooleanPanel
+
+    return BooleanPanel(project, on_change=lambda: None)
+
+
+def test_boolean_color_from_picks_any_selected_model():
+    project = Project.new()
+    a = project.add_shape("box", name="A")
+    b = project.add_shape("sphere", name="B")
+    project.set_appearance(a, color="red")
+    project.set_appearance(b, color="blue", opacity=0.5)
+    project.select([a, b])
+    result = project.boolean("union", color_from="B")
+    assert (result.color, result.opacity) == (colors.parse("blue"), 0.5)
+
+
+def test_boolean_color_from_must_be_selected():
+    project = Project.new()
+    a = project.add_shape("box", name="A")
+    b = project.add_shape("sphere", name="B")
+    project.add_shape("cone", name="C")
+    project.select([a, b])
+    with pytest.raises(ValueError, match="color comes from"):
+        project.boolean("union", color_from="C")
+
+
+def test_the_panel_lists_a_default_then_each_selected_model(qapp, project):
+    project.select(["Block", "Ball"])
+    panel = _panel(project)
+    labels = [panel.color_combo.itemText(i) for i in range(panel.color_combo.count())]
+    assert labels == ["Default (Block)", "Block", "Ball"]
+    assert panel.color_model() is None
+    panel.set_operation("difference")
+    panel.set_base(project.get("Ball"))
+    assert panel.color_combo.itemText(0) == "Default (Ball)"
+
+
+def test_the_panel_applies_the_chosen_color(qapp):
+    project = Project.new()
+    a = project.add_shape("box", name="A")
+    b = project.add_shape("sphere", name="B")
+    project.set_appearance(a, color="red")
+    project.set_appearance(b, color="blue")
+    project.select([a, b])
+    panel = _panel(project)
+    panel.set_color_model(b)
+    panel.apply()
+    assert project.models[-1].color == colors.parse("blue")
