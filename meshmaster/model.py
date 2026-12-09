@@ -7,12 +7,46 @@ UNIT_TO_CM = {"centimeter": 1.0, "millimeter": 0.1, "inch": 2.54}
 
 
 class Model:
-    def __init__(self, mesh, load_unit="centimeter", hidden=False, name="Model", wireframe=False):
+    def __init__(self, mesh, load_unit="centimeter", hidden=False, name="Model", wireframe=False, color=None,
+                 opacity=1.0):
         self.mesh = mesh
         self.load_unit = load_unit
         self.hidden = hidden
         self.name = name
         self.wireframe = wireframe  # shown as a wireframe in the viewport rather than shaded
+        # The model's own display color, (red, green, blue) each 0 to 255, or None for the theme's model color.
+        # Display only: exports ignore it.
+        self.color = color
+        self.opacity = opacity  # 1.0 is solid, 0.0 invisible; drawn with simple alpha blending
+
+    @property
+    def color(self):
+        """The model's own display color, (red, green, blue) each 0 to 255, or None for the usual model color."""
+        return self._color
+
+    @color.setter
+    def color(self, value):
+        from meshmaster import colors  # here: colors is small, but model must load on its own
+
+        if value is None or (isinstance(value, str) and value.strip().lower() == "default"):
+            self._color = None
+        else:
+            self._color = colors.parse(value)
+
+    @property
+    def opacity(self):
+        return self._opacity
+
+    @opacity.setter
+    def opacity(self, value):
+        from meshmaster import colors
+
+        self._opacity = colors.opacity(value)
+
+    @property
+    def look(self):
+        """The display settings a copy of this model, or a piece of it, keeps: pass as Model(..., **look)."""
+        return {"hidden": self.hidden, "wireframe": self.wireframe, "color": self.color, "opacity": self.opacity}
 
     @property
     def triangles(self):

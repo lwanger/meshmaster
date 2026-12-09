@@ -25,7 +25,8 @@ def _draw(plotter, models, view):
     for index, model in enumerate(models):
         faces = np.hstack([np.full((len(model.mesh.triangles), 1), 3), np.asarray(model.mesh.triangles)])
         surface = pv.PolyData(np.asarray(model.mesh.vertices, dtype=float), faces.ravel())
-        plotter.add_mesh(surface, color=[c / 255 for c in COLORS[index % len(COLORS)]], smooth_shading=False,
+        color = model.color if model.color is not None else COLORS[index % len(COLORS)]  # its own, if it has one
+        plotter.add_mesh(surface, color=[c / 255 for c in color], opacity=model.opacity, smooth_shading=False,
                          show_edges=False, style="wireframe" if model.wireframe else "surface")
     direction, up = VIEWS[view]
     points = np.vstack([np.asarray(m.mesh.vertices, dtype=float) for m in models])
@@ -37,8 +38,8 @@ def _draw(plotter, models, view):
 
 
 def render(models, path, view="iso", size=(800, 600)):
-    """Write a PNG of the models (each with its own color, edges outlined) seen from `view` to `path`. view
-    "sheet" draws four views (iso, front, top, right) in one picture."""
+    """Write a PNG of the models seen from `view` to `path`, each in the color set on it or else one per model
+    in turn. view "sheet" draws four views (iso, front, top, right) in one picture."""
     import pyvista as pv
 
     if view != "sheet" and view not in VIEWS:

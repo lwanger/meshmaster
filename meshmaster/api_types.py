@@ -24,6 +24,7 @@ About = Annotated[Union[None, Literal["middle", "origin"], Sequence[float]],
 Axis = Annotated[Literal["x", "y", "z"], '"x", "y" or "z"']
 Count3 = Annotated[Union[int, Sequence[int]], "whole number (along x), or (x, y, z) numbers"]
 Path = Annotated[Union[str, os.PathLike], "file path (text)"]
+Color = Annotated[Union[str, Sequence[int]], '(red, green, blue) from 0 to 255, "#rrggbb", a color name, or "default"']
 
 _WORDS = {float: "number", int: "whole number", str: "text", bool: "true or false", type(None): "None"}
 

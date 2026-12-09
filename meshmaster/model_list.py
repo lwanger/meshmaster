@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from meshmaster import faces, theme
+from meshmaster import colors, faces, theme
 
 ROW_MIME = "application/x-meshmaster-row"
 INDENT = 18
@@ -419,6 +419,8 @@ class ModelList(QWidget):
             return theme.current.kept
         if any(model is m for m in self._cut):
             return theme.current.cut
+        if model.color is not None:  # its own color, selected or not (the row's highlight shows the selection)
+            return colors.hex_of(model.color)
         return theme.current.selected if selected else theme.current.model
 
     def _state_of(self, entry, selected_models, selected_planes):
@@ -661,11 +663,11 @@ class ModelList(QWidget):
 
     def set_menu_actions(self, actions):
         """The window's actions the menu triggers, by key: rename, duplicate, show_only, hide, wireframe,
-        group, ungroup, export, delete; for a plane row also section and flip_section."""
+        color, group, ungroup, export, delete; for a plane row also section and flip_section."""
         self._menu_actions = dict(actions)
 
     MENU_ITEMS = (("rename", "Rename"), ("duplicate", "Duplicate"), ("show_only", "Show only this"),
-                  ("hide", "Hide"), ("wireframe", "Show as wireframe"), ("group", "Group"),
+                  ("hide", "Hide"), ("wireframe", "Show as wireframe"), ("color", "Set color…"), ("group", "Group"),
                   ("ungroup", "Ungroup"), ("lay_flat", "Lay flat"), ("export", "Export…"),
                   ("delete", "Delete"))
 

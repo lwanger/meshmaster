@@ -88,7 +88,7 @@ Wherever a script takes a model, plane or group, a name string works. A string t
 
 ## Facts about models
 
-A model (from `add_shape`, `find` and so on) has read-only facts: `name`, `size` (x, y, z extents), `center`, `bounds` (low corner, high corner), `volume`, `triangle_count`, `hidden` (`visible` is its opposite), `wireframe`. Whether it is selected is a question for the project: `project.is_selected(model)`. A plane has `origin` plus `normal`. A group has `members`, and the same `size`, `center`, `bounds`. Printing any of them shows its kind and name.
+A model (from `add_shape`, `find` and so on) has read-only facts: `name`, `size` (x, y, z extents), `center`, `bounds` (low corner, high corner), `volume`, `triangle_count`, `hidden` (`visible` is its opposite), `wireframe`, `color` (`(red, green, blue)`, or `None` for the usual color), `opacity`. Whether it is selected is a question for the project: `project.is_selected(model)`. A plane has `origin` plus `normal`. A group has `members`, and the same `size`, `center`, `bounds`. Printing any of them shows its kind and name.
 
 ## Calls
 
@@ -293,7 +293,7 @@ project.chamfer(0.5)
 ## Combining and cutting
 
 ### boolean
-`project.boolean(operation, keep_originals=False, base=None, name=None)` : `"union"`, `"difference"` or `"intersection"` of the selected models. Returns the new model, named `name` if given.
+`project.boolean(operation, keep_originals=False, base=None, name=None, color_from=None)` : `"union"`, `"difference"` or `"intersection"` of the selected models. Returns the new model, named `name` if given. It takes the color and opacity of `color_from` (a selected model or its name); by default, of the base of a difference (the piece kept), otherwise of the first selected model.
 
 ### split
 `project.split(plane, on=None, keep="both", joints=None)` : cut models with a plane. `keep` is `"both"`, `"above"` or `"below"`. `joints` is `None`, `{"kind": "pegs", "count": 2, "diameter": ..., "length": ..., "clearance": ...}` or `{"kind": "dovetail", "count": 1, "width": ..., "depth": ..., "clearance": ...}` (several dovetails are spread evenly across the cut); missing values are chosen from the cut, and the default clearance is 0.2 mm. Returns the new pieces, named `<name> low` and `<name> high` (the original is replaced; pegs stick out of one piece into the other, so a piece can be longer than half). `plane` is a plane or its name, from `project.add_plane("x", 0)` (a plane across the x axis; `"y"`, `"z"` likewise). Models the plane did not cut are left alone; their names are in `project.last_skipped`.
@@ -350,7 +350,12 @@ project.chamfer(0.5)
 ## Display
 
 ### set_appearance
-`project.set_appearance(on=None, visible=None, wireframe=None)` : change how models, planes or groups are drawn. Only the settings given change: `visible=False` hides, `visible=True` shows, `wireframe=True` draws edges only (not for planes). Not an undo step. New drawing settings will be added here.
+`project.set_appearance(on=None, visible=None, wireframe=None, color=None, opacity=None)` : change how models, planes or groups are drawn. Only the settings given change: `visible=False` hides, `visible=True` shows, `wireframe=True` draws edges only, `color` gives models their own color, `opacity` (0 to 1) makes them see-through (these three not for planes). A color is `(red, green, blue)` from 0 to 255, `"#rrggbb"`, or a name such as `"red"`; `color="default"` goes back to the usual color. Color and opacity are saved in the project file, but no export (STL) carries them. A change of color or opacity is an undo step; showing, hiding and wireframe are not.
+
+```python
+project.set_appearance("oxygen*", color=(255, 13, 13))
+project.set_appearance("bond*", color=(200, 200, 200), opacity=0.5)
+```
 
 ### set_section
 `project.set_section(plane, side)` : hide one side of a plane in the view (`"front"` or `"back"`).

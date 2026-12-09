@@ -513,7 +513,7 @@ def test_the_menu_has_every_item_in_order(window):
     menu = window.model_list.context_menu(0)
 
     assert [a.data() for a in menu.actions()] == [
-        "Rename", "Duplicate", "Show only this", "Hide", "Show as wireframe", "Group", "Ungroup",
+        "Rename", "Duplicate", "Show only this", "Hide", "Show as wireframe", "Set color…", "Group", "Ungroup",
         "Lay flat", "Export…", "Delete"]
     assert not menu_item(window, 0, "Lay flat").isEnabled()
     assert "F2" in menu.actions()[0].text() and "Ctrl+D" in menu.actions()[1].text()

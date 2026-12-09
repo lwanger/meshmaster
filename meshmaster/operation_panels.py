@@ -322,6 +322,19 @@ class BooleanPanel(_Panel):
         self.rule_label.setWordWrap(True)
         self.layout_.addWidget(self.rule_label)
 
+        # Which selected model's color and opacity the result takes. Until one is picked it follows the default:
+        # the base of a subtraction (the piece kept), otherwise the first selected model.
+        self.color_label = QLabel("Color from")
+        self.color_combo = QComboBox()
+        self.color_combo.setMinimumWidth(140)
+        self.color_combo.setToolTip("The result takes the color and opacity of this model")
+        self._color_picked = None  # the model the person picked in the list; None: follow the default
+        self.color_combo.activated.connect(lambda index: setattr(self, "_color_picked", self.color_combo.itemData(index)))
+        color_row = QHBoxLayout()
+        color_row.addWidget(self.color_label)
+        color_row.addWidget(self.color_combo, 1)
+        self.layout_.addLayout(color_row)
+
         self.keep_originals = QCheckBox("Keep originals")
         self.layout_.addWidget(self.keep_originals)
         self.layout_.addWidget(self.status)
@@ -351,6 +364,37 @@ class BooleanPanel(_Panel):
 
     def rule_text(self):
         return self.rule_label.text()
+
+    def color_model(self):
+        """The selected model the result takes its color from."""
+        return self.color_combo.currentData()
+
+    def set_color_model(self, model):
+        """Pick the model the result takes its color from, as choosing it in the list does."""
+        index = next(i for i in range(self.color_combo.count()) if self.color_combo.itemData(i) is model)
+        self._color_picked = model
+        self.color_combo.setCurrentIndex(index)
+
+    def _default_color_model(self):
+        selection = list(self.project.selection)
+        if not selection:
+            return None
+        kept = self.subtract_roles()[1]  # empty unless Subtract is chosen with two or more models
+        return kept[0] if kept else selection[0]
+
+    def _fill_color_choices(self):
+        """Each selected model, with the one picked chosen, or else the default (which follows the base)."""
+        selection = list(self.project.selection)
+        if not any(self._color_picked is m for m in selection):
+            self._color_picked = None  # the picked model left the selection: back to the default
+        chosen = self._color_picked or self._default_color_model()
+        self.color_combo.blockSignals(True)
+        self.color_combo.clear()
+        for model in selection:
+            self.color_combo.addItem(model.name, model)
+            if model is chosen:
+                self.color_combo.setCurrentIndex(self.color_combo.count() - 1)
+        self.color_combo.blockSignals(False)
 
     def subtract_roles(self):
         """(base, kept, cut) for the Subtract setup on screen, or (None, [], []) when Subtract is not chosen."""
@@ -420,6 +464,7 @@ class BooleanPanel(_Panel):
             self.operation()])
         self.base_label.setVisible(is_difference)
         self.base_combo.setVisible(is_difference)
+        self._fill_color_choices()
         if len(selection) < 2:
             self.rule_label.setText("Select two or more models.")
             return
@@ -439,9 +484,9 @@ class BooleanPanel(_Panel):
 
     # ---- apply -------------------------------------------------------------
 
-    def _run_here(self, operation, keep_originals, base, on_error):
+    def _run_here(self, operation, keep_originals, base, on_error, color_from=None):
         try:
-            self.project.boolean(operation, keep_originals=keep_originals, base=base)
+            self.project.boolean(operation, keep_originals=keep_originals, base=base, color_from=color_from)
         except ValueError as error:
             on_error(error)
             return
@@ -456,7 +501,7 @@ class BooleanPanel(_Panel):
             self._show_error(error)
             return
         self._run(operation, keep_originals=self.keep_originals.isChecked(), base=base,
-                  on_error=self._show_error)
+                  on_error=self._show_error, color_from=self.color_model())
 
 
 class SplitPanel(_Panel):

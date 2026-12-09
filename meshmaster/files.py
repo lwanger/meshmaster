@@ -77,6 +77,8 @@ def write(path, project):
     data = {"format": FILE_FORMAT, "app": f"MeshMaster {_app_version()}", "unit": project.unit,
             "models": [{"file": file, "name": m.name, "load_unit": m.load_unit, "hidden": m.hidden,
                         "wireframe": m.wireframe,
+                        **({"color": list(m.color)} if m.color is not None else {}),
+                        **({"opacity": m.opacity} if m.opacity != 1.0 else {}),
                         **({"solid": file[:-4] + ".brep"} if exact[file] is not None else {})}
                        for file, m in files.items()],
             "selection": selection,
@@ -124,7 +126,9 @@ def _model_from(entry, archive):
     mesh = Mesh(data["vertices"], data["triangles"])
     if entry.get("solid"):  # the exact shape saved with it: the mesh stays as saved, the solid is remembered
         solids.adopt(smlibpy.from_brep(archive.read(entry["solid"])), mesh)
-    return Model(mesh, entry["load_unit"], bool(entry["hidden"]), entry["name"], bool(entry["wireframe"]))
+    # color and opacity are left out of the file when the model has the usual look (and older files lack them)
+    return Model(mesh, entry["load_unit"], bool(entry["hidden"]), entry["name"], bool(entry["wireframe"]),
+                 color=entry.get("color"), opacity=entry.get("opacity", 1.0))
 
 
 def _write_entry(archive, name, content):

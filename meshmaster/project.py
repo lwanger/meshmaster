@@ -9,9 +9,9 @@ import smlibpy
 from smlibpy import KernelError, Mesh, ModelingError, export_stl, import_stl
 
 from meshmaster import sandbox
-from meshmaster.api_types import (About, Axis, Count3, Direction, GroupOrName, Item, Items, ModelOrName, Side, Models, Path as FilePath,
+from meshmaster.api_types import (About, Axis, Color, Count3, Direction, GroupOrName, Item, Items, ModelOrName, Side, Models, Path as FilePath,
                                   PlaneOrName, Point)
-from meshmaster import faces, files, geometry, lettering, joints as joinery, lookup, naming, settings, shapes, solids
+from meshmaster import colors, faces, files, geometry, lettering, joints as joinery, lookup, naming, settings, shapes, solids
 from meshmaster.booleans import combine
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.files import FILE_FORMAT, ProjectFileError  # noqa: F401  (imported from here elsewhere)
@@ -32,8 +32,9 @@ VIEW_NAMES = ("top", "bottom", "front", "back", "left", "right", "fit", "fit sel
 class BooleanPlan:
     """Everything a boolean needs, checked up front. `base` and `cutters` are Meshes with outward surfaces."""
 
-    def __init__(self, operation, keep_originals, base, cutters, models, name=None):
+    def __init__(self, operation, keep_originals, base, cutters, models, name=None, lead=None):
         self.name = name
+        self.lead = lead  # the model A, whose color and opacity the result takes (None: the first of models)
         self.operation = operation
         self.keep_originals = keep_originals
         self.base = base
@@ -113,7 +114,7 @@ class Project:
         self.last_skipped = []  # names of models the last split's plane did not cut
         self.dirty = False  # True once the project has changed since it was last saved or opened
         self._saved_top = None  # the newest undo step when the project was last saved (None: no steps)
-        self._display_changed = False  # hide, show or wireframe since the last save: not undo steps
+        self._display_changed = False  # hide, show, wireframe, color or opacity since the last save: not undo steps
 
     def __repr__(self):
         def count(n, word):
@@ -708,6 +709,7 @@ class Project:
             "unit": self.unit,
             "pairs": [(m, m.mesh) for m in self.models],
             "names": [(m, m.name) for m in self.models],
+            "looks": [(m, m.color, m.opacity) for m in self.models],  # color and opacity are undo steps
             "groups": [(g, g.name, list(g.members)) for g in self.groups],
             "selection": list(self.selection),
             "picked": self.selected.items(),  # every kind, so undo gives back the faces or edges a step was made on
@@ -725,6 +727,8 @@ class Project:
             model.mesh = mesh
         for model, name in snap["names"]:
             model.name = name
+        for model, color, opacity in snap.get("looks", ()):
+            model.color, model.opacity = color, opacity
         self.groups = [g for g, _, _ in snap["groups"]]
         for group, name, members in snap["groups"]:
             group.name = name
@@ -750,7 +754,7 @@ class Project:
     def subscribe(self, listener):
         """Call `listener(what)` after each change, `what` being a set of the kinds of change:
         "content" (models, planes, groups, names, unit: anything undo covers), "selection", "display"
-        (hidden, shown, wireframe) and "saved". Returns a function that stops the listening."""
+        (hidden, shown, wireframe, color, opacity) and "saved". Returns a function that stops the listening."""
         self._listeners.append(listener)
         return lambda: self._listeners.remove(listener) if listener in self._listeners else None
 
@@ -826,7 +830,8 @@ class Project:
         return (pts.max(axis=0) + pts.min(axis=0)) / 2, pts.max(axis=0) - pts.min(axis=0)
 
     def boolean(self, operation: Literal["union", "difference", "intersection"], keep_originals: bool = False,
-                base: Optional[Union[Model, Group, str]] = None, name: Optional[str] = None) -> Model:
+                base: Optional[Union[Model, Group, str]] = None, name: Optional[str] = None,
+                color_from: Optional[ModelOrName] = None) -> Model:
         """Combine the selected models into one new model.
 
         For a difference, the base is kept and every other selected model is cut away. With no base given, the
@@ -838,6 +843,8 @@ class Project:
             base: for a difference, the model (or group, or its name) that is kept; it must be selected.
                 None: the first selected model.
             name: the name of the new model; None: "Union 1", "Subtraction 1" or "Intersection 1", counted on.
+            color_from: the selected model (or its name) whose color and opacity the new model takes. None: the
+                base of a difference (the piece kept), otherwise the first selected model.
 
         Returns:
             The new model.
@@ -845,6 +852,7 @@ class Project:
         Raises:
             ValueError: when fewer than two models are selected.
             ValueError: when `base` is a model that is not selected, or a group with a member that is not.
+            ValueError: when `color_from` is not one of the selected models.
             ValueError: when a selected model is made of parts that cut through each other.
             ValueError: when `operation` is not "union", "difference" or "intersection".
             ValueError: when the result is empty (for example, an intersection of models that do not overlap).
@@ -854,14 +862,19 @@ class Project:
             project.select(["Block", ball])
             project.boolean("union", name="blob")
         """
-        plan = self.plan_boolean(operation, keep_originals=keep_originals, base=base, name=name)
+        plan = self.plan_boolean(operation, keep_originals=keep_originals, base=base, name=name,
+                                 color_from=color_from)
         result = combine(operation, plan.base, plan.cutters)
         return self.finish_boolean(plan, result.vertices, result.triangles)
 
-    def plan_boolean(self, operation, keep_originals=False, base=None, name=None):
+    def plan_boolean(self, operation, keep_originals=False, base=None, name=None, color_from=None):
         """Check a boolean and collect what the kernel needs. Raises ValueError for anything refused up front."""
         if len(self.selection) < 2:
             raise ValueError("a boolean needs at least two selected models")
+        if isinstance(color_from, str):
+            color_from = self.get(color_from)
+        if color_from is not None and not any(color_from is m for m in self.selection):
+            raise ValueError("the model the color comes from must be one of the selected models")
         if isinstance(base, Model) and not any(base is m for m in self.selection):
             raise ValueError("the base model must be one of the selected models")
         for model in self.selection:
@@ -888,7 +901,8 @@ class Project:
             raise ValueError(f"unknown boolean: {operation}")
         return BooleanPlan(operation=operation, keep_originals=keep_originals,
                            base=[_outward(m) for m in base_models], cutters=[_outward(m) for m in cutters],
-                           models=list(self.selection), name=name)
+                           models=list(self.selection), name=name,
+                           lead=color_from if color_from is not None else base_models[0])
 
     def finish_boolean(self, plan, vertices, triangles):
         """Add the kernel's result to the project, replacing the operands unless they are kept."""
@@ -903,11 +917,14 @@ class Project:
         result = Mesh(np.asarray(vertices), np.asarray(triangles))
         # The result is wireframe only when every model that went into it was; otherwise it is shaded.
         wireframe = all(m.wireframe for m in plan.models)
+        # It takes the color and opacity of the model chosen for it; by default the base of a difference (the piece
+        # kept), otherwise the first selected model.
+        lead = plan.lead if plan.lead is not None else plan.models[0]
         chosen = (plan.name or "").strip()
         new = Model(result, load_unit=self.unit,
                     name=naming.unique_name(chosen, self.models) if chosen
                     else f"{label} {naming.next_number(label, self.models)}",
-                    wireframe=wireframe)
+                    wireframe=wireframe, color=lead.color, opacity=lead.opacity)
         if not plan.keep_originals:
             self._remove_models(plan.models)
         self.models.append(new)
@@ -1495,7 +1512,7 @@ class Project:
                 # Copies count on from the source's number: "Sphere 3", "endcap 2".
                 new = Model(Mesh(geometry.apply(matrix, model.mesh.vertices), model.mesh.triangles),
                             load_unit=model.load_unit, name=self._copy_name(model, name, copies),
-                            hidden=model.hidden, wireframe=model.wireframe)
+                            **model.look)
                 copies.append(new)
         self.models.extend(copies)
         if group:
@@ -1635,7 +1652,7 @@ class Project:
             for model, source in sources:
                 new = Model(Mesh(geometry.apply(matrix, source.vertices), source.triangles),
                             load_unit=model.load_unit, name=self._copy_name(model, name, copies),
-                            hidden=model.hidden, wireframe=model.wireframe)
+                            **model.look)
                 copies.append(new)
         self.models.extend(copies)
         if group:
@@ -1731,7 +1748,7 @@ class Project:
             triangles = np.asarray(model.mesh.triangles)[:, [0, 2, 1]]
             chosen = (name or "").strip()
             copies[id(model)] = Model(Mesh(mirrored, triangles), load_unit=model.load_unit,
-                                      hidden=model.hidden, wireframe=model.wireframe,
+                                      **model.look,
                                       name=naming.unique_name(chosen, self.models + list(copies.values()))
                                       if chosen else f"{model.name} mirror")
         self.models = self.models + list(copies.values())
@@ -1805,7 +1822,7 @@ class Project:
                     skipped.append(model.name)
                     continue
                 halves_by_model[id(model)] = [
-                    Model(mesh, load_unit=model.load_unit, hidden=model.hidden, wireframe=model.wireframe,
+                    Model(mesh, load_unit=model.load_unit, **model.look,
                           name=f"{model.name} {side}") for side, mesh in zip(("low", "high"), pieces)]
                 continue
             tris = np.asarray(model.mesh.triangles, dtype=np.int64)
@@ -1822,7 +1839,7 @@ class Project:
             halves = [
                 Model(Mesh(np.asarray(half.points, dtype=float),
                            np.asarray(half.regular_faces, dtype=int)),
-                      load_unit=model.load_unit, hidden=model.hidden, wireframe=model.wireframe,
+                      load_unit=model.load_unit, **model.look,
                       name=f"{model.name} {side}" if side else model.name)
                 for side, half in pieces]
             for half in halves:
@@ -1922,7 +1939,8 @@ class Project:
         """The project as plain data (numbers, text, lists and dicts), for a person or an assistant to read.
 
         Returns:
-            A dict: unit; models (each: name, size, min, max, volume, triangles, closed, visible, group); groups
+            A dict: unit; models (each: name, size, min, max, volume, triangles, closed, visible, color ("#rrggbb"
+            or None for the usual color), opacity, group); groups
             (name, members); planes (name, normal, origin); scripts (names); selected (model names); faces (the
             selected faces: model, normal, center, area, size).
 
@@ -1943,6 +1961,8 @@ class Project:
                 "triangles": len(model.mesh.triangles),
                 "closed": bool(faces.is_closed(model.mesh)),
                 "visible": model.visible,
+                "color": None if model.color is None else colors.hex_of(model.color),
+                "opacity": model.opacity,
                 "group": None if group is None else group.name,
             })
         return {
@@ -2445,39 +2465,63 @@ class Project:
         return made
 
     def set_appearance(self, on: Optional[Items] = None, visible: Optional[bool] = None,
-                       wireframe: Optional[bool] = None) -> None:
+                       wireframe: Optional[bool] = None, color: Optional[Color] = None,
+                       opacity: Optional[float] = None) -> None:
         """Change how models, planes and groups are drawn in the 3D view.
 
-        Only the settings given are changed; the rest are left as they are. Display state: it is saved with the
-        project but is not an undo step. More settings can be added here in the same way.
+        Only the settings given are changed; the rest are left as they are. All are saved with the project. A
+        change of color or opacity is an undo step; showing, hiding and wireframe are display state, which is not.
+        No export (STL) carries color or opacity.
 
         Args:
             on: a model, plane or group, a name or pattern, or a list of them; None: the selection.
             visible: False to hide them, True to show them again.
             wireframe: True to draw models as wireframe (edges only), False for shaded. Planes have none.
+            color: the models' own color: (red, green, blue) each 0 to 255, "#rrggbb", or a name such as "red".
+                "default" goes back to the usual model color.
+                Planes have none.
+            opacity: from 0.0 (invisible) to 1.0 (solid, the default). Planes have none.
 
         Raises:
             ValueError: when no setting is given, or nothing is given and nothing is selected.
-            ValueError: when `wireframe` is given for a plane.
+            ValueError: when `wireframe`, `color` or `opacity` is given for a plane.
+            ValueError: when `color` is not a color or `opacity` is not from 0 to 1.
 
         Example:
             project.set_appearance("peg*", visible=False)
             project.set_appearance("Block", wireframe=True)
+            project.set_appearance("oxygen*", color="red", opacity=0.6)
+            project.set_appearance("Block", color=(40, 160, 160))
+            project.set_appearance("Block", color="default", opacity=1)
         """
-        if visible is None and wireframe is None:
-            raise ValueError("Say what to change: visible=True or False, or wireframe=True or False.")
+        if visible is None and wireframe is None and color is None and opacity is None:
+            raise ValueError("Say what to change: visible, wireframe, color or opacity.")
+        reset = isinstance(color, str) and color.strip().lower() == "default"
+        rgb = None if color is None or reset else colors.parse(color)
+        alpha = None if opacity is None else colors.opacity(opacity)
         models, planes, groups = self._split_items(on, "change")
-        if planes and wireframe is not None:
-            raise ValueError("A plane has no wireframe; give models or groups for wireframe.")
-        for model in self._models_in(models, groups):
+        for setting, value in (("wireframe", wireframe), ("color", color), ("opacity", opacity)):
+            if planes and value is not None:
+                raise ValueError(f"A plane has no {setting}; give models or groups for {setting}.")
+        before = self._snapshot()
+        targets = self._models_in(models, groups)
+        looks = [(m.color, m.opacity) for m in targets]
+        for model in targets:
             if visible is not None:
                 model.hidden = not visible
             if wireframe is not None:
                 model.wireframe = bool(wireframe)
+            if reset or rgb is not None:
+                model.color = rgb
+            if alpha is not None:
+                model.opacity = alpha
         if visible is not None:
             for plane in planes:
                 plane.hidden = not visible
-        self._display_change()
+        if visible is not None or wireframe is not None:
+            self._display_change()
+        if [(m.color, m.opacity) for m in targets] != looks:
+            self._commit(before)
 
     def rename(self, item: Item, name: str) -> None:
         """Give a model, plane or group a new name, as one undo step.
@@ -2597,8 +2641,7 @@ class Project:
     def _copy_model(self, model, taken=None):
         taken = self.models if taken is None else taken
         return Model(Mesh(model.mesh.vertices.copy(), model.mesh.triangles.copy()),
-                     load_unit=model.load_unit, hidden=model.hidden, name=naming.copy_name(model.name, taken),
-                     wireframe=model.wireframe)
+                     load_unit=model.load_unit, name=naming.copy_name(model.name, taken), **model.look)
 
     def export_stl(self, path: FilePath, binary: bool = True, unit: Optional[UnitName] = None) -> None:
         """Write the selected models to one STL file.
