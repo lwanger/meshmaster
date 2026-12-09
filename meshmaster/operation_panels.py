@@ -322,12 +322,14 @@ class BooleanPanel(_Panel):
         self.rule_label.setWordWrap(True)
         self.layout_.addWidget(self.rule_label)
 
-        # Which selected model's color and opacity the result takes. The first item follows the default: the
-        # base of a subtraction (the piece kept), otherwise the first selected model.
+        # Which selected model's color and opacity the result takes. Until one is picked it follows the default:
+        # the base of a subtraction (the piece kept), otherwise the first selected model.
         self.color_label = QLabel("Color from")
         self.color_combo = QComboBox()
         self.color_combo.setMinimumWidth(140)
         self.color_combo.setToolTip("The result takes the color and opacity of this model")
+        self._color_picked = None  # the model the person picked in the list; None: follow the default
+        self.color_combo.activated.connect(lambda index: setattr(self, "_color_picked", self.color_combo.itemData(index)))
         color_row = QHBoxLayout()
         color_row.addWidget(self.color_label)
         color_row.addWidget(self.color_combo, 1)
@@ -364,11 +366,13 @@ class BooleanPanel(_Panel):
         return self.rule_label.text()
 
     def color_model(self):
-        """The model chosen for the result's color, or None for the default."""
+        """The selected model the result takes its color from."""
         return self.color_combo.currentData()
 
     def set_color_model(self, model):
+        """Pick the model the result takes its color from, as choosing it in the list does."""
         index = next(i for i in range(self.color_combo.count()) if self.color_combo.itemData(i) is model)
+        self._color_picked = model
         self.color_combo.setCurrentIndex(index)
 
     def _default_color_model(self):
@@ -379,18 +383,17 @@ class BooleanPanel(_Panel):
         return kept[0] if kept else selection[0]
 
     def _fill_color_choices(self):
-        """The default (named after the model it is now), then each selected model."""
-        previous = self.color_model()
-        default = self._default_color_model()
+        """Each selected model, with the one picked chosen, or else the default (which follows the base)."""
+        selection = list(self.project.selection)
+        if not any(self._color_picked is m for m in selection):
+            self._color_picked = None  # the picked model left the selection: back to the default
+        chosen = self._color_picked or self._default_color_model()
         self.color_combo.blockSignals(True)
         self.color_combo.clear()
-        self.color_combo.addItem(f"Default ({default.name})" if default is not None else "Default", None)
-        for model in self.project.selection:
+        for model in selection:
             self.color_combo.addItem(model.name, model)
-        if previous is not None:
-            for i in range(1, self.color_combo.count()):
-                if self.color_combo.itemData(i) is previous:
-                    self.color_combo.setCurrentIndex(i)
+            if model is chosen:
+                self.color_combo.setCurrentIndex(self.color_combo.count() - 1)
         self.color_combo.blockSignals(False)
 
     def subtract_roles(self):

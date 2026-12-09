@@ -416,15 +416,24 @@ def test_boolean_color_from_must_be_selected():
         project.boolean("union", color_from="C")
 
 
-def test_the_panel_lists_a_default_then_each_selected_model(qapp, project):
+def test_the_panel_lists_each_selected_model_once_with_the_default_chosen(qapp, project):
     project.select(["Block", "Ball"])
     panel = _panel(project)
     labels = [panel.color_combo.itemText(i) for i in range(panel.color_combo.count())]
-    assert labels == ["Default (Block)", "Block", "Ball"]
-    assert panel.color_model() is None
+    assert labels == ["Block", "Ball"]
+    assert panel.color_model() is project.get("Block")
     panel.set_operation("difference")
     panel.set_base(project.get("Ball"))
-    assert panel.color_combo.itemText(0) == "Default (Ball)"
+    assert panel.color_model() is project.get("Ball")  # the default follows the kept piece
+
+
+def test_a_picked_model_stays_chosen_when_the_base_changes(qapp, project):
+    project.select(["Block", "Ball"])
+    panel = _panel(project)
+    panel.set_operation("difference")
+    panel.set_color_model(project.get("Block"))
+    panel.set_base(project.get("Ball"))
+    assert panel.color_model() is project.get("Block")
 
 
 def test_the_panel_applies_the_chosen_color(qapp):
