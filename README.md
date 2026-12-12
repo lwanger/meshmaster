@@ -33,15 +33,94 @@ Note: Claude code was used extensively for coding the project.
   chat app through an MCP server. See [Working with AI](#working-with-ai).
 - **Units.** Each project has a unit (millimeter, centimeter or inch).
 
-## Running it
+## Installing it
 
-You need [uv](https://docs.astral.sh/uv/) and Python 3.14 (uv can install it for you). From the MeshMaster folder, run:
+MeshMaster needs three things: **uv**, **Python 3.14**, and the **MeshMaster code**. You do not need to install
+Python yourself: uv fetches the right version the first time you run MeshMaster. These steps work on a Windows
+computer that has none of them yet.
+
+### 1. Install uv
+
+[uv](https://docs.astral.sh/uv/) is a small tool that installs Python and the libraries MeshMaster uses, and starts
+the program.
+
+**Windows.** Open **PowerShell** (press the Windows key, type `powershell`, press Enter) and paste this line:
+
+```powershell
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
+```
+
+Or, if you have winget: `winget install --id=astral-sh.uv -e`.
+
+**macOS or Linux.** In a terminal, run:
+
+```
+curl -LsSf https://astral.sh/uv/install.sh | sh
+```
+
+Then **close the PowerShell or terminal window and open a new one**, so it can find uv. Check that it worked:
+
+```
+uv --version
+```
+
+If that says `uv` is not recognized, sign out of Windows and back in, or see the
+[uv installation guide](https://docs.astral.sh/uv/getting-started/installation/).
+
+### 2. Get the MeshMaster code
+
+Pick one:
+
+- **Download a ZIP (no git needed).** Go to https://github.com/lwanger/meshmaster, click the green **Code** button,
+  then **Download ZIP**. Right-click the downloaded file, choose **Extract All...**, and put the folder somewhere easy
+  to find, such as `Documents\meshmaster`. (The extracted folder may be called `meshmaster-master`; that is fine.)
+- **Clone it with git.** If you have [git](https://git-scm.com/downloads), run:
+
+  ```
+  git clone https://github.com/lwanger/meshmaster.git
+  ```
+
+  Later, `git pull` in that folder gets the newest version. With the ZIP, download it again instead.
+
+### 3. Go to the MeshMaster folder
+
+In PowerShell or a terminal, change to the folder that holds `pyproject.toml` and `README.md`. For example:
+
+```powershell
+cd $HOME\Documents\meshmaster
+```
+
+Tip: in Windows File Explorer, open the folder, click in the address bar, type `powershell` and press Enter. That
+opens PowerShell already in the folder.
+
+### 4. Run it
 
 ```
 uv run meshmaster
 ```
 
-The first run downloads the dependencies, which takes a minute. After that it starts straight away.
+The first run takes a few minutes: uv downloads Python 3.14 and the libraries MeshMaster needs (several hundred MB).
+After that it starts straight away. Leave the PowerShell window open while you use MeshMaster; closing it closes the
+program.
+
+To start MeshMaster another day, repeat steps 3 and 4.
+
+### If something goes wrong
+
+- **`uv` is not recognized.** Open a new PowerShell window after installing uv (step 1).
+- **`No pyproject.toml found` or `Failed to spawn: meshmaster`.** You are not in the MeshMaster folder. Run `dir` and
+  check that you see `pyproject.toml`; if not, `cd` into the folder that has it (with the ZIP, it can be one level
+  further in).
+- **`Access is denied` while uv installs.** Close any MeshMaster windows that are still open and try again. If the
+  folder is inside OneDrive, moving it to a folder that is not synced (such as `C:\meshmaster`) can help.
+
+## Running it
+
+From the MeshMaster folder, run:
+
+```
+uv run meshmaster
+```
 
 Other ways to start it:
 
