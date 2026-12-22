@@ -43,3 +43,4 @@
 - Checked on a bar and a cylinder bent 60 degrees: push or pull and a fillet or chamfer on the rim still work, but on the cylinder they are slow (a fillet took 10 seconds), and a pick on a bent side takes only a narrow strip of it. Shape first, then bend.
 - Sides are cut wherever they would turn more than 3 degrees (`STEP` in `reshape.py`).
 - To decide after trying it: whether adding triangles stays, whether it is on to begin with, and how it should look for children (ticket 69).
+- A later idea, from using the script calls on a sleeve: place a bent shape by its two ends (say where each end should go), since turning it afterward so that both ends met the rest of the model took a rotation worked out by hand.
