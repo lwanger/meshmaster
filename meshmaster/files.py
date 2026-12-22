@@ -14,6 +14,7 @@ from smlibpy import Mesh
 
 from meshmaster import solids
 from meshmaster.model import Group, Model, Plane, SavedView
+from meshmaster.photos import Photo
 
 # Written into every project file; a file with a higher number is from a newer MeshMaster.
 # 1: one JSON text file (MeshMaster 0.1). 2: a zip of project.json and one geometry file per model.
@@ -56,6 +57,10 @@ def _fill(project, data, archive, name):
         project.selection = [project.models[i] for i in data["selection"]]
         project.scripts = data.get("scripts", {})
         project.planes = [plane_from_file(p, i) for i, p in enumerate(data.get("planes", []))]
+        for plane, entry in zip(project.planes, data.get("planes", [])):
+            if entry.get("photo"):  # older files have none
+                plane.photo = _photo_from(entry["photo"], archive)
+                plane.locked = bool(entry["photo"].get("locked", False))
         project.views = [_view_from(v) for v in data.get("views", [])]
         project.camera = _view_from({"name": "", **data["camera"]}) if "camera" in data else None
     except ProjectFileError:
@@ -74,6 +79,8 @@ def write(path, project):
               for g in project.groups]
     files = {f"models/{i + 1}.npz": model for i, model in enumerate(project.models)}
     exact = {f"models/{i + 1}.npz": solids.known(m.mesh) for i, m in enumerate(project.models)}
+    photos = {f"photos/{i + 1}{_photo_suffix(p.photo)}": p for i, p in enumerate(project.planes) if p.photo is not None}
+    photo_file = {id(plane): file for file, plane in photos.items()}
     data = {"format": FILE_FORMAT, "app": f"MeshMaster {_app_version()}", "unit": project.unit,
             "models": [{"file": file, "name": m.name, "load_unit": m.load_unit, "hidden": m.hidden,
                         "wireframe": m.wireframe,
@@ -84,7 +91,9 @@ def write(path, project):
             "selection": selection,
             "scripts": project.scripts, "groups": groups, "transform_groups": project.transform_groups,
             "planes": [{"origin": [float(v) for v in p.origin], "normal": [float(v) for v in p.normal],
-                        "name": p.base, "renamed": p.renamed, "hidden": p.hidden, "section": p.section} for p in project.planes],
+                        "name": p.base, "renamed": p.renamed, "hidden": p.hidden, "section": p.section,
+                        **({"photo": _photo_data(p, photo_file[id(p)])} if p.photo is not None else {})}
+                       for p in project.planes],
             "views": [_view_data(v) for v in project.views]}
     if project.camera is not None:  # the view on screen when saved, to open as it was left
         data["camera"] = {k: v for k, v in _view_data(project.camera).items() if k != "name"}
@@ -94,6 +103,8 @@ def write(path, project):
             _write_entry(archive, file, _geometry_bytes(model))
             if exact[file] is not None:  # the exact shape, as OpenCASCADE BREP text (the same text every time)
                 _write_entry(archive, file[:-4] + ".brep", smlibpy.to_brep(exact[file].part))
+        for file, plane in photos.items():
+            _write_entry(archive, file, plane.photo.data)
 
 
 def _why_not_a_project(path, name):
@@ -152,6 +163,23 @@ def plane_from_file(data, index):
         plane = Plane(data["axis"], data["offset"], name, hidden, renamed)
     plane.section = data.get("section", "off") if data.get("section") in ("off", "front", "back") else "off"
     return plane
+
+
+def _photo_suffix(photo):
+    return ".png" if photo.data.startswith(b"\x89PNG") else ".jpg"
+
+
+def _photo_data(plane, file):
+    photo = plane.photo
+    return {"file": file, "pixels": list(photo.pixels), "across": [float(v) for v in photo.across],
+            "up": [float(v) for v in photo.up], "width": float(photo.width), "opacity": photo.opacity,
+            "locked": plane.locked}
+
+
+def _photo_from(data, archive):
+    return Photo(archive.read(data["file"]), tuple(int(v) for v in data["pixels"]),
+                 tuple(float(v) for v in data["across"]), tuple(float(v) for v in data["up"]), float(data["width"]),
+                 float(data.get("opacity", 1.0)))
 
 
 def _view_data(view):

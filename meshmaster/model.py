@@ -117,6 +117,10 @@ class Plane:
         # Section view: "off", or the side of the plane that is hidden in the 3D view, "front" (the side the
         # normal points to) or "back". Display state only; nothing is cut.
         self.section = "off"
+        # A photos.Photo shown on the plane, its middle at the origin, or None. A locked one is not picked by a
+        # click in the 3D view, and stays where it is when what is selected with it is moved.
+        self.photo = None
+        self.locked = False
 
     @property
     def name(self):
@@ -160,8 +164,15 @@ class Plane:
     def __str__(self):
         return self.name
 
+    @property
+    def extent_points(self):
+        """The points that say how much room the plane takes: its photo's corners, or just its origin."""
+        return self.origin[None, :] if self.photo is None else self.photo.corners(self.origin)
+
     def copy(self, name, hidden=None):
-        return Plane.at(self.origin.copy(), self.normal.copy(), name, self.hidden if hidden is None else hidden)
+        copy = Plane.at(self.origin.copy(), self.normal.copy(), name, self.hidden if hidden is None else hidden)
+        copy.photo = self.photo
+        return copy
 
 
 class Group:

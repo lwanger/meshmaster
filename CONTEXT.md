@@ -20,6 +20,10 @@ _Avoid_: Assembly, folder, layer
 A flat reference surface stored in a **Project**, used to split and mirror **Models** and to measure against. It can be across X, Y or Z at an offset, moved, turned, or placed parallel to a **Face** or another plane.
 _Avoid_: Cut plane, split plane
 
+**Photo**:
+A picture on a **Plane**, shown as a backdrop to model against. It has a size, a turn and an opacity, keeps its proportions, and can be locked so that it is not moved by accident. Its middle is the plane's origin, so moving the plane moves the photo. It is saved in the **Project** file and never exported.
+_Avoid_: Decal, reference image, texture
+
 **Face**:
 A face of a **Model**, picked as one: the connected triangles that lie in one plane, or, once the model has been shaped, a face of its **Solid** (a rounded edge is one face; half of a split face is a face). Picked to measure, to place a **Plane** parallel to it, or to push or pull.
 _Avoid_: Polygon, facet

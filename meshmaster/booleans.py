@@ -1,8 +1,14 @@
 """Runs the kernel's booleans. It has no Qt and no Project, so a worker process can import it cheaply.
 
 The kernel cannot be interrupted, so the worker runs in its own process. Canceling terminates that process.
+Two things use one: the window's Boolean tool (BooleanWorker), and Booleans in scripts (combine_stoppable), which
+must end when the script's time is up or the person presses Stop.
 """
+import contextlib
 import multiprocessing
+import os
+import sys
+import types
 from functools import reduce
 
 import numpy as np
@@ -62,18 +68,102 @@ def _on_solids(operation, base, cutters):
     return result.mesh(angle=_ANGLE)
 
 
-def _work(connection, operation, base_arrays, cutter_arrays):
+def _arrays(meshes):
+    return [(np.asarray(m.vertices), np.asarray(m.triangles)) for m in meshes]
+
+
+def _answer(operation, base_arrays, cutter_arrays):
+    """What a worker process sends back: ("ok", vertices, triangles) or ("error", message)."""
     try:
         base = [Mesh(v, t) for v, t in base_arrays]
         cutters = [Mesh(v, t) for v, t in cutter_arrays]
         result = combine(operation, base, cutters)
-        connection.send(("ok", np.asarray(result.vertices), np.asarray(result.triangles)))
+        return "ok", np.asarray(result.vertices), np.asarray(result.triangles)
     except ValueError as error:
-        connection.send(("error", str(error)))
+        return "error", str(error)
     except Exception as error:  # anything unexpected should still come back as a message
-        connection.send(("error", f"The boolean failed: {error}"))
+        return "error", f"The boolean failed: {error}"
+
+
+def _work(connection, operation, base_arrays, cutter_arrays):
+    try:
+        connection.send(_answer(operation, base_arrays, cutter_arrays))
     finally:
         connection.close()
+
+
+# ---- Booleans in scripts --------------------------------------------------------------------
+
+HELPER_IDLE_SECONDS = 600  # the helper process ends itself when it has had nothing to do for this long
+_CHECK_EVERY = 0.02  # seconds between looks at the time limit and the Stop button
+
+_helper = None  # (process, connection) of the process that does scripts' Booleans, once one has been needed
+
+
+def _serve(connection):
+    """The helper process: do each Boolean that is sent, until told to go or left alone."""
+    with contextlib.suppress(OSError):
+        os.dup2(2, 1)  # nothing here may write into the output of the program that started it (the MCP server's)
+    with contextlib.suppress(EOFError, OSError):
+        while connection.poll(HELPER_IDLE_SECONDS):
+            connection.send(_answer(*connection.recv()))
+
+
+def _start_helper():
+    """Start the helper. It is kept for the next Boolean, since loading the kernel takes about a second."""
+    context = multiprocessing.get_context("spawn")
+    connection, child = context.Pipe()
+    process = context.Process(target=_serve, args=(child,), daemon=True, name="meshmaster boolean")
+    # A spawned process first loads the program that started it again. The helper needs only this module, and a
+    # person's own .py file must not run a second time, so it is shown an empty program.
+    main = sys.modules["__main__"]
+    sys.modules["__main__"] = types.ModuleType("__main__")
+    try:
+        process.start()
+    finally:
+        sys.modules["__main__"] = main
+    child.close()
+    return process, connection
+
+
+def stop_helper():
+    """End the helper process, whatever it is doing. The next Boolean in a script starts another."""
+    global _helper
+    if _helper is None:
+        return
+    process, connection = _helper
+    _helper = None
+    connection.close()
+    process.terminate()
+    process.join(timeout=5)
+
+
+def combine_stoppable(operation, base, cutters, check):
+    """Like combine, but in the helper process, calling `check` again and again while it works. When `check` raises,
+    the work is ended at once and the error goes on up."""
+    global _helper
+    if _helper is not None and not _helper[0].is_alive():
+        stop_helper()  # it was idle for long and went away
+    if _helper is None:
+        _helper = _start_helper()
+    process, connection = _helper
+    done = False
+    try:
+        connection.send((operation, _arrays(base), _arrays(cutters)))
+        while not connection.poll(_CHECK_EVERY):
+            check()
+        outcome = connection.recv()
+        done = True
+    except (EOFError, OSError) as error:  # the process is gone: the kernel itself failed
+        process.join(timeout=2)
+        raise ValueError("The boolean stopped unexpectedly (worker exit code "
+                         f"{process.exitcode}).") from error
+    finally:
+        if not done:
+            stop_helper()
+    if outcome[0] == "error":
+        raise ValueError(outcome[1])
+    return Mesh(outcome[1], outcome[2])
 
 
 class BooleanWorker:
@@ -89,10 +179,8 @@ class BooleanWorker:
     def start(self):
         context = multiprocessing.get_context("spawn")
         parent, child = context.Pipe(duplex=False)
-        base = [(np.asarray(m.vertices), np.asarray(m.triangles)) for m in self._plan.base]
-        cutters = [(np.asarray(m.vertices), np.asarray(m.triangles)) for m in self._plan.cutters]
-        self._process = context.Process(target=_work, args=(child, self._plan.operation, base, cutters),
-                                        daemon=True)
+        self._process = context.Process(target=_work, daemon=True, args=(
+            child, self._plan.operation, _arrays(self._plan.base), _arrays(self._plan.cutters)))
         self._connection = parent
         self._process.start()
         child.close()

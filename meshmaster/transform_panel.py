@@ -365,12 +365,15 @@ class TransformPanel(QWidget):
 
     def update_enabled(self):
         planes = bool(self.project.plane_selection)
-        # Planes can be moved and rotated, not scaled.
-        self._radios["scale"].setEnabled(not planes)
-        can_scale = self.mode() != "scale" or not planes
-        self.apply_button.setEnabled((bool(self.project.selection) or planes) and can_scale)
-        self.status.setText("" if can_scale else "Planes cannot be scaled. Select models only.")
-        has_something = bool(self.project.selection) or planes
+        # Planes can be moved and rotated, not scaled, unless they hold photos. A locked photo stays put.
+        scalable = not planes or self.project.can_scale()
+        self._radios["scale"].setEnabled(scalable)
+        can_scale = self.mode() != "scale" or scalable
+        has_something = bool(self.project.selection or self.project.movable_planes())
+        self.apply_button.setEnabled(has_something and can_scale)
+        locked = planes and not has_something
+        self.status.setText("The photo is locked. Unlock it in the Photo tool to change it." if locked else
+                            "" if can_scale else "Planes cannot be scaled. Select models only.")
         for button in self.quarter_turns.values():
             button.setEnabled(has_something)
         for edit in self.position_fields:

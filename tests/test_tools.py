@@ -19,14 +19,14 @@ def window(make_window):
 
 
 def test_the_rail_offers_every_tool_in_order():
-    assert NAMES == ["select", "move", "rotate", "scale", "add_shape", "add_plane", "add_text", "boolean", "mirror",
+    assert NAMES == ["select", "move", "rotate", "scale", "add_shape", "add_plane", "add_text", "add_photo", "boolean", "mirror",
                      "array", "split_face", "push_pull", "chamfer", "split", "reduce", "measure", "script"]
 
 
 def test_the_rail_is_in_groups_with_the_assistant_after_add_text(window):
     from meshmaster.tools import RAIL_GROUPS
     assert RAIL_GROUPS == (("select", "move", "rotate", "scale"),
-                           ("add_shape", "add_plane", "add_text", "assistant"),
+                           ("add_shape", "add_plane", "add_text", "assistant", "add_photo"),
                            ("boolean", "mirror", "array"),
                            ("split_face", "push_pull", "chamfer"),
                            ("split", "reduce", "measure", "script"))

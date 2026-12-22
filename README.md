@@ -20,6 +20,8 @@ Note: Claude code was used extensively for coding the project.
 
 - **Shapes and planes.** Add boxes, spheres, cylinders, cones and pyramids, or cutting planes across X, Y and Z or
   parallel to a face.
+- **Photos to work from.** Put a photo behind your model, see through it, lock it in place, and set its size by
+  clicking two points a known distance apart.
 - **Editing.** Move, rotate and scale models by dragging handles or typing exact values. Push or pull faces, chamfer
   or fillet edges, and split a face along two points.
 - **Combining.** Boolean union, difference and intersection of models; split models with a plane; mirror across a
@@ -233,8 +235,8 @@ A script that runs longer than 30 seconds is stopped and changes nothing (the `s
 off), and calls that would make an enormous amount, such as an array of thousands of copies, are refused.
 
 **These measures are not bulletproof.** They stop ordinary mistakes and casual misuse, but they have not been proven
-against a determined attacker. The time limit cannot interrupt one long call into the mesh kernel, and a script can
-still use up your computer's memory.
+against a determined attacker. The time limit can end a Boolean but not every long call into the mesh kernel (a fillet
+runs to its end first), and a script can still use up your computer's memory.
 
 - Only open projects and run scripts from people you trust. A `.meshmaster` project can contain scripts.
 - Read what an assistant did before you rely on it (turn on **Show details** in the panel), and keep files you care

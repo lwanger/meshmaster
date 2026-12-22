@@ -16,6 +16,7 @@ from meshmaster import colors, geometry, settings, solids, theme
 from meshmaster.faces import flat_face
 from meshmaster.measure import face_item
 from meshmaster.model import SavedView
+from meshmaster.render import photo_surface
 
 # New code should read theme.current; these names stay for existing imports.
 DEFAULT_COLOR = theme.LIGHT.model
@@ -147,6 +148,8 @@ class Viewport(QtInteractor):
     split_point_picked = Signal(object, object, str)  # (model, point, "corner" or "edge"): Split a face tool
     split_point_missed = Signal()  # a click in the Split a face tool with no corner or edge near it
     SNAP_PIXELS = 12  # how near a corner or an edge a click must be to give a point to split a face at
+    photo_point_picked = Signal(object)  # a point on the photo being resized by two points
+    photo_point_missed = Signal()  # a click beside that photo
     pick_filter_changed = Signal(str)
     pivot_picked = Signal(object, str)  # (point, what it is), from a click while waiting_for_pivot
     # What a plain click picks. "any": the model or plane in front, and Shift-click picks a face, as always.
@@ -174,6 +177,8 @@ class Viewport(QtInteractor):
         self.waiting_for_pivot = False  # set while Picked point waits: the next click gives the pivot
         self.click_picks_edges = False  # set by the Chamfer or fillet tool: a click picks an edge of a solid
         self.click_picks_split_points = False  # set by the Split a face tool: a click gives a point on an outline
+        self.click_picks_photo_points = None  # set by the Photo tool: the plane whose photo a click gives a point on
+        self._photo_point_actors = []
         self._split_actor = None
         self._split_count = 0
         self._array_actors = []  # the copies an array would make, in wireframe (see show_array_preview)
@@ -396,6 +401,37 @@ class Viewport(QtInteractor):
                 actors.append(self._lines([np.asarray(points, dtype=float)], theme.current.selected, 3))
             self._split_actor = actors
         self.render()
+
+    def photo_point_at(self, x, y, plane):
+        """Where a click at widget pixel (x, y) falls on a plane's photo, whatever is in front of it, or None when it
+        is beside the photo."""
+        start, direction = self.ray(x, y)
+        slant = float(direction @ plane.normal)
+        if abs(slant) < 1e-9:
+            return None
+        point = start + float((plane.origin - start) @ plane.normal) / slant * direction
+        photo, offset = plane.photo, point - plane.origin
+        inside = (abs(offset @ np.asarray(photo.across)) <= photo.width / 2
+                  and abs(offset @ np.asarray(photo.up)) <= photo.height / 2)
+        return point if inside else None
+
+    def show_photo_points(self, points):
+        """Dots on the points picked on a photo, and the line between two of them."""
+        for actor in self._photo_point_actors:
+            self._overlay.RemoveActor(actor)
+        self._photo_point_actors = []
+        if points:
+            self._photo_point_actors.append(self._dots(points, theme.current.selected, 12))
+        if len(points) == 2:
+            self._photo_point_actors.append(self._lines([points], theme.current.selected, 3))
+        self.render()
+
+    def preview_photo_opacity(self, plane, opacity):
+        """Show a photo at another opacity while its slider is dragged. The project is not changed."""
+        actor = self._plane_actors.get(id(plane))
+        if actor is not None and plane.photo is not None:
+            actor.GetProperty().SetOpacity(opacity)
+            self.render()
 
     def show_array_preview(self, models, layout):
         """Wireframe copies of the models where an array would put them, and its axis, from a layout made by
@@ -676,6 +712,13 @@ class Viewport(QtInteractor):
             if found is not None:
                 self.pivot_picked.emit(*found)
             return
+        if self.click_picks_photo_points is not None:
+            point = self.photo_point_at(x, y, self.click_picks_photo_points)
+            if point is None:
+                self.photo_point_missed.emit()
+            else:
+                self.photo_point_picked.emit(point)
+            return
         if self.click_picks_split_points:
             found = self.split_point_at(x, y)
             if found is None:
@@ -744,10 +787,11 @@ class Viewport(QtInteractor):
 
     def pick_at(self, x, y, only=None):
         """What is drawn under the point (Qt widget coordinates): ("plane", plane), ("model", model) or
-        (None, None). With `only` ("model" or "plane") the other kind is looked through."""
+        (None, None). With `only` ("model" or "plane") the other kind is looked through; a locked photo always is."""
         actors = []
         if only in (None, "plane"):
-            actors += [("plane", key, actor) for key, actor in self._plane_actors.items()]
+            actors += [("plane", key, actor) for key, actor in self._plane_actors.items()
+                       if not self._planes[key].locked]
         if only in (None, "model"):
             actors += [("model", key, actor) for key, actor in self._actors.items()]
         hit = self._cast(x, y, actors)
@@ -1359,7 +1403,7 @@ class Viewport(QtInteractor):
         project = self.gizmo.project
         with self.batch():
             actors = [self._actors.get(id(model)) for model in project.transform_targets()]
-            actors += [self._plane_actors.get(id(plane)) for plane in project.plane_selection]
+            actors += [self._plane_actors.get(id(plane)) for plane in project.movable_planes()]
             self._dragged = [actor for actor in actors if actor is not None]
             for actor in self._dragged:
                 actor.SetUserMatrix(matrix)
@@ -1402,7 +1446,10 @@ class Viewport(QtInteractor):
 
     @staticmethod
     def _plane_frame(plane, models):
-        """The square's center on the plane, its size, and its normal, from the models' extent."""
+        """The square's center on the plane, its size, and its normal, from the models' extent; for a photo, its
+        own middle and longer side."""
+        if plane.photo is not None:
+            return plane.origin, max(plane.photo.width, plane.photo.height), plane.normal
         points = np.vstack([m.mesh.vertices for m in models]) if models else np.zeros((1, 3))
         low, high = points.min(axis=0), points.max(axis=0)
         center = (low + high) / 2
@@ -1413,6 +1460,8 @@ class Viewport(QtInteractor):
 
     @staticmethod
     def _plane_corners(plane, models):
+        if plane.photo is not None:
+            return list(plane.extent_points)
         origin, size, normal = Viewport._plane_frame(plane, models)
         helper = np.array([1.0, 0.0, 0.0]) if abs(normal[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
         u = np.cross(normal, helper)
@@ -1426,7 +1475,17 @@ class Viewport(QtInteractor):
         return self._plane_frame(plane, models)[0]
 
     def _add_plane(self, plane, models, color):
-        """A translucent square through the plane, sized to the models so it can be seen beside them."""
+        """A translucent square through the plane, sized to the models so it can be seen beside them; or, for a
+        plane with a photo, the photo, outlined in the plane's color when it is selected."""
+        if plane.photo is not None:
+            surface, texture = photo_surface(plane)
+            actor = self.add_mesh(surface, texture=texture, opacity=plane.photo.opacity, lighting=False,
+                                  reset_camera=False, render=False)
+            if color == theme.current.plane_selected:
+                actor.GetProperty().SetEdgeVisibility(True)
+                actor.GetProperty().SetEdgeColor(*_hex_to_rgb(color))
+                actor.GetProperty().SetLineWidth(3)
+            return actor
         origin, size, normal = self._plane_frame(plane, models)
         square = pv.Plane(center=origin, direction=normal, i_size=size, j_size=size)
         return self.add_mesh(square, color=color, opacity=0.25, show_edges=False, reset_camera=False, render=False)

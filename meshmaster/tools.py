@@ -29,6 +29,7 @@ TOOLS = (
     Tool("add_plane", "Add plane", None, "A plane across X, Y or Z, or parallel to a selected face or plane."),
     Tool("add_text", "Add text", None, "Type the text, choose a font and a size. The letters are a solid model: "
          "join it to raise the text, cut it to sink the text in."),
+    Tool("add_photo", "Photo", None, "Put a photo behind your model to work from."),
     Tool("boolean", "Boolean", None, "Select two or more models to combine."),
     Tool("mirror", "Mirror", None, "Select one plane and the models to mirror across it."),
     Tool("array", "Array", None, "Select the models to copy."),
@@ -48,7 +49,7 @@ TOOLS = (
 # How the rail groups its buttons, top to bottom, with a line between groups. "assistant" is not a tool with a page of
 # its own: its button opens the Assistant panel.
 RAIL_GROUPS = (("select", "move", "rotate", "scale"),
-               ("add_shape", "add_plane", "add_text", "assistant"),
+               ("add_shape", "add_plane", "add_text", "assistant", "add_photo"),
                ("boolean", "mirror", "array"),
                ("split_face", "push_pull", "chamfer"),
                ("split", "reduce", "measure", "script"))
@@ -125,6 +126,12 @@ def _add_text(p):
 
 def _add_plane(p):
     _poly(p, (3, 16), (9, 7), (21, 7), (15, 16), closed=True)
+
+
+def _add_photo(p):
+    p.drawRoundedRect(QRectF(3, 5, 18, 14), 1.5, 1.5)  # a framed picture: hills under a sun
+    _poly(p, (3, 16), (9, 10), (13, 14), (16, 12), (21, 16.5))
+    p.drawEllipse(QRectF(14.5, 7.5, 2.6, 2.6))
 
 
 def _boolean(p):
@@ -216,7 +223,7 @@ def _script(p):
 _DRAW = {"select": _select, "move": _move, "rotate": _rotate, "scale": _scale, "push_pull": _push_pull,
          "chamfer": _chamfer, "split_face": _split_face,
          "add_shape": _add_shape, "add_text": _add_text,
-         "add_plane": _add_plane, "boolean": _boolean, "split": _split, "mirror": _mirror, "array": _array,
+         "add_plane": _add_plane, "add_photo": _add_photo, "boolean": _boolean, "split": _split, "mirror": _mirror, "array": _array,
          "reduce": _reduce,
          "measure": _measure, "script": _script, "assistant": _assistant}
 

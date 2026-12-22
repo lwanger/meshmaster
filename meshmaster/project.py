@@ -1,6 +1,7 @@
 import contextlib
 import io
 import re
+from dataclasses import replace
 from pathlib import Path
 from typing import Literal, Optional, Sequence, Union
 
@@ -10,9 +11,10 @@ from smlibpy import KernelError, Mesh, ModelingError, export_stl, import_stl
 
 from meshmaster import sandbox
 from meshmaster.api_types import (About, Axis, Color, Count3, Direction, GroupOrName, Item, Items, ModelOrName, Side, Models, Path as FilePath,
-                                  PlaneOrName, Point)
-from meshmaster import colors, faces, files, geometry, lettering, joints as joinery, lookup, naming, settings, shapes, solids
-from meshmaster.booleans import combine
+                                  PlaneOrName, Point, View)
+from meshmaster import (colors, faces, files, geometry, lettering, joints as joinery, lookup, naming, photos, settings,
+                        shapes, solids)
+from meshmaster.booleans import combine, combine_stoppable
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
 from meshmaster.files import FILE_FORMAT, ProjectFileError  # noqa: F401  (imported from here elsewhere)
 from meshmaster.measure import Measurement, face_item, face_middle, measure, plane_item
@@ -685,10 +687,25 @@ class Project:
             wanted.update(id(m) for m in (group.members if group else [model]))
         return [m for m in self.models if id(m) in wanted]
 
+    def movable_planes(self):
+        """The selected planes a transform acts on: all but the locked photos."""
+        return [p for p in self.plane_selection if not p.locked]
+
+    def can_scale(self):
+        """Whether the selection can be scaled: planes cannot, unless they hold photos. (With a photo in it, only by
+        one factor for all axes.)"""
+        planes = self.movable_planes()
+        return bool(self.selection or planes) and all(p.photo is not None for p in planes)
+
+    def _extent_points(self):
+        """Points around everything a transform acts on; around the locked photos if nothing else is selected."""
+        points = [m.mesh.vertices for m in self._targets()]
+        points += [p.extent_points for p in self.movable_planes()]
+        return points or [p.extent_points for p in self.plane_selection]
+
     def _selection_center(self):
         """The middle of the selected models and planes together."""
-        points = [m.mesh.vertices for m in self._targets()]
-        points += [np.asarray(p.origin, dtype=float)[None, :] for p in self.plane_selection]
+        points = self._extent_points()
         if not points:
             raise ValueError("nothing selected to transform")
         pts = np.vstack(points)
@@ -717,6 +734,7 @@ class Project:
             "plane_hidden": [(p, p.hidden) for p in self.planes],
             "plane_names": [(p, p.base, p.renamed) for p in self.planes],
             "plane_geometry": [(p, p.origin.copy(), p.normal.copy()) for p in self.planes],
+            "photos": [(p, p.photo, p.locked) for p in self.planes],
         }
 
     def _restore(self, snap):
@@ -741,6 +759,8 @@ class Project:
             plane.base, plane.renamed = base, renamed
         for plane, origin, normal in snap["plane_geometry"]:
             plane.origin, plane.normal = origin.copy(), normal.copy()
+        for plane, photo, locked in snap["photos"]:
+            plane.photo, plane.locked = photo, locked
         if "picked" in snap:
             self.selected.replace(snap["picked"])  # meshes are back as they were, so faces and edges fit again
         self.plane_selection = [p for p in self.plane_selection if any(p is q for q in self.planes)]
@@ -781,6 +801,11 @@ class Project:
         """Apply a 4 x 4 matrix (see geometry.py) to the selected models and planes, as one undo step."""
         if not self.selection and not self.plane_selection:
             raise ValueError("nothing selected to transform")
+        planes = self.movable_planes()
+        if not self.selection and not planes:
+            raise ValueError("The photo is locked. Unlock it to move, turn or resize it.")
+        if any(p.photo is not None for p in planes) and not geometry.is_similarity(matrix):
+            raise ValueError("A photo keeps its proportions: scale it by the same factor in every direction.")
         before = self._snapshot()
         flips = geometry.reflects(matrix)
         for model in self._targets():
@@ -789,7 +814,9 @@ class Project:
             triangles = old.triangles[:, [0, 2, 1]] if flips else old.triangles
             model.mesh = Mesh(geometry.apply(matrix, old.vertices), triangles)
             self.last_moves[id(model)] = (old, model.mesh, matrix)
-        for plane in self.plane_selection:
+        for plane in planes:
+            if plane.photo is not None:
+                plane.photo = plane.photo.moved(matrix)
             origin = geometry.apply(matrix, plane.origin[None, :])[0]
             tip = geometry.apply(matrix, (plane.origin + plane.normal)[None, :])[0]
             normal = tip - origin
@@ -822,8 +849,7 @@ class Project:
         Raises:
             ValueError: when nothing is selected.
         """
-        points = [m.mesh.vertices for m in self._targets()]
-        points += [np.asarray(p.origin, dtype=float)[None, :] for p in self.plane_selection]
+        points = self._extent_points()
         if not points:
             raise ValueError("nothing selected")
         pts = np.vstack(points)
@@ -836,6 +862,10 @@ class Project:
 
         For a difference, the base is kept and every other selected model is cut away. With no base given, the
         first selected model in project order is the base. The new model is selected.
+
+        In a script, a Boolean that is still working when the script's time is up (30 seconds unless the settings
+        say otherwise), or when Stop is pressed, is ended there, and the script changes nothing. Many models that
+        overlap can take very long in one call: join a few at a time, then join the results.
 
         Args:
             operation: "union", "difference" or "intersection".
@@ -864,8 +894,16 @@ class Project:
         """
         plan = self.plan_boolean(operation, keep_originals=keep_originals, base=base, name=name,
                                  color_from=color_from)
-        result = combine(operation, plan.base, plan.cutters)
+        word = {"union": "joining", "difference": "subtracting with", "intersection": "intersecting"}[operation]
+        result = self._combine(operation, plan.base, plan.cutters, f"{word} {len(plan.models)} models")
         return self.finish_boolean(plan, result.vertices, result.triangles)
+
+    @staticmethod
+    def _combine(operation, base, cutters, doing):
+        """The kernel's Boolean. While a script runs it is done where the time limit and Stop can end it."""
+        if not sandbox.running():
+            return combine(operation, base, cutters)
+        return combine_stoppable(operation, base, cutters, lambda: sandbox.checkpoint(doing))
 
     def plan_boolean(self, operation, keep_originals=False, base=None, name=None, color_from=None):
         """Check a boolean and collect what the kernel needs. Raises ValueError for anything refused up front."""
@@ -998,14 +1036,15 @@ class Project:
                 (0, 0, 0), or a point (x, y, z).
 
         Raises:
-            ValueError: when a plane is selected (planes can only be moved or rotated).
+            ValueError: when a plane without a photo is selected (planes can only be moved or rotated).
+            ValueError: when a photo is selected and the factors are not all the same.
             ValueError: when nothing is selected, or `about` is not a point, "middle" or "origin".
 
         Example:
             project.scale(2)
             project.scale(x=2, z=0.5)
         """
-        if self.plane_selection:
+        if any(p.photo is None for p in self.plane_selection):
             raise ValueError("Planes can only be moved or rotated.")
         if factor is not None:
             f = np.array([factor, factor, factor], dtype=float)
@@ -1369,7 +1408,7 @@ class Project:
         if not self.selection and not self.plane_selection:
             raise ValueError("Select something to resize.")
         if self.plane_selection:
-            raise ValueError("Planes cannot be resized. Select models only.")
+            raise ValueError("Planes cannot be resized. Select models only. (For a photo, use set_photo or scale.)")
         given = {axis: v for axis, v in zip("xyz", (x, y, z)) if v is not None}
         if not given:
             raise ValueError("Give a size along at least one axis.")
@@ -1697,6 +1736,189 @@ class Project:
             raise ValueError("A plane needs a normal.")
         return self._add(naming.named_plane(Plane.at(origin, normal), self.planes), name)
 
+    def add_photo(self, path: FilePath, view: View = "front", plane: Optional[PlaneOrName] = None,
+                  width: Optional[float] = None, height: Optional[float] = None, opacity: float = 1.0,
+                  name: Optional[str] = None) -> Plane:
+        """Show a photo on a plane, as a backdrop to model against.
+
+        A new plane is made for it, just behind the shown models as seen from `view`, unless `plane` is given. The
+        photo stands upright, reads correctly from `view`, is centered on the models and is as tall as they are
+        (100 mm when there are none). Its plane is selected. The middle of the photo is the plane's origin, so
+        `translate`, `move_to`, `rotate` and `scale` with `on=` that plane move, turn and resize the photo; see
+        also `set_photo` and `resize_photo`. The photo is for looking at only: no export carries it, and splitting or
+        mirroring with its plane works as with any other.
+
+        The picture is stored in the project file, so anyone the project is sent to gets the photo too. The place and
+        time a phone writes into its photos are left out.
+
+        Args:
+            path: the picture: a JPEG, PNG, BMP, GIF, TIFF or WebP file.
+            view: the view it is seen from: "front", "back", "left", "right", "top" or "bottom".
+            plane: an existing plane to put it on, or its name; the plane must not be edge-on in `view`. A photo
+                already on it is replaced. None: a new plane.
+            width: how wide the photo is, in the project's unit. Give a width or a height, not both.
+            height: how tall the photo is, in the project's unit.
+            opacity: from 0.0 (invisible) to 1.0 (solid, the default).
+            name: the name of the plane, made unique; None: "Front photo" for a new plane, and so on.
+
+        Returns:
+            The plane that holds the photo.
+
+        Raises:
+            ValueError: when the file is not a picture that can be read, a size is not more than zero, both sizes are
+                given, `view` is not one of the six, or `plane` is edge-on in it.
+
+        Example:
+            side = project.add_photo("horse.jpg", view="right", height=80)
+            project.translate(z=5, on=side)
+            project.set_photo(side, opacity=0.5)
+        """
+        if view not in photos.VIEWS:
+            raise ValueError(f"view must be one of {', '.join(photos.VIEWS)}, not {view!r}")
+        toward = np.asarray(photos.VIEWS[view][0], dtype=float)
+        alpha = colors.opacity(opacity)
+        data, pixels = photos.read(path)
+        shown = [m.mesh.vertices for m in self.models if m.visible and len(m.mesh.vertices)]
+        points = np.vstack(shown) if shown else np.zeros((1, 3))
+        low, high = points.min(axis=0), points.max(axis=0)
+        middle = (low + high) / 2
+        if plane is not None:
+            side = float(np.dot(toward, plane.normal))
+            if abs(side) < 1e-6:
+                raise ValueError(f"{plane.name} is edge-on in the {view} view, so a photo on it could not be seen.")
+            facing = np.asarray(plane.normal, dtype=float) * np.sign(side)
+        else:
+            facing = toward
+        across, up = photos.upright(facing)
+        if width is None and height is None:
+            tall = float(np.ptp(points @ up))
+            height = tall if tall > 1e-9 else 10.0 / UNIT_TO_CM[self.unit]
+        photo = photos.Photo(data, pixels, tuple(across), tuple(up), photos.checked_size(width, height, pixels), alpha)
+        before = self._snapshot()
+        if plane is None:
+            if not shown:
+                middle = up * photo.height / 2 if up[2] else np.zeros(3)  # standing on the ground
+            # A little behind the models, so that nothing pokes through it
+            back = float((points @ toward).min()) - 0.05 * float(np.linalg.norm(high - low))
+            origin = middle + (back - middle @ toward) * toward
+            axis = "xyz"[int(np.argmax(np.abs(toward)))]
+            plane = Plane(axis, 0.0)
+            plane.origin = origin
+            plane.name = naming.unique_name((name or "").strip() or f"{view.capitalize()} photo", self.planes)
+            self.planes.append(plane)
+        else:
+            normal = np.asarray(plane.normal, dtype=float)
+            plane.origin = middle - ((middle - plane.origin) @ normal) * normal  # the same plane, centered
+            plane.locked = False
+            if name and name.strip():
+                plane.name = naming.unique_name(name.strip(), [p for p in self.planes if p is not plane])
+        plane.photo = photo
+        self.select([plane])
+        self._commit(before)
+        return plane
+
+    @staticmethod
+    def _photo_on(plane, change=False):
+        """The photo on a plane; with `change`, refused when it is locked."""
+        if plane.photo is None:
+            raise ValueError(f"{plane.name} has no photo.")
+        if change and plane.locked:
+            raise ValueError("The photo is locked. Unlock it to move, turn or resize it.")
+        return plane.photo
+
+    def set_photo(self, plane: PlaneOrName, width: Optional[float] = None, height: Optional[float] = None,
+                  turn: Optional[float] = None, opacity: Optional[float] = None,
+                  locked: Optional[bool] = None) -> None:
+        """Change the size, turn, opacity or lock of the photo on a plane, as one undo step.
+
+        The middle of the photo stays where it is. Only the settings given are changed.
+
+        Args:
+            plane: the plane that holds the photo, or its name.
+            width: how wide the photo is, in the project's unit; the height follows. Give one of the two.
+            height: how tall the photo is, in the project's unit; the width follows.
+            turn: degrees from upright, counterclockwise as seen from the side the photo reads from.
+            opacity: from 0.0 (invisible) to 1.0 (solid).
+            locked: True to keep the photo where it is: it cannot be moved, turned or resized, and clicks in the 3D
+                view go through it. False to unlock it.
+
+        Raises:
+            ValueError: when the plane has no photo, no setting is given, or a value is not valid.
+            ValueError: when the size or turn of a locked photo is changed without unlocking it.
+
+        Example:
+            project.set_photo("Front photo", height=120, opacity=0.5)
+            project.set_photo("Front photo", locked=True)
+        """
+        if all(v is None for v in (width, height, turn, opacity, locked)):
+            raise ValueError("Say what to change: width, height, turn, opacity or locked.")
+        photo = self._photo_on(plane)
+        moves = not (width is None and height is None and turn is None)
+        if moves and locked is not False:
+            self._photo_on(plane, change=True)
+        if width is not None or height is not None:
+            photo = replace(photo, width=photos.checked_size(width, height, photo.pixels))
+        if turn is not None:
+            if not np.isfinite(turn):
+                raise ValueError("A turn must be a number of degrees.")
+            photo = photo.turned_to(float(turn))
+        if opacity is not None:
+            photo = replace(photo, opacity=colors.opacity(opacity))
+        before = self._snapshot()
+        plane.photo = photo
+        if locked is not None:
+            plane.locked = bool(locked)
+        self._commit(before)
+
+    def resize_photo(self, plane: PlaneOrName, a: Point, b: Point, distance: float) -> None:
+        """Resize the photo on a plane so that two points on it are a known distance apart, as one undo step.
+
+        Point `a` stays where it is. Use it when the real distance between two things in the photo is known.
+
+        Args:
+            plane: the plane that holds the photo, or its name.
+            a: a point (x, y, z) on the photo.
+            b: another point (x, y, z) on the photo.
+            distance: how far apart they should be, in the project's unit.
+
+        Raises:
+            ValueError: when the plane has no photo, or the photo is locked.
+            ValueError: when the points are the same, or `distance` is not more than zero.
+
+        Example:
+            project.resize_photo("Front photo", (0, 0, 10), (0, 0, 60), 75)
+        """
+        self._photo_on(plane, change=True)
+        a, b = np.asarray(a, dtype=float), np.asarray(b, dtype=float)
+        if a.shape != (3,) or b.shape != (3,):
+            raise ValueError("a and b are points: three numbers (x, y, z)")
+        apart = float(np.linalg.norm(b - a))
+        if apart < 1e-9:
+            raise ValueError("Pick two different points on the photo.")
+        if not np.isfinite(distance) or distance <= 0:
+            raise ValueError("The distance must be more than zero.")
+        normal = np.asarray(plane.normal, dtype=float)
+        a = a - ((a - plane.origin) @ normal) * normal  # on the plane, so that the plane itself stays put
+        matrix = geometry.scale_matrix([float(distance) / apart] * 3, a)
+        before = self._snapshot()
+        plane.photo = plane.photo.moved(matrix)
+        plane.origin = geometry.apply(matrix, plane.origin[None, :])[0]
+        self._commit(before)
+
+    def remove_photo(self, plane: PlaneOrName) -> None:
+        """Take the photo off a plane, leaving the plane, as one undo step.
+
+        Args:
+            plane: the plane that holds the photo, or its name.
+
+        Raises:
+            ValueError: when the plane has no photo.
+        """
+        self._photo_on(plane)
+        before = self._snapshot()
+        plane.photo, plane.locked = None, False
+        self._commit(before)
+
     def _add(self, plane, name=None):
         before = self._snapshot()
         if name and name.strip():
@@ -1941,7 +2163,8 @@ class Project:
         Returns:
             A dict: unit; models (each: name, size, min, max, volume, triangles, closed, visible, color ("#rrggbb"
             or None for the usual color), opacity, group); groups
-            (name, members); planes (name, normal, origin); scripts (names); selected (model names); faces (the
+            (name, members); planes (name, normal, origin, and photo: None, or its width, height, turn, opacity
+            and locked; its middle is the origin); scripts (names); selected (model names); faces (the
             selected faces: model, normal, center, area, size).
 
         Example:
@@ -1969,7 +2192,10 @@ class Project:
             "unit": self.unit,
             "models": models,
             "groups": [{"name": g.name, "members": [m.name for m in g.members]} for g in self.groups],
-            "planes": [{"name": p.name, "normal": [float(v) for v in p.normal], "origin": [float(v) for v in p.origin]}
+            "planes": [{"name": p.name, "normal": [float(v) for v in p.normal], "origin": [float(v) for v in p.origin],
+                        "photo": None if p.photo is None else {
+                            "width": _short(p.photo.width), "height": _short(p.photo.height),
+                            "turn": _short(p.photo.turn), "opacity": p.photo.opacity, "locked": p.locked}}
                        for p in self.planes],
             "scripts": list(self.scripts),
             "selected": [m.name for m in self.selection],
@@ -1988,14 +2214,19 @@ class Project:
                 "size": [_short(v) for v in points.max(axis=0) - points.min(axis=0)]}
 
     def render(self, path: FilePath, view: str = "iso", size: tuple = (800, 600),
-               models: Optional[Items] = None) -> None:
+               models: Optional[Items] = None, photos: bool = True, perspective: bool = True) -> None:
         """Write a PNG picture of the project, drawn off screen (no window needed).
+
+        Shown photos on planes are drawn too, except in a view that sees them edge-on.
 
         Args:
             path: the PNG file to write.
             view: "iso", "front", "back", "left", "right", "top" or "bottom"; or "sheet" for four views (iso, front, top, right) in one picture.
             size: (width, height) in pixels.
             models: the models to draw (or their names); None: every shown model.
+            photos: False to leave the photos out.
+            perspective: False to draw without perspective, so things keep their proportions however far away they
+                are. Best for comparing a model with a photo behind it.
 
         Raises:
             ValueError: for an unknown view, or when there is nothing to draw.
@@ -2006,7 +2237,8 @@ class Project:
         from meshmaster import render as drawing
 
         chosen = [m for m in self.models if m.visible] if models is None else lookup.many(self, models, ("model",), "project.render")
-        drawing.render(chosen, path, view, tuple(size))
+        shown = [p for p in self.planes if p.photo is not None and not p.hidden] if photos else []
+        drawing.render(chosen, path, view, tuple(size), photo_planes=shown, perspective=perspective)
 
     def polygon_count(self, model: ModelOrName) -> int:
         """Count the triangles of a model.
@@ -2135,6 +2367,8 @@ class Project:
             model.mesh = model.mesh.scale(factor)
         for plane in self.planes:  # a plane keeps its place among the models
             plane.origin = plane.origin * factor
+            if plane.photo is not None:
+                plane.photo = replace(plane.photo, width=plane.photo.width * factor)
         self.unit = unit
         self._commit(before)
 
@@ -2348,7 +2582,8 @@ class Project:
             except (ModelingError, KernelError):
                 result = None
         if result is None:
-            result = combine("union" if operation == "join" else "difference", [_outward(target)], [letters_mesh])
+            result = self._combine("union" if operation == "join" else "difference", [_outward(target)],
+                                   [letters_mesh], f"{'joining' if operation == 'join' else 'cutting'} the text")
             part = None
         if len(result.triangles) == 0:
             raise ValueError("The result is empty, so nothing was changed.")
@@ -2480,7 +2715,8 @@ class Project:
             color: the models' own color: (red, green, blue) each 0 to 255, "#rrggbb", or a name such as "red".
                 "default" goes back to the usual model color.
                 Planes have none.
-            opacity: from 0.0 (invisible) to 1.0 (solid, the default). Planes have none.
+            opacity: from 0.0 (invisible) to 1.0 (solid, the default). Planes have none (for a photo, use
+                set_photo).
 
         Raises:
             ValueError: when no setting is given, or nothing is given and nothing is selected.

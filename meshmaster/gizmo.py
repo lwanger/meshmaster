@@ -203,8 +203,15 @@ class Gizmo:
     def available(self):
         if self.mode == "push":
             return len(self.project.face_selection) == 1
-        has_selection = bool(self.project.selection or self.project.plane_selection)
-        return self.mode is not None and has_selection and not (self.mode == "scale" and self.project.plane_selection)
+        if self.mode is None:
+            return False
+        if self.mode == "scale":
+            return self.project.can_scale()
+        return bool(self.project.selection or self.project.movable_planes())
+
+    def _keeps_proportions(self):
+        """A photo is only ever scaled as a whole, so with one selected every scale handle scales all three axes."""
+        return self.mode == "scale" and bool(self.project.movable_planes())
 
     def handles(self):
         if not self.available():
@@ -229,13 +236,16 @@ class Gizmo:
                 line, kind = _ring(center, radius, axis), "ring"
             else:
                 line, kind = np.array([center, center + radius * axis]), ("arm" if self.mode == "scale" else "arrow")
-            handles.append(Handle(name, ("axis", i), colors[i], line, kind, hot == name))
+            constraint = ("free",) if self._keeps_proportions() else ("axis", i)
+            handles.append(Handle(name, constraint, colors[i], line, kind, hot == name))
         if self.mode == "rotate":
             ring = _ring(center, FREE_RING * radius, np.asarray(self.view.view_direction(), dtype=float))
             handles.append(Handle("free", ("free",), theme.current.free_handle, ring, "ring", hot == "free"))
             return handles + self._pivot_marker(center, radius)
         handles.append(Handle("free", ("free",), theme.current.free_handle, np.array([center]), "center",
                               hot == "free"))
+        if self._keeps_proportions():
+            return handles + self._pivot_marker(center, radius)
         for i, name in enumerate(PLANE_NAMES):
             u, w = AXES[(i + 1) % 3], AXES[(i + 2) % 3]
             a, b = SQUARE_FROM * radius, SQUARE_TO * radius
@@ -504,6 +514,8 @@ class Gizmo:
             self.last_error = str(error)
 
     def _constraint(self, letter, shift):
+        if self._keeps_proportions():
+            return ("free",)
         if letter in ("x", "y", "z"):  # a key held during the drag, as before tapping existed
             index = "xyz".index(letter)
             return ("plane", index) if shift else ("axis", index)

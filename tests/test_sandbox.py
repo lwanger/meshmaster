@@ -1,7 +1,10 @@
 """Scripts run in a locked-down subset of Python: they can drive `project`, and nothing else."""
+import threading
+import time
+
 import pytest
 
-from meshmaster import sandbox
+from meshmaster import booleans, sandbox, settings
 from meshmaster.project import Project
 
 
@@ -338,3 +341,85 @@ def test_a_modest_array_is_still_fine(project):
 def test_enormous_text_is_refused(project):
     with pytest.raises(ValueError, match="characters"):
         project.run_source("project.add_text('x' * 100000)")
+
+
+# ---- ticket 63: the time limit and Stop also end a Boolean that is still working -----------------------------
+
+@pytest.fixture
+def helper():
+    """The helper process, already started, so that starting it does not use up a short limit."""
+    project = Project.new()
+    project.run_source("project.boolean('union', on=[project.add_shape('box'), project.add_shape('sphere')])")
+    yield booleans
+    booleans.stop_helper()
+
+
+def test_a_boolean_that_takes_too_long_is_ended_and_changes_nothing(project, helper, monkeypatch):
+    source = "project.boolean('union', on=[project.add_shape('box'), project.add_shape('sphere')])"
+    monkeypatch.setattr(sandbox.limits, "seconds", 0.4)
+    slow_down(monkeypatch)
+    start = time.monotonic()
+    with pytest.raises(sandbox.ScriptTooLong, match="joining 2 models"):
+        project.run_source(source)
+    assert time.monotonic() - start < 10
+    assert project.models == [] and booleans._helper is None
+
+
+def slow_down(monkeypatch):
+    """Make the helper look busy: its answer is not seen."""
+    helper = booleans._helper
+    monkeypatch.setattr(booleans, "_helper", (helper[0], Busy(helper[1])))
+
+
+class Busy:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def send(self, message):
+        self.connection.send(message)
+
+    def poll(self, seconds):
+        time.sleep(seconds)
+        return False
+
+    def close(self):
+        self.connection.close()
+
+
+def test_stop_ends_a_boolean_too(project, helper, monkeypatch):
+    slow_down(monkeypatch)
+    threading.Timer(0.3, sandbox.stop.set).start()
+    with pytest.raises(sandbox.ScriptCancelled):
+        project.run_source("project.boolean('union', on=[project.add_shape('box'), project.add_shape('sphere')])")
+    assert project.models == []
+
+
+def test_the_helper_is_used_again_and_gives_the_same_result(project, helper):
+    process = booleans._helper[0]
+    project.run_source("project.boolean('difference', on=[project.add_shape('box'), project.add_shape('sphere')])")
+    assert booleans._helper[0] is process
+    plain = Project.new()
+    plain.boolean("difference", on=[plain.add_shape("box"), plain.add_shape("sphere")])
+    assert project.models[0].volume == pytest.approx(plain.models[0].volume)
+
+
+def test_a_boolean_outside_a_script_uses_no_helper(project, monkeypatch):
+    monkeypatch.setattr("meshmaster.project.combine_stoppable", None)
+    project.boolean("union", on=[project.add_shape("box"), project.add_shape("sphere")])
+    assert len(project.models) == 1
+
+
+def test_a_refused_boolean_in_a_script_gives_its_reason(project, helper):
+    source = ("a = project.add_shape('box')\nb = project.add_shape('box')\nproject.translate(x=50, on=b)\n"
+              "project.boolean('intersection', on=[a, b])")
+    with pytest.raises(ValueError, match="overlap"):
+        project.run_source(source)
+
+
+def test_runs_without_a_window_use_the_limit_in_the_settings(monkeypatch):
+    monkeypatch.setattr(sandbox.limits, "seconds", 30.0)
+    settings.update(script_time_limit=7.0)
+    from meshmaster import session
+    host = session.HeadlessHost(Project.new())
+    session.handle(host, {"op": "run", "code": "x = 1"})
+    assert sandbox.limits.seconds == 7.0

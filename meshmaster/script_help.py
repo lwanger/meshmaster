@@ -15,7 +15,7 @@ from meshmaster.project import Project
 NOT_FOR_SCRIPTS = {
     "subscribe", "pick", "shift_pick_plane", "plan_boolean", "finish_boolean", "transform_targets",
     "add_view", "rename_view", "delete_view", "move_view", "next_view_name", "section_plane",
-    "pick_single_triangles", "take_view_requests", "undo_steps", "deferring",
+    "movable_planes", "can_scale", "pick_single_triangles", "take_view_requests", "undo_steps", "deferring",
 }
 
 DOC = Path(__file__).resolve().parent.parent / "docs" / "scripts.md"
@@ -229,6 +229,8 @@ MEMBERS = {
         ("normal", "(x, y, z) numbers", "the direction the plane faces, as a unit vector"),
         ("hidden", "true or false", "True when it is hidden; change it with project.set_appearance"),
         ("section", '"off", "front" or "back"', "which side a section view hides; see project.set_section"),
+        ("photo", "a photo or None", "the photo on it, with width, height, turn and opacity; see project.set_photo"),
+        ("locked", "true or false", "True when its photo is locked in place; change it with project.set_photo"),
     ]),
     "group": ("A group of models.", [
         ("name", "text", "its name; change it with project.rename"),
@@ -290,6 +292,7 @@ SECTIONS = {
                 "run_line"],
     "Making and deleting": ["add_shape", "add_text", "add_plane", "add_plane_at", "add_plane_on_face", "add_plane_parallel",
                             "delete"],
+    "Photos on planes": ["add_photo", "set_photo", "resize_photo", "remove_photo"],
     "Finding and naming": ["find", "get", "rename"],
     "Selection": ["select", "select_all", "invert_selection", "select_face", "select_face_toward", "select_vertex", "select_edge", "select_all_edges", "select_edges_of_face",
                   "select_edge_loop", "edge_loops",

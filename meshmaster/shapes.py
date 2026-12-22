@@ -86,10 +86,13 @@ def cone(diameter, height, segments=None):
 
 
 def sphere(diameter, segments=None):
-    """A closed sphere. Each pole is a single vertex, so the faces around it meet exactly."""
+    """A closed sphere. Each pole is a single vertex, so the faces around it meet exactly.
+
+    There are half as many bands from bottom to top as sides around, so the triangles near the middle are about as
+    tall as they are wide; never fewer than 16, nor more than 128, past which only the file gets bigger."""
     r = diameter / 2
     segments = _segments(segments)
-    bands = 16
+    bands = min(max(16, segments // 2), 128)
     rings = []
     for lat in range(1, bands):
         phi = -np.pi / 2 + lat * np.pi / bands

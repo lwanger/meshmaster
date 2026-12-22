@@ -45,6 +45,7 @@ from meshmaster.empty_view import EmptyView
 from meshmaster.facts import FactsCard, facts_for
 from meshmaster.file_actions import ExportDialog, ImportDialog
 from meshmaster.model_list import ModelList
+from meshmaster.photo_panel import PhotoPanel
 from meshmaster.pivot import Pivot
 from meshmaster.project import Project
 from meshmaster.saved_views import ManageViewsDialog
@@ -105,6 +106,11 @@ class MainWindow(QMainWindow):
         self.text_panel.on_preview = self._show_text_preview
         self.plane_panel = ShapePanel(self.project, on_change=self.refresh, kinds=["Plane"],
                                       on_plane_added=self._frame_after_plane_added)
+        self.photo_panel = PhotoPanel(self.project, on_change=self.refresh, on_added=self._frame_after_plane_added)
+        self.photo_panel.on_points_changed = self._show_photo_points
+        self.photo_panel.on_opacity_preview = self.viewport.preview_photo_opacity
+        self.viewport.photo_point_picked.connect(self.photo_panel.add_point)
+        self.viewport.photo_point_missed.connect(self.photo_panel.missed)
         self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh, run=self._run_boolean)
         self.split_panel = SplitPanel(self.project, on_change=self.refresh)
         self.mirror_panel = MirrorPanel(self.project, on_change=self.refresh)
@@ -147,7 +153,7 @@ class MainWindow(QMainWindow):
         bodies = {"select": self.select_panel, "move": self.transform_panel, "rotate": self.transform_panel,
                   "scale": self.transform_panel, "push_pull": self.push_pull_panel, "chamfer": self.chamfer_panel,
                   "split_face": self.split_face_panel, "add_shape": self.shape_panel, "add_text": self.text_panel,
-                  "add_plane": self.plane_panel,
+                  "add_plane": self.plane_panel, "add_photo": self.photo_panel,
                   "boolean": self.boolean_panel, "split": self.split_panel, "mirror": self.mirror_panel,
                   "array": self.array_panel, "reduce": self.reduce_panel, "measure": self.measure_panel,
                   "script": self.script_panel}
@@ -199,7 +205,7 @@ class MainWindow(QMainWindow):
         QGuiApplication.styleHints().colorSchemeChanged.connect(
             lambda *_: self.apply_theme() if settings.get().theme == "system" else None)
         self.choose_tool("select")
-        sandbox.limits.seconds = settings.get().script_time_limit  # how long a script may run
+        sandbox.use_settings()  # how long a script may run
         self.apply_theme()
 
     def show_assistant(self):
@@ -234,7 +240,7 @@ class MainWindow(QMainWindow):
         self.build_preferences_dialog().exec()
 
     def _preferences_saved(self):
-        sandbox.limits.seconds = settings.get().script_time_limit  # how long a script may run
+        sandbox.use_settings()  # how long a script may run
         self.single_triangle_action.setChecked(settings.get().single_triangle_picking)
         self.agent_panel.refresh_settings()
         self.apply_theme()
@@ -311,6 +317,8 @@ class MainWindow(QMainWindow):
         shapes.addSeparator()
         self.add_plane_action = QAction("Plane...", self, triggered=lambda c=False: self._add_plane_dialog())
         shapes.addAction(self.add_plane_action)
+        self.add_photo_action = QAction("Photo...", self, triggered=lambda c=False: self.choose_tool("add_photo"))
+        shapes.addAction(self.add_photo_action)
         self.viewport.face_picked.connect(self._on_viewport_face_pick)
         self.viewport.face_missed.connect(
             lambda: self.statusBar().showMessage("No face under the pointer. Click on the surface of a model.", 4000))
@@ -653,7 +661,7 @@ class MainWindow(QMainWindow):
     def _fit_everything(self):
         """Home: bring every shown model and plane into view, keeping the direction the camera looks from."""
         points = [m.mesh.vertices for m in self.project.models if not m.hidden and len(m.mesh.vertices)]
-        points += [[p.origin] for p in self.project.planes if not p.hidden]
+        points += [p.extent_points for p in self.project.planes if not p.hidden]
         if not points:
             self.viewport.reset_view()
             return
@@ -712,6 +720,8 @@ class MainWindow(QMainWindow):
         self.viewport.click_picks_split_points = name == "split_face"  # a click gives a point on an outline
         if name != "split_face":
             self.split_face_panel.clear()
+        if name != "add_photo":
+            self.photo_panel.stop_picking()
         if name != "chamfer" and self.project.edge_selection:
             self.project.selected.clear(kinds={"edge"})  # edges are picked for this tool only
             self.refresh()
@@ -1381,6 +1391,11 @@ class MainWindow(QMainWindow):
     def _show_split_points(self):
         self.viewport.show_split_points([point for _, point, _ in self.split_face_panel.points()])
 
+    def _show_photo_points(self):
+        """While two points are being picked on a photo, clicks go to it, and the points show on it."""
+        self.viewport.click_picks_photo_points = self.photo_panel.picking_on()
+        self.viewport.show_photo_points(self.photo_panel.points())
+
     def _on_viewport_edge_pick(self, model, index, add):
         self.project.select_edge(model, index, add=add)
         self.refresh()
@@ -1460,6 +1475,7 @@ class MainWindow(QMainWindow):
             self.shape_panel.update_enabled()
             self.text_panel.update_enabled()
             self.plane_panel.update_enabled()
+            self.photo_panel.update_enabled()
             self.push_pull_panel.update_enabled()
             self.chamfer_panel.update_enabled()
             self.split_face_panel.update_enabled()
@@ -1538,7 +1554,7 @@ class MainWindow(QMainWindow):
             action.setChecked(unit == self.project.unit)
         self.facts_card.show_facts(facts_for(self.project))
         models = list(self.project.selection)
-        movable = bool(models) or bool(self.project.plane_selection)
+        movable = bool(models) or bool(self.project.movable_planes())
         for action in (self.center_action, *self.center_axis_actions.values()):
             action.setEnabled(movable)
         self.lay_flat_action.setEnabled(len(self.project.face_selection) == 1)

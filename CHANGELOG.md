@@ -5,8 +5,16 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 ## [Unreleased]
 
 ### Added
+- Photos as backdrops. The new **Photo** tool (also **Add > Photo...**) puts a picture on a plane behind your models, or on the plane you selected. Move, turn and scale it with the usual handles or type its size and turn; an **Opacity** slider lets you see through it, **Lock the photo in place** keeps it from being dragged by accident (clicks go past it), and **Resize by two points** sizes it from two clicks and the real distance between them. The photo is stored in the project file, so anyone you send the project to gets the photo too; the place and time a phone writes into its photos are left out, and exports never carry it. Scripts have `project.add_photo`, `set_photo`, `resize_photo` and `remove_photo`. Older versions of MeshMaster open such a project without the photo.
+- `project.render(..., perspective=False)` draws a picture without perspective, for comparing a model with a photo; the assistant's `render_view` tool takes it too.
 - A new AI example, [make a model of a molecule](docs/ai_example_caffeine.md): a space-filling model of caffeine from PubChem's 3D structure, with one colored sphere per atom and the hydrogens in their own group so one click hides them. Files are in `examples/ai-caffeine`.
 - An addendum to the [cartoon dog example](docs/ai_example_louie.md): the same prompt with Claude Opus 5.6 and model colors. Files are in `examples/ai-louie/color`.
+
+### Changed
+- Spheres are rounder. The bands from top to bottom now follow **Segments** (half as many, at least the 16 there always were and at most 128); before there were 16 however many segments were asked for, so a big smooth sphere had visible flat rings.
+- The script time limit and the **Stop** button now also end a Boolean (or text cut into or joined to a model) that is still working. Before, a script that joined many models at once could run for minutes past its limit and could not be stopped. The message says what it was doing and what to try.
+- A picture from `project.render(..., view="bottom")` is now the same way up as the window's bottom view, so photos and text on the underside read correctly in it. Before, it was turned half a turn.
+- Scripts run without a window (`--run`, `meshmaster session serve`, the MCP server) use the script time limit from Preferences. Before, they always used 30 seconds.
 
 ## [0.4.3] - 2026-12-09
 
