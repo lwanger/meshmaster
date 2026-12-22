@@ -372,7 +372,7 @@ class TransformPanel(QWidget):
         has_something = bool(self.project.selection or self.project.movable_planes())
         self.apply_button.setEnabled(has_something and can_scale)
         locked = planes and not has_something
-        self.status.setText("The photo is locked. Unlock it in the Photo tool to change it." if locked else
+        self.status.setText("The photo is locked. Unlock it in the Plane tool to change it." if locked else
                             "" if can_scale else "Planes cannot be scaled. Select models only.")
         for button in self.quarter_turns.values():
             button.setEnabled(has_something)

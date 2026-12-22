@@ -1878,7 +1878,7 @@ class Project:
 
     def add_photo(self, path: FilePath, view: View = "front", plane: Optional[PlaneOrName] = None,
                   width: Optional[float] = None, height: Optional[float] = None, opacity: float = 1.0,
-                  name: Optional[str] = None) -> Plane:
+                  name: Optional[str] = None, offset: Optional[float] = None) -> Plane:
         """Show a photo on a plane, as a backdrop to model against.
 
         A new plane is made for it, just behind the shown models as seen from `view`, unless `plane` is given. The
@@ -1896,17 +1896,19 @@ class Project:
             view: the view it is seen from: "front", "back", "left", "right", "top" or "bottom".
             plane: an existing plane to put it on, or its name; the plane must not be edge-on in `view`. A photo
                 already on it is replaced. None: a new plane.
-            width: how wide the photo is, in the project's unit. Give a width or a height, not both.
-            height: how tall the photo is, in the project's unit.
+            width: how wide the photo is, in the project's unit; the height follows.
+            height: how tall the photo is, in the project's unit; the width follows. Give both to stretch the photo.
             opacity: from 0.0 (invisible) to 1.0 (solid, the default).
             name: the name of the plane, made unique; None: "Front photo" for a new plane, and so on.
+            offset: where a new plane is along the axis it is seen along, as in `add_plane`; None: just behind the
+                models. Not for a photo on an existing plane.
 
         Returns:
             The plane that holds the photo.
 
         Raises:
-            ValueError: when the file is not a picture that can be read, a size is not more than zero, both sizes are
-                given, `view` is not one of the six, or `plane` is edge-on in it.
+            ValueError: when the file is not a picture that can be read, a size is not more than zero, `view`
+                is not one of the six, `plane` is edge-on in it, or both `plane` and `offset` are given.
 
         Example:
             side = project.add_photo("horse.jpg", view="right", height=80)
@@ -1915,13 +1917,14 @@ class Project:
         """
         if view not in photos.VIEWS:
             raise ValueError(f"view must be one of {', '.join(photos.VIEWS)}, not {view!r}")
+        if plane is not None and offset is not None:
+            raise ValueError("An offset is for a new plane. To move an existing plane, use translate or move_to.")
         toward = np.asarray(photos.VIEWS[view][0], dtype=float)
         alpha = colors.opacity(opacity)
         data, pixels = photos.read(path)
         shown = [m.mesh.vertices for m in self.models if m.visible and len(m.mesh.vertices)]
         points = np.vstack(shown) if shown else np.zeros((1, 3))
-        low, high = points.min(axis=0), points.max(axis=0)
-        middle = (low + high) / 2
+        middle = (points.min(axis=0) + points.max(axis=0)) / 2
         if plane is not None:
             side = float(np.dot(toward, plane.normal))
             if abs(side) < 1e-6:
@@ -1933,15 +1936,16 @@ class Project:
         if width is None and height is None:
             tall = float(np.ptp(points @ up))
             height = tall if tall > 1e-9 else 10.0 / UNIT_TO_CM[self.unit]
-        photo = photos.Photo(data, pixels, tuple(across), tuple(up), photos.checked_size(width, height, pixels), alpha)
+        photo = photos.Photo(data, pixels, tuple(across), tuple(up), 1.0, alpha).sized(width, height)
         before = self._snapshot()
         if plane is None:
             if not shown:
                 middle = up * photo.height / 2 if up[2] else np.zeros(3)  # standing on the ground
-            # A little behind the models, so that nothing pokes through it
-            back = float((points @ toward).min()) - 0.05 * float(np.linalg.norm(high - low))
-            origin = middle + (back - middle @ toward) * toward
-            axis = "xyz"[int(np.argmax(np.abs(toward)))]
+            if offset is None:
+                offset = self.offset_behind(view)
+            index = int(np.argmax(np.abs(toward)))
+            axis, origin = "xyz"[index], np.array(middle, dtype=float)
+            origin[index] = float(offset)
             plane = Plane(axis, 0.0)
             plane.origin = origin
             plane.name = naming.unique_name((name or "").strip() or f"{view.capitalize()} photo", self.planes)
@@ -1956,6 +1960,34 @@ class Project:
         self.select([plane])
         self._commit(before)
         return plane
+
+    def offset_behind(self, view):
+        """The offset of a plane a little behind the shown models as seen from `view`, so that nothing pokes through
+        a photo on it; 0 without models."""
+        shown = [m.mesh.vertices for m in self.models if m.visible and len(m.mesh.vertices)]
+        if not shown:
+            return 0.0
+        low = np.min([v.min(axis=0) for v in shown], axis=0)
+        high = np.max([v.max(axis=0) for v in shown], axis=0)
+        toward = photos.VIEWS[view][0]
+        index = int(np.argmax(np.abs(toward)))
+        gap = 0.05 * float(np.linalg.norm(high - low))
+        return float(low[index] - gap if toward[index] > 0 else high[index] + gap)
+
+    @contextlib.contextmanager
+    def one_undo_step(self):
+        """Everything done inside is one undo step. An error inside takes all of it back."""
+        before, steps = self._snapshot(), len(self._undo)
+        try:
+            yield
+        except Exception:
+            del self._undo[steps:]
+            self._restore(before)
+            self._notify("content")
+            raise
+        if len(self._undo) > steps:
+            del self._undo[steps:]
+            self._undo.append((before, self._snapshot()))
 
     @staticmethod
     def _photo_on(plane, change=False):
@@ -1975,8 +2007,8 @@ class Project:
 
         Args:
             plane: the plane that holds the photo, or its name.
-            width: how wide the photo is, in the project's unit; the height follows. Give one of the two.
-            height: how tall the photo is, in the project's unit; the width follows.
+            width: how wide the photo is, in the project's unit; the height follows.
+            height: how tall the photo is, in the project's unit; the width follows. Give both to stretch the photo.
             turn: degrees from upright, counterclockwise as seen from the side the photo reads from.
             opacity: from 0.0 (invisible) to 1.0 (solid).
             locked: True to keep the photo where it is: it cannot be moved, turned or resized, and clicks in the 3D
@@ -1997,7 +2029,7 @@ class Project:
         if moves and locked is not False:
             self._photo_on(plane, change=True)
         if width is not None or height is not None:
-            photo = replace(photo, width=photos.checked_size(width, height, photo.pixels))
+            photo = photo.sized(width, height)
         if turn is not None:
             if not np.isfinite(turn):
                 raise ValueError("A turn must be a number of degrees.")

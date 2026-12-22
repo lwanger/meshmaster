@@ -20,3 +20,8 @@
 - A switch in the window for a view without perspective. The window always shows perspective, so a model in front of a photo looks a little larger than the photo says.
 - Dropping a picture on the window, or pasting one.
 - Pillow reads the pictures. It is installed with pyvista (through matplotlib), and should be listed in `pyproject.toml` at the next version change.
+
+## Changed after Lendray tried it (2026-12-22)
+- [x] No separate Photo tool: **Photo** is a checkbox in the plane tool, now called **Plane**. With a photo's plane selected, the same page shows the photo's settings; unticking takes the photo off.
+- [x] Width and height have the controls Scale has: sizes, **Scale by**, and **Uniform**. Without Uniform the photo can be stretched, and a button puts the picture's own proportions back. The Scale handles still scale a photo as a whole.
+- [x] Width, height, scale and turn show in the view as they are typed. Apply makes them one undo step.

@@ -28,12 +28,13 @@ class Photo:
     pixels: tuple  # its width and height in pixels
     across: tuple  # the direction (length 1) that runs from the photo's left to its right
     up: tuple  # the direction (length 1) from its bottom to its top
-    width: float  # in the project's unit; the height follows from the picture's proportions
+    width: float  # in the project's unit
     opacity: float = 1.0
+    stretch: float = 1.0  # how much taller it is than the picture's own proportions make it; 1 for not at all
 
     @property
     def height(self):
-        return self.width * self.pixels[1] / self.pixels[0]
+        return self.width * self.pixels[1] / self.pixels[0] * self.stretch
 
     @property
     def facing(self):
@@ -53,6 +54,17 @@ class Photo:
         middle = np.asarray(middle, dtype=float)
         return np.array([middle - half_across - half_up, middle + half_across - half_up,
                          middle + half_across + half_up, middle - half_across + half_up])
+
+    def sized(self, width=None, height=None):
+        """The photo at another size. With one of the two the other follows, so it keeps its proportions; with both
+        it is stretched to them. Raises ValueError for a size that is not more than zero."""
+        for size in (width, height):
+            if size is not None and (not np.isfinite(size) or size <= 0):
+                raise ValueError("A photo's size must be more than zero.")
+        if width is None:
+            width = self.width * height / self.height
+        photo = replace(self, width=float(width))
+        return photo if height is None else replace(photo, stretch=photo.stretch * float(height) / photo.height)
 
     def turned_to(self, degrees):
         """The photo turned to `degrees` from upright (see turn)."""
@@ -116,13 +128,3 @@ def read(path):
     else:
         image.save(written, "JPEG", quality=90)
     return written.getvalue(), image.size
-
-
-def checked_size(width, height, pixels):
-    """The width for a photo of these pixels given a width or a height, whichever is not None."""
-    if width is not None and height is not None:
-        raise ValueError("Give a width or a height, not both: the photo keeps its proportions.")
-    size = width if width is not None else height
-    if not np.isfinite(size) or size <= 0:
-        raise ValueError("A photo's size must be more than zero.")
-    return float(width) if width is not None else float(height) * pixels[0] / pixels[1]

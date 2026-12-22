@@ -21,7 +21,7 @@ A flat reference surface stored in a **Project**, used to split and mirror **Mod
 _Avoid_: Cut plane, split plane
 
 **Photo**:
-A picture on a **Plane**, shown as a backdrop to model against. It has a size, a turn and an opacity, keeps its proportions, and can be locked so that it is not moved by accident. Its middle is the plane's origin, so moving the plane moves the photo. It is saved in the **Project** file and never exported.
+A picture on a **Plane**, shown as a backdrop to model against. It has a size, a turn and an opacity, keeps its proportions unless it is stretched on purpose, and can be locked so that it is not moved by accident. Its middle is the plane's origin, so moving the plane moves the photo. It is saved in the **Project** file and never exported.
 _Avoid_: Decal, reference image, texture
 
 **Face**:
@@ -41,7 +41,7 @@ What a click in the 3D view picks: any (whatever is in front), only models, only
 _Avoid_: Selection mode, snap
 
 **Tool**:
-One way of working, of which exactly one is active: Select, Move, Rotate, Scale, Push or pull, Add shape, Add plane, Boolean, Split, Mirror, Array or Measure. The active tool decides what the right panel shows and whether **Handles** are drawn.
+One way of working, of which exactly one is active: Select, Move, Rotate, Scale, Push or pull, Add shape, Plane, Boolean, Split, Mirror, Array or Measure. The active tool decides what the right panel shows and whether **Handles** are drawn.
 _Avoid_: Mode, command
 
 **Handle**:

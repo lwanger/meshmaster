@@ -15,7 +15,8 @@ from meshmaster.project import Project
 NOT_FOR_SCRIPTS = {
     "subscribe", "pick", "shift_pick_plane", "plan_boolean", "finish_boolean", "transform_targets",
     "add_view", "rename_view", "delete_view", "move_view", "next_view_name", "section_plane",
-    "movable_planes", "can_scale", "plan_reshape", "reshaped", "apply_reshape", "pick_single_triangles", "take_view_requests", "undo_steps", "deferring",
+    "movable_planes", "can_scale", "plan_reshape", "reshaped", "apply_reshape", "pick_single_triangles", "take_view_requests", "undo_steps",
+    "offset_behind", "one_undo_step", "deferring",
 }
 
 DOC = Path(__file__).resolve().parent.parent / "docs" / "scripts.md"

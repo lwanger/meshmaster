@@ -342,10 +342,10 @@ For all three, `axis` is the long way of the shape (`"x"`, `"y"` or `"z"`; the l
 A plane can hold a photo, to model against as a backdrop. The middle of the photo is the plane's origin, so `translate`, `move_to`, `rotate` and `scale` (by one factor) with `on=` that plane move, turn and resize the photo. Photos are saved inside the project file, so anyone the project is sent to gets them too; no export carries them.
 
 ### add_photo
-`project.add_photo(path, view="front", plane=None, width=None, height=None, opacity=1.0, name=None)` : put a picture (JPEG, PNG, BMP, GIF, TIFF or WebP) on a new plane just behind the models as seen from `view` (`"front"`, `"back"`, `"left"`, `"right"`, `"top"` or `"bottom"`), upright, and as tall as the models unless a `width` or a `height` is given. With `plane=` it goes on that plane. Returns the plane, which is selected.
+`project.add_photo(path, view="front", plane=None, width=None, height=None, opacity=1.0, name=None, offset=None)` : put a picture (JPEG, PNG, BMP, GIF, TIFF or WebP) on a new plane just behind the models as seen from `view` (`"front"`, `"back"`, `"left"`, `"right"`, `"top"` or `"bottom"`), upright, and as tall as the models unless a `width` or a `height` is given (both stretch it). `offset=` puts the new plane there along its axis instead. With `plane=` it goes on that plane. Returns the plane, which is selected.
 
 ### set_photo
-`project.set_photo(plane, width=None, height=None, turn=None, opacity=None, locked=None)` : change the photo on a plane, keeping its middle where it is. `turn` is degrees from upright, counterclockwise. `locked=True` keeps it from being moved, turned or resized, and clicks in the 3D view go through it.
+`project.set_photo(plane, width=None, height=None, turn=None, opacity=None, locked=None)` : change the photo on a plane, keeping its middle where it is. With a `width` or a `height` the other follows; with both the photo is stretched. `turn` is degrees from upright, counterclockwise. `locked=True` keeps it from being moved, turned or resized, and clicks in the 3D view go through it.
 
 ### resize_photo
 `project.resize_photo(plane, a, b, distance)` : resize the photo so that two points on it (a and b) are `distance` apart. Use it when the real distance between two things in the photo is known. The first point stays where it is.

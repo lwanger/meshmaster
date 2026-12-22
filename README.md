@@ -20,7 +20,7 @@ Note: Claude code was used extensively for coding the project.
 
 - **Shapes and planes.** Add boxes, spheres, cylinders, cones and pyramids, or cutting planes across X, Y and Z or
   parallel to a face.
-- **Photos to work from.** Put a photo behind your model, see through it, lock it in place, and set its size by
+- **Photos to work from.** Put a photo on a plane behind your model, see through it, lock it in place, and set its size by
   clicking two points a known distance apart.
 - **Editing.** Move, rotate and scale models by dragging handles or typing exact values. Push or pull faces, chamfer
   or fillet edges, and split a face along two points.

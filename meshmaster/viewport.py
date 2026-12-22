@@ -178,7 +178,7 @@ class Viewport(QtInteractor):
         self.waiting_for_pivot = False  # set while Picked point waits: the next click gives the pivot
         self.click_picks_edges = False  # set by the Chamfer or fillet tool: a click picks an edge of a solid
         self.click_picks_split_points = False  # set by the Split a face tool: a click gives a point on an outline
-        self.click_picks_photo_points = None  # set by the Photo tool: the plane whose photo a click gives a point on
+        self.click_picks_photo_points = None  # set by the Plane tool: the plane whose photo a click gives a point on
         self._photo_point_actors = []
         self._split_actor = None
         self._split_count = 0
@@ -427,11 +427,15 @@ class Viewport(QtInteractor):
             self._photo_point_actors.append(self._lines([points], theme.current.selected, 3))
         self.render()
 
-    def preview_photo_opacity(self, plane, opacity):
-        """Show a photo at another opacity while its slider is dragged. The project is not changed."""
+    def preview_photo(self, plane, photo=None):
+        """Show the photo on a plane with the size, turn and opacity of `photo`, while they are being chosen; None
+        shows it as it is. The project is not changed."""
         actor = self._plane_actors.get(id(plane))
-        if actor is not None and plane.photo is not None:
-            actor.GetProperty().SetOpacity(opacity)
+        photo = photo or plane.photo
+        if actor is not None and photo is not None:
+            pv.wrap(actor.GetMapper().GetInput()).points = photo.corners(plane.origin)
+            actor.GetProperty().SetOpacity(photo.opacity)
+            self._fit_clipping()
             self.render()
 
     def show_array_preview(self, models, layout):

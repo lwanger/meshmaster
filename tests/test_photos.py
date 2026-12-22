@@ -91,13 +91,31 @@ def test_set_photo_changes_only_what_is_given_as_one_undo_step(project, picture)
     assert project.planes[0].photo.height == pytest.approx(10) and project.planes[0].photo.opacity == 1.0
 
 
-@pytest.mark.parametrize("bad", [{}, {"width": 0}, {"width": 1, "height": 1}, {"opacity": 2}, {"turn": float("nan")}])
+@pytest.mark.parametrize("bad", [{}, {"width": 0}, {"width": 1, "height": 0}, {"opacity": 2}, {"turn": float("nan")}])
 def test_settings_that_make_no_sense_are_refused(project, picture, bad):
     plane = project.add_photo(picture)
     before = plane.photo
     with pytest.raises(ValueError):
         project.set_photo(plane, **bad)
     assert plane.photo is before
+
+
+def test_both_sizes_stretch_the_photo_and_that_is_saved(project, picture, tmp_path):
+    plane = project.add_photo(picture, height=10)
+    project.set_photo(plane, width=6, height=3)
+    assert (plane.photo.width, plane.photo.height) == pytest.approx((6, 3))
+    project.set_photo(plane, width=12)  # one size alone keeps the shape it has
+    assert plane.photo.height == pytest.approx(6)
+    project.save(tmp_path / "p.meshmaster")
+    loaded = Project.open(tmp_path / "p.meshmaster").planes[0].photo
+    assert (loaded.width, loaded.height) == pytest.approx((12, 6))
+
+
+def test_an_offset_places_the_new_plane(project, picture):
+    plane = project.add_photo(picture, view="left", offset=9)
+    assert plane.axis == "x" and plane.origin[0] == pytest.approx(9)
+    with pytest.raises(ValueError, match="new plane"):
+        project.add_photo(picture, view="left", plane=plane, offset=3)
 
 
 def test_a_locked_photo_stays_put_while_models_move(project, picture):

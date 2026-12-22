@@ -173,13 +173,13 @@ def _photo_data(plane, file):
     photo = plane.photo
     return {"file": file, "pixels": list(photo.pixels), "across": [float(v) for v in photo.across],
             "up": [float(v) for v in photo.up], "width": float(photo.width), "opacity": photo.opacity,
-            "locked": plane.locked}
+            "stretch": photo.stretch, "locked": plane.locked}
 
 
 def _photo_from(data, archive):
     return Photo(archive.read(data["file"]), tuple(int(v) for v in data["pixels"]),
                  tuple(float(v) for v in data["across"]), tuple(float(v) for v in data["up"]), float(data["width"]),
-                 float(data.get("opacity", 1.0)))
+                 float(data.get("opacity", 1.0)), float(data.get("stretch", 1.0)))
 
 
 def _view_data(view):
