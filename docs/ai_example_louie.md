@@ -40,3 +40,16 @@ meshmaster --run louie.py --save louie.stl --save louie.meshmaster --quit
 - It is one color, so the black coat, brown eyes and blue collar come from the filament you pick, or from paint.
 - The collar and tag are thin features and may print faintly at this size.
 - This is the first result. Further changes (a longer muzzle, a head tilt, an open mouth) were each a small edit to the script and a rerun.
+
+## Addendum: Louie again, in color (December 22, 2026)
+
+The same prompt, three weeks later, with two things changed: the assistant was Claude Opus 5.6, and MeshMaster could now give models colors (added in version 0.4.3).
+
+![The new Louie: in color from the side and from the front, and the one-piece version for printing in a single color](../examples/ai-louie/louie-color.png)
+
+This Louie sits with his mouth open and his tongue out. The script colors each part as it builds it with `project.set_appearance(model, color=...)`: black coat, amber eyes, pink tongue, blue collar and bone tag.
+
+He is about 78 mm tall, and there are two versions to print:
+
+- **In color** (left and middle): the coat, collar, eyes, pupils, eye highlights and tongue are separate pieces that fit together. STL files hold no color, so each piece is its own file and gets its color in the slicer.
+- **In one color** (right): a single solid piece. The pupils are hollowed out so the eyes still show without paint.
