@@ -105,7 +105,7 @@ def test_the_top_of_the_tree_is_the_objects_a_script_works_with():
 
 
 SECTIONS = ["Project and files", "Scripts", "Making and deleting", "Photos on planes", "Finding and naming", "Selection", "Groups",
-            "Transformations", "Copies", "Combining and cutting", "Shaping exact solids", "Display and view",
+            "Transformations", "Copies", "Reshaping", "Combining and cutting", "Shaping exact solids", "Display and view",
             "Measuring and checking"]
 
 

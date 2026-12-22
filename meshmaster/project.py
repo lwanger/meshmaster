@@ -10,9 +10,9 @@ import smlibpy
 from smlibpy import KernelError, Mesh, ModelingError, export_stl, import_stl
 
 from meshmaster import sandbox
-from meshmaster.api_types import (About, Axis, Color, Count3, Direction, GroupOrName, Item, Items, ModelOrName, Side, Models, Path as FilePath,
+from meshmaster.api_types import (About, Axis, Color, Count3, Direction, GroupOrName, Hold, Item, Items, ModelOrName, Side, Models, Path as FilePath,
                                   PlaneOrName, Point, View)
-from meshmaster import (colors, faces, files, geometry, lettering, joints as joinery, lookup, naming, photos, settings,
+from meshmaster import (colors, faces, files, geometry, lettering, joints as joinery, lookup, naming, photos, reshape, settings,
                         shapes, solids)
 from meshmaster.booleans import combine, combine_stoppable
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
@@ -838,6 +838,146 @@ class Project:
     def transform_targets(self):
         """The models a transform acts on: the selection, widened to whole groups when that is switched on."""
         return self._targets()
+
+    # ---- bend, taper and twist
+
+    def plan_reshape(self, kind, amount, axis=None, toward=None, hold="start", part=None):
+        """Work out a bend, taper or twist of the selected models, for `reshaped` and `apply_reshape`."""
+        points = [m.mesh.vertices for m in self._targets() if len(m.mesh.vertices)]
+        if not points:
+            raise ValueError("Select one or more models to reshape.")
+        points = np.vstack(points)
+        low, high = points.min(axis=0), points.max(axis=0)
+        size = high - low
+        if axis is None:
+            index = 2 - int(np.argmax(size[::-1]))  # the longest way; upright when there is a tie
+        elif axis in ("x", "y", "z"):
+            index = "xyz".index(axis)
+        else:
+            raise ValueError(f'axis must be "x", "y" or "z", not {axis!r}')
+        if hold not in reshape.HOLDS:
+            raise ValueError(f'hold must be "start", "end" or "middle", not {hold!r}')
+        if size[index] <= 1e-9:
+            raise ValueError("The selection has no length that way, so it cannot be reshaped along it.")
+        first, last = (0.0, 1.0) if part is None else (float(v) for v in part)
+        if not 0.0 <= first < last <= 1.0:
+            raise ValueError("part is where to start and stop, from 0 (one end) to 1 (the other), such as (0.5, 1).")
+        amount = float(amount)
+        if not np.isfinite(amount):
+            raise ValueError("The amount must be a number.")
+        direction = (0.0, 0.0, 0.0)
+        if kind == "bend":
+            across = [i for i in range(3) if i != index]
+            if toward is None:
+                direction = np.eye(3)[min(across, key=lambda i: size[i])]  # the way it is thinnest
+            else:
+                direction = self._direction_of(toward)
+                direction = direction - direction[index] * np.eye(3)[index]
+                if np.linalg.norm(direction) < 1e-6:
+                    raise ValueError("A bend cannot go toward an end of the shape, only to one of its sides.")
+                direction = direction / np.linalg.norm(direction)
+        plan = reshape.Reshape(kind, amount, index, float(low[index] + first * size[index]),
+                               float(low[index] + last * size[index]), tuple((low + high) / 2), tuple(direction), hold)
+        if kind == "bend":
+            most = plan.sharpest_bend(points)
+            if abs(amount) > most * (1 + 1e-9):
+                raise ValueError(f"That bend is too sharp: the inside would fold into itself. The most here is "
+                                 f"{int(most * 0.99)} degrees." if most < 360 else
+                                 "A bend can go once around, 360 degrees, and no further.")
+        elif kind == "taper" and amount < reshape.LEAST_TAPER:
+            raise ValueError(f"A taper must be at least {reshape.LEAST_TAPER:g} (1 leaves the size as it is).")
+        elif kind == "twist" and abs(amount) > reshape.MOST_TWIST:
+            raise ValueError(f"A twist can be at most {reshape.MOST_TWIST:g} degrees.")
+        return plan
+
+    def reshaped(self, plan, add_triangles=True):
+        """[(model, mesh)] as `apply_reshape` would leave the selected models. Nothing is changed."""
+        done = []
+        for model in self._targets():
+            vertices, triangles = np.asarray(model.mesh.vertices), np.asarray(model.mesh.triangles)
+            if not len(triangles):
+                continue
+            if add_triangles:
+                vertices, triangles = reshape.cut(vertices, triangles, plan)
+            done.append((model, Mesh(plan.move(vertices), triangles)))
+        return done
+
+    def apply_reshape(self, plan, add_triangles=True):
+        """Bend, taper or twist the selected models as planned, as one undo step."""
+        done = self.reshaped(plan, add_triangles)
+        before = self._snapshot()
+        for model, mesh in done:
+            model.mesh = mesh
+        self._commit(before)
+
+    def bend(self, degrees: float, toward: Optional[Side] = None, axis: Optional[Axis] = None,
+             hold: Hold = "start", part: Optional[Sequence[float]] = None, add_triangles: bool = True) -> None:
+        """Bend the selected models into an arc, together, as one undo step.
+
+        The middle line keeps its length. One end stays where it is and the rest curves away from it.
+
+        Args:
+            degrees: how far to bend, from one end to the other: 90 makes a quarter circle, 360 a ring. A negative
+                angle bends the other way.
+            toward: the side it curves to: "left", "right", "front", "back", "top" or "bottom", or a direction
+                (x, y, z). None: across the way the models are thinnest, toward plus.
+            axis: the long way of the shape, "x", "y" or "z", which is bent. None: the longest way.
+            hold: what stays still: "start" (the low end: bottom, left or front), "end" (the other end) or "middle".
+            part: which part of the length to bend, from 0 (the start) to 1 (the end), such as (0.5, 1) for the upper
+                half. The rest stays straight. None: all of it.
+            add_triangles: cut long triangles into shorter ones, only where needed, so that the bend is smooth.
+
+        Raises:
+            ValueError: when no model is selected, or a value is not valid.
+            ValueError: when the bend is so sharp that the inside would fold into itself; the message says the most.
+
+        Example:
+            arm = project.add_shape("cylinder", diameter=8, height=60)
+            project.bend(45, toward="right", on=arm)
+        """
+        self.apply_reshape(self.plan_reshape("bend", degrees, axis, toward, hold, part), add_triangles)
+
+    def taper(self, factor: float, axis: Optional[Axis] = None, hold: Hold = "start",
+              part: Optional[Sequence[float]] = None, add_triangles: bool = True) -> None:
+        """Make one end of the selected models narrower or wider than the other, together, as one undo step.
+
+        Args:
+            factor: the size of the far end compared with the end that is held: 0.5 is half as wide, 2 twice.
+            axis: the long way of the shape, "x", "y" or "z". None: the longest way.
+            hold: which place keeps its size: "start" (the low end: bottom, left or front), "end" (the other end)
+                or "middle" (one end grows as the other shrinks).
+            part: which part of the length changes width, from 0 (the start) to 1 (the end), such as (0.5, 1). What is
+                past it keeps the width it has there. None: all of it.
+            add_triangles: cut triangles where the taper starts and stops, so that the corner there is clean.
+
+        Raises:
+            ValueError: when no model is selected, or a value is not valid (the factor must be at least 0.01).
+
+        Example:
+            sleeve = project.add_shape("cylinder", diameter=12, height=40)
+            project.taper(0.6, on=sleeve)
+        """
+        self.apply_reshape(self.plan_reshape("taper", factor, axis, None, hold, part), add_triangles)
+
+    def twist(self, degrees: float, axis: Optional[Axis] = None, hold: Hold = "start",
+              part: Optional[Sequence[float]] = None, add_triangles: bool = True) -> None:
+        """Turn one end of the selected models against the other, together, as one undo step.
+
+        Args:
+            degrees: how far the far end turns, counterclockwise seen from the tip of the axis.
+            axis: the long way of the shape, "x", "y" or "z", which it turns about. None: the longest way.
+            hold: what stays still: "start" (the low end: bottom, left or front), "end" (the other end) or "middle".
+            part: which part of the length to twist, from 0 (the start) to 1 (the end). None: all of it.
+            add_triangles: cut long triangles into shorter ones, only where needed, so that the twist is smooth.
+
+        Raises:
+            ValueError: when no model is selected, or a value is not valid (at most 3600 degrees).
+
+        Example:
+            post = project.add_shape("box", size=(10, 10, 80))
+            project.twist(90, on=post)
+        """
+        self.apply_reshape(self.plan_reshape("twist", degrees, axis, None, hold, part), add_triangles)
 
     def selection_extent(self) -> tuple[np.ndarray, np.ndarray]:
         """The middle and the size along X, Y and Z of the selected models and planes together.

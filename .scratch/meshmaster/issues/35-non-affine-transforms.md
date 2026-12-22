@@ -6,11 +6,11 @@
 
 **Status:** in progress (added 2026-11-15; Lendray asked for a first version of bend, taper and twist on 2026-12-22)
 
-- [ ] **Taper:** scale the cross-section along an axis, from one factor at one end to another at the other.
-- [ ] **Twist:** turn the cross-section about an axis, by an angle that grows along it.
-- [ ] **Bend:** curve the model around an axis, so a straight bar becomes an arc of a chosen angle.
+- [x] **Taper:** scale the cross-section along an axis, from one factor at one end to another at the other.
+- [x] **Twist:** turn the cross-section about an axis, by an angle that grows along it.
+- [x] **Bend:** curve the model around an axis, so a straight bar becomes an arc of a chosen angle.
 - [ ] **Curl:** roll the model up along an axis, like a bend whose angle keeps growing (a spiral).
-- [ ] Each is one undo step, works on the selection, and has a preview while its values are changed.
+- [x] Each is one undo step, works on the selection, and has a preview while its values are changed.
 
 ## Notes
 
@@ -38,3 +38,8 @@
 - It cannot be edited after it is finished, because projects store shapes and not steps (ADR 0001). Undo works.
 - For children, either hide it or give it a simpler interface: see ticket 69.
 - To check: push or pull and fillet work on exact solids, where every flat set of triangles is one face. A bent face is many small faces, so they may not work well on it.
+
+**2026-12-22, first version built** (for Lendray to try; curl is not in it):
+- Checked on a bar and a cylinder bent 60 degrees: push or pull and a fillet or chamfer on the rim still work, but on the cylinder they are slow (a fillet took 10 seconds), and a pick on a bent side takes only a narrow strip of it. Shape first, then bend.
+- Sides are cut wherever they would turn more than 3 degrees (`STEP` in `reshape.py`).
+- To decide after trying it: whether adding triangles stays, whether it is on to begin with, and how it should look for children (ticket 69).

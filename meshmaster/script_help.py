@@ -15,7 +15,7 @@ from meshmaster.project import Project
 NOT_FOR_SCRIPTS = {
     "subscribe", "pick", "shift_pick_plane", "plan_boolean", "finish_boolean", "transform_targets",
     "add_view", "rename_view", "delete_view", "move_view", "next_view_name", "section_plane",
-    "movable_planes", "can_scale", "pick_single_triangles", "take_view_requests", "undo_steps", "deferring",
+    "movable_planes", "can_scale", "plan_reshape", "reshaped", "apply_reshape", "pick_single_triangles", "take_view_requests", "undo_steps", "deferring",
 }
 
 DOC = Path(__file__).resolve().parent.parent / "docs" / "scripts.md"
@@ -302,6 +302,7 @@ SECTIONS = {
     "Transformations": ["translate", "rotate", "scale", "move_to", "resize_to", "center_on_origin", "lay_flat",
                         "transform_by"],
     "Copies": ["duplicate", "array", "array_around", "mirror", "array_layout", "array_around_layout"],
+    "Reshaping": ["bend", "taper", "twist"],
     "Combining and cutting": ["boolean", "split", "split_face"],
     "Shaping exact solids": ["push_pull", "fillet", "chamfer"],
     "Display and view": ["set_appearance", "set_view", "set_section", "toggle_section", "flip_section"],

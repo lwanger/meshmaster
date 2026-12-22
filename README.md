@@ -24,6 +24,7 @@ Note: Claude code was used extensively for coding the project.
   clicking two points a known distance apart.
 - **Editing.** Move, rotate and scale models by dragging handles or typing exact values. Push or pull faces, chamfer
   or fillet edges, and split a face along two points.
+- **Reshaping.** Bend, taper or twist models by dragging an end, with a live preview.
 - **Combining.** Boolean union, difference and intersection of models; split models with a plane; mirror across a
   plane; make arrays of copies, linear or around an axis.
 - **Text.** Add lettering to a face, raised or cut in, in one of the bundled fonts or any font file.

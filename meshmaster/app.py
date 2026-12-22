@@ -48,6 +48,7 @@ from meshmaster.model_list import ModelList
 from meshmaster.photo_panel import PhotoPanel
 from meshmaster.pivot import Pivot
 from meshmaster.project import Project
+from meshmaster.reshape_tool import ReshapeHandles, ReshapePanel, ReshapeSettings
 from meshmaster.saved_views import ManageViewsDialog
 from meshmaster.gizmo import Gizmo
 from meshmaster.icons import action_icon
@@ -125,6 +126,11 @@ class MainWindow(QMainWindow):
         self.reduce_panel = ReducePanel(self.project, on_change=self.refresh)
         self.reduce_panel.on_preview = self._show_reduce_preview
         self.push_pull_panel = PushPullPanel(self.project, on_change=self.refresh)
+        self.reshape_settings = ReshapeSettings(self.project)
+        self.reshape_panel = ReshapePanel(self.project, self.reshape_settings, on_change=self.refresh)
+        self.reshape_panel.on_preview = self._show_reshape_preview
+        self.reshape_handles = ReshapeHandles(self.project, self.viewport, self.reshape_settings)
+        self.reshape_handles.on_settings = self.reshape_panel.show_settings
         self.chamfer_panel = ChamferFilletPanel(self.project, on_change=self.refresh)
         self.split_face_panel = SplitFacePanel(self.project, on_change=self.refresh)
         self.split_face_panel.on_points_changed = self._show_split_points
@@ -152,6 +158,7 @@ class MainWindow(QMainWindow):
         self._tool_pages = {}
         bodies = {"select": self.select_panel, "move": self.transform_panel, "rotate": self.transform_panel,
                   "scale": self.transform_panel, "push_pull": self.push_pull_panel, "chamfer": self.chamfer_panel,
+                  "reshape": self.reshape_panel,
                   "split_face": self.split_face_panel, "add_shape": self.shape_panel, "add_text": self.text_panel,
                   "add_plane": self.plane_panel, "add_photo": self.photo_panel,
                   "boolean": self.boolean_panel, "split": self.split_panel, "mirror": self.mirror_panel,
@@ -669,9 +676,10 @@ class MainWindow(QMainWindow):
         self.viewport.fit_bounds(everything.min(axis=0), everything.max(axis=0))
 
     def _after_drag(self):
-        if self.gizmo.last_error:  # a push or pull that could not be made
-            self.statusBar().showMessage(self.gizmo.last_error, 6000)
-            self.gizmo.last_error = ""
+        handles = self.viewport.gizmo
+        if handles.last_error:  # a push, pull or reshape that could not be made
+            self.statusBar().showMessage(handles.last_error, 6000)
+            handles.last_error = ""
         self.refresh()
 
     # ---- the pivot for Rotate and Scale ---------------------------------------
@@ -714,6 +722,11 @@ class MainWindow(QMainWindow):
         self.tool_stack.setCurrentWidget(page)
         if tool.handles in ("move", "rotate", "scale"):
             self.transform_panel.set_mode(tool.handles)
+        self.gizmo.set_mode(None)  # the handles that are not in use show nothing
+        self.viewport.gizmo = self.reshape_handles if name == "reshape" else self.gizmo
+        if name == "reshape":
+            self.reshape_settings.reset_amount()
+            self.reshape_panel.show_settings()
         self.viewport.set_handles(tool.handles)
         self.viewport.click_picks_faces = name in ("measure", "push_pull")  # a click picks a face
         self.viewport.click_picks_edges = name == "chamfer"  # a click picks an edge of a solid
@@ -741,8 +754,16 @@ class MainWindow(QMainWindow):
             self._show_reduce_preview()
         elif self._tool == "add_text":
             self._show_text_preview()
+        elif self._tool == "reshape":
+            self._show_reshape_preview()
         else:
             self.viewport.clear_array_preview()
+
+    def _show_reshape_preview(self):
+        """While the Reshape tool is open, the selection as the amount in the panel would leave it."""
+        if self._tool == "reshape":
+            self.viewport.show_reshape_preview(self.reshape_settings.preview())
+            self.viewport.show_gizmo()
 
     def _show_text_preview(self):
         """While the Add text tool is open, the letters as they would be added, see-through with their edges."""
@@ -1478,6 +1499,8 @@ class MainWindow(QMainWindow):
             self.photo_panel.update_enabled()
             self.push_pull_panel.update_enabled()
             self.chamfer_panel.update_enabled()
+            if self._tool == "reshape":  # which ends there are to name depends on what is selected
+                self.reshape_panel.show_settings()
             self.split_face_panel.update_enabled()
             self.array_panel.update_enabled()
             self.reduce_panel.update_enabled()

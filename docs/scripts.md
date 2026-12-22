@@ -266,6 +266,17 @@ project.chamfer(0.5)
 ### lay_flat
 `project.lay_flat(face=None, plane=None)` : turn a model so a face lies on the bottom or on a plane.
 
+### bend
+`project.bend(degrees, toward=None, axis=None, hold="start", part=None, add_triangles=True)` : bend the selected models into an arc, together. 90 degrees is a quarter circle. `toward` is the side it curves to (`"left"`, `"right"`, `"front"`, `"back"`, `"top"`, `"bottom"`, or a direction). A bend so sharp that the inside would fold into itself is refused, and the message says the most it can be.
+
+### taper
+`project.taper(factor, axis=None, hold="start", part=None, add_triangles=True)` : make the far end narrower or wider: 0.5 is half as wide as the end that is held.
+
+### twist
+`project.twist(degrees, axis=None, hold="start", part=None, add_triangles=True)` : turn the far end against the one that is held.
+
+For all three, `axis` is the long way of the shape (`"x"`, `"y"` or `"z"`; the longest way when left out), `hold` is what stays where it is (`"start"`, which is the bottom, left or front end; `"end"`; or `"middle"`), and `part=(0.5, 1)` acts on only the upper half, carrying the rest along. Long triangles are cut into shorter ones only where the curve needs them; `add_triangles=False` leaves the triangles as they are.
+
 ### transform_by
 `project.transform_by(matrix)` : apply a 4 x 4 matrix.
 

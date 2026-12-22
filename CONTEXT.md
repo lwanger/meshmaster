@@ -72,6 +72,10 @@ _Avoid_: Part, body, B-rep
 Cutting **Models** with a **Plane**, keeping both pieces as separate models, or only the piece above or below the plane (trim). Above is the side the plane's normal points to. Keeping both pieces can add **Joints** so they line up when put back together.
 _Avoid_: Cut, slice
 
+**Reshape**:
+A bend, a taper or a twist of the selected **Models** along one axis, together, as one step. One end (or the middle) stays still. Only the resulting geometry is kept, so a reshape cannot be edited afterward, only undone.
+_Avoid_: Deform, warp, non-affine transform
+
 **Joints**:
 Round pegs with matching holes, or a dovetail tab and slot, added to a **Split** that keeps both pieces. Pegs and the tab are on the piece above the plane; a clearance leaves room around them for the fit. Made on the pieces' **Solids**, and refused when they do not fit the cut.
 _Avoid_: Connectors, dowels

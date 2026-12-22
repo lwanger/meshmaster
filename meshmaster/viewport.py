@@ -134,6 +134,7 @@ class Viewport(QtInteractor):
         "rotate": "Drag a ring to turn about its axis, the outer ring to turn in the view. Tap X, Y or Z to lock.",
         "scale": "Drag an arm to stretch along it, a square for that plane, the middle for all three. "
                  "Tap X, Y or Z to lock.",
+        "reshape": "Drag an end to reshape the selection. Hold Ctrl for steps. Esc during a drag takes it back.",
         "push": "Click a face, then drag its arrow to pull the face out or push it in. Hold Ctrl for steps.",
     }
     gizmo_changed = Signal()  # a drag on the on-screen controls moved the selection (on each step and at the end)
@@ -480,10 +481,10 @@ class Viewport(QtInteractor):
                 self._array_axis_actor = self._lines([np.array(ends)], axis_color, 3)
         self.render()
 
-    def show_mesh_preview(self, meshes, originals=()):
+    def show_mesh_preview(self, meshes, originals=(), opacity=0.45, lines=1.0):
         """The meshes given, where they are, as a see-through shape with its edges drawn in dark lines (for the
         Reduce tool). The `originals` are hidden while the preview shows, and shown again when it is taken away.
-        None or [] takes it away."""
+        `opacity` is of the shape and `lines` of its edges. None or [] takes it away."""
         self.clear_array_preview(render=False)
         for model in originals or ():
             actor = self._actors.get(id(model))
@@ -495,9 +496,9 @@ class Viewport(QtInteractor):
             if not len(mesh.triangles):
                 continue
             display = build_display(mesh)
-            for representation, color, opacity, lighting in (
-                    ("surface", (0.55, 0.75, 1.0), 0.45, True),
-                    ("wireframe", edge, 1.0, False)):
+            for representation, color, alpha, lighting in (
+                    ("surface", (0.55, 0.75, 1.0), opacity, True),
+                    ("wireframe", edge, lines, False)):
                 actor, mapper = vtkActor(), vtkPolyDataMapper()
                 mapper.SetInputData(display)
                 mapper.ScalarVisibilityOff()
@@ -508,12 +509,17 @@ class Viewport(QtInteractor):
                 else:
                     prop.SetRepresentationToSurface()
                 prop.SetColor(*color)
-                prop.SetOpacity(opacity)
+                prop.SetOpacity(alpha)
                 prop.SetLighting(lighting)
                 actor.PickableOff()
                 self.renderer.AddActor(actor)
                 self._array_actors.append(actor)
         self.render()
+
+    def show_reshape_preview(self, reshaped):
+        """The selected models as a bend, taper or twist would leave them: a list of (model, mesh), or None."""
+        self.show_mesh_preview([mesh for _, mesh in reshaped or ()], originals=[model for model, _ in reshaped or ()],
+                               opacity=1.0, lines=0.15)
 
     def clear_array_preview(self, render=True):
         for actor in self._array_actors:
@@ -1105,7 +1111,7 @@ class Viewport(QtInteractor):
                     actor.SetMapper(mapper)
                     prop = actor.GetProperty()
                     prop.SetColor(*_hex_to_rgb(handle.color))
-                    prop.SetLineWidth(5 if handle.hot else 3)
+                    prop.SetLineWidth(1 if handle.kind == "guide" else 5 if handle.hot else 3)
                     prop.SetPointSize(18 if handle.hot else 14)
                     prop.SetRenderPointsAsSpheres(True)
                     prop.SetLighting(False)
@@ -1114,6 +1120,8 @@ class Viewport(QtInteractor):
                     actor.PickableOff()
                     self._overlay.AddActor(actor)
                     self._gizmo_actors.append(actor)
+            if self._gizmo_actors and self.gizmo.mode == "reshape":
+                self._fit_clipping()  # the rings and arrows reach past the models
         self.render()
 
     def turn_by(self, across_degrees, down_degrees):
@@ -1162,6 +1170,12 @@ class Viewport(QtInteractor):
     def _fit_clipping(self):
         """Put the near and far planes around the models again. VTK does not do this when the camera moves,
         so without it zooming or panning cuts away the parts of models that are now outside the old range."""
+        bounds = self.renderer.ComputeVisiblePropBounds()
+        if self.gizmo is not None and self.gizmo.mode == "reshape" and bounds[0] <= bounds[1]:
+            drawn = [actor.GetBounds() for actor in self._gizmo_actors] + [bounds]
+            bounds = [(max if k % 2 else min)(b[k] for b in drawn) for k in range(6)]
+            self.renderer.ResetCameraClippingRange(*bounds)
+            return
         self.renderer.ResetCameraClippingRange()
 
     def _camera_state(self):
@@ -1392,6 +1406,11 @@ class Viewport(QtInteractor):
 
     def _show_drag(self):
         """While a handle is dragged, move what is drawn by the drag's matrix. No geometry changes."""
+        if self.gizmo.mode == "reshape":
+            with self.batch():
+                self.show_reshape_preview(self.gizmo.preview())
+                self.show_gizmo()
+            return
         if self.gizmo.mode == "push":
             self._show_push_preview()
             self.show_gizmo()
@@ -1440,6 +1459,8 @@ class Viewport(QtInteractor):
     def _end_drag(self):
         """Take the drag's matrix off what is drawn: the geometry itself is about to move instead."""
         self._hide_push_preview()
+        if self.gizmo is not None and self.gizmo.mode == "reshape":
+            self.show_reshape_preview(None)
         for actor in self._dragged:
             actor.SetUserMatrix(None)
         self._dragged = []
