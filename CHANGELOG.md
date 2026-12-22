@@ -6,7 +6,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ### Added
 - A new AI example, [make a model of a molecule](docs/ai_example_caffeine.md): a space-filling model of caffeine from PubChem's 3D structure, with one colored sphere per atom and the hydrogens in their own group so one click hides them. Files are in `examples/ai-caffeine`.
-- An addendum to the [cartoon dog example](docs/ai_example_louie.md): the same prompt with Claude Opus 5.6 and model colors.
+- An addendum to the [cartoon dog example](docs/ai_example_louie.md): the same prompt with Claude Opus 5.6 and model colors. Files are in `examples/ai-louie/color`.
 
 ## [0.4.3] - 2026-12-09
 
