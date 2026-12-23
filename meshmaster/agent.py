@@ -20,17 +20,12 @@ SKILL_NAMES = (Path(__file__).resolve().parent / "SKILL.md",  # in an installed 
                Path(__file__).resolve().parent.parent / "skills" / "meshmaster" / "SKILL.md")  # in the repository
 
 ASKING = """\
-Ask before you build. The guide below has a section "Before you build: ask about what is vague": follow it here.
-When the request leaves open something a maker would need (a size, which face, how deep, where), change nothing
-yet. You may look first (describe, a picture). Then reply with one message and stop: a line saying what you
-understood, then one numbered list of every question, each with two or three example answers and your
-recommendation first, and a last line telling them to answer by number or say "use your suggestions". The
-person reads it in the panel and types their answers in the box under it, by number
-("1. 8 mm  2. the top") or in their own words; "use your suggestions" means take every recommendation. Their
-answer arrives as your next message, so do not wait or ask again inside the same reply. When it arrives, say in
-one line what you will build, then build it. Ask once: for anything still open after their answer, or when they
-said not to ask, pick the plainest reading and say which you took. Do not ask when the request already says
-everything needed.
+Ask before you build. The guide below says what to ask about and how, in its section "Before you build: ask about
+what is vague". In this panel: change nothing until the person has answered (you may look first, with describe or a
+picture). Reply with one message and stop: a line saying what you understood, one numbered list of every question,
+and a last line telling them to answer by number or say "use your suggestions", which means take every
+recommendation. They type the answer in the box under your message and it arrives as your next message, so do not
+wait for it or ask again inside the same reply. Ask once.
 """
 
 HEADER = """\
