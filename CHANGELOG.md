@@ -4,6 +4,10 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Changed
+- The assistant skill covers figures, animals and likenesses: measuring photos first, starting with the head, offering a few faces to choose from, building from stretched and tapered shapes, mirroring one side, and coloring parts. It has a section on print files (one piece, or a closed piece for each color) and names calls it left out: colors, twist, mirror, lay flat, push or pull, reduce, and the four-view picture.
+- The skill tells the assistant to look at a picture after each stage of anything judged by eye. Before, it said to look once, at the end. Its rules are grouped by subject, and the Assistant panel no longer repeats the advice on asking first.
+
 ### Fixed
 - The Assistant through your own Anthropic API key works with current Claude models, which send their thinking along with each reply; before, the first such reply ended the request with an error. Sonnet and Opus now mean Claude Sonnet 5.6 and Opus 5.6. A reply has room for a longer script, one that is still cut off is not run, and a declined request says so. Still not tried against the live service.
 

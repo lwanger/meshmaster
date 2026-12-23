@@ -1,36 +1,39 @@
 ---
 name: meshmaster
-description: Make or change 3D models (STL meshes, .meshmaster projects) with MeshMaster from a shell. Use when asked to build, modify, check, repair or render a 3D-printable model, such as a box with a hole, a split with pegs, text on a part, or a spiral stair.
+description: Make or change 3D models (STL meshes, .meshmaster projects) with MeshMaster. Use when asked to build, modify, check, repair, color or render a 3D-printable model, such as a box with a hole, a split with pegs, text on a part, a spiral stair, or a figure or animal made from photos.
 ---
 
 # Working with MeshMaster
 
-MeshMaster is driven by a Python script that is given a variable called `project`. You write the script, run it from the command line, look at the picture it renders, and save.
+MeshMaster is driven by a Python script that is given a variable called `project`. You write the script, run it, look at the picture it renders, and save.
 
 ## Before you build: ask about what is vague
 
-Before writing any script, read the request for anything a maker would need that it leaves open, and ask the person about it first. Ask all your questions in one message, numbered, so they can answer in one reply. For each question, offer two or three concrete answers they could pick, with your recommendation first and why, so they see what a useful answer looks like. They can also answer in their own words or say "use your suggestions".
+Read the request for anything a maker would need that it leaves open, and ask about it before changing anything. Ask everything in one message, as a numbered list. Give each question two or three concrete answers to pick from, your recommendation first and why. The person can answer by number, in their own words, or with "use your suggestions".
 
 Things that are often left open, with the kinds of answers to offer:
 
-- **A hole:** how big ("8 mm across, for an M8 bolt; or 22 mm, to hold a 608 bearing"), where ("in the middle of the top face; or 10 mm in from the left edge"), which face it goes into ("down from the top; or in from the front"), and whether it goes all the way through ("all the way through; or 15 mm deep, leaving a 5 mm floor").
-- **A box or plate:** the overall size and the unit ("40 x 20 x 10 mm"), and whether edges are rounded ("1 mm fillet on every edge; or sharp").
-- **Text:** the words, which face, how tall the letters are ("8 mm tall, about half the face"), raised or sunk ("sunk 0.6 mm, so it prints cleanly; or raised 1 mm"), and the font.
+- **A hole:** how big ("8 mm across, for an M8 bolt; or 22 mm, to hold a 608 bearing"), where, which face it goes into, and whether it goes all the way through ("all the way through; or 15 mm deep, leaving a 5 mm floor").
+- **A box or plate:** the overall size and the unit, and whether edges are rounded ("1 mm fillet on every edge; or sharp").
+- **Text:** the words, which face, how tall the letters are, raised or sunk ("sunk 0.6 mm, so it prints cleanly; or raised 1 mm"), and the font.
 - **A split or joint:** where it divides the part, what kind of joint ("pegs; or a dovetail that slides together"), which way the pieces go together, and the clearance ("0.2 mm for a snug fit on most printers").
 - **Anything that crosses another feature:** say what will happen ("the hole would cut into the dovetail") and ask which should move.
-- **The printer:** the bed size, if the part might not fit, and whether parts print in separate colors.
+- **A figure, an animal or a likeness:** the pose, the height, and one color or separate color pieces. Ask only about those: the person will mostly steer by reacting to pictures (see "Figures, animals and likenesses").
+- **The printer:** the bed size, if the part might not fit.
 
-Skip the questions when the request already says everything needed, or the person asks you not to ask. Then pick the plainest reading and say which you took. A vague value that is easy to change afterward, such as a fillet radius, can be picked and reported instead of asked. Never ask about something the request already answers. When you are working in the person's open window, ask in the conversation before changing anything. Once they answer, repeat back in one line what you will build, then build it.
+Skip the questions when the request already says what is needed, or the person asks you not to ask: pick the plainest reading and say which you took. Do the same for a value that is easy to change afterward, such as a fillet radius, and for anything still open after they answer. Then say in one line what you will build, and build it.
 
 ## Before you build: find out where the person will see it
 
-The person can only watch the work in their own MeshMaster window, and only when it is open with Tools > Let an assistant connect turned on. Before building, call the `session_info` tool if you have the MeshMaster tools (see "Use the MeshMaster tools when you have them" below), else run `meshmaster session list`:
+Skip this inside MeshMaster's own Assistant panel, which already works in the window the person is looking at.
 
-- **A window is listed:** work in it with the `run_script` tool, or `meshmaster session run` without the tools, so the person sees each change as it happens (see "A session that stays open" below).
-- **No window is listed, and you are on the person's own computer:** say so, and ask whether they want to open MeshMaster and turn on Tools > Let an assistant connect so they can watch, or have you build it separately and hand them the file.
-- **You are not on the person's computer** (a cloud machine, a container, or a remote server; `session list` there never shows their window): say up front that you will build in a separate copy they will not see live, and hand over the `.meshmaster` file at the end. If your tools can run work on their computer instead, such as a Remote Control session, offer that as the way to watch it live.
+The person can watch the work only in their own MeshMaster window, with Tools > Let an assistant connect turned on. Call the `session_info` tool if you have the MeshMaster tools, else run `meshmaster session list`, and say which of these you chose in the same message as your questions:
 
-Don't start a headless session or a `--run` command in place of their window without saying so. Skip this check inside the in-app Assistant panel: it already works in the window the person is looking at. Tell the person which way you chose in the same message as your questions about the request.
+- **A window is listed:** work in it, so the person sees each change as it happens.
+- **No window is listed, and you are on the person's own computer:** say so, and ask whether they want to open one and turn that on, or have you build separately and hand them the file.
+- **You are not on the person's computer** (a cloud machine, a container, a remote server): say up front that you will build a copy they will not see live, and hand over the `.meshmaster` file at the end. If your tools can run work on their computer instead, offer that.
+
+Don't start a headless session or a `--run` command in place of their window without saying so.
 
 ## The loop
 
@@ -43,12 +46,17 @@ Don't start a headless session or a `--run` command in place of their window wit
 3. Check what you made. End the script with:
    ```python
    print(project.describe())          # sizes, volume, closed or not, groups, planes
-   project.render("look.png", view="iso")   # then look at the picture: also "front", "top", "right"
+   project.render("look.png", view="sheet")   # iso, front, top and right in one picture: look at it
    ```
    Check the sizes against the request, and that every model you mean to print is `closed`.
 4. Report: what was made, its size, the file written, anything that differs from the request.
 
-Start the loop only after the questions above are answered, or there were none to ask.
+## Look as you go
+
+- Render after each stage that changes how the model looks, and compare it with the request or the photo before adding detail. A wrong proportion is cheap to fix before the details sit on it.
+- `view="sheet"` shows four views at once. Single views are "iso", "front", "back", "left", "right", "top" and "bottom"; `models=[...]` draws only those, and a larger `size` shows small features.
+- Renders are in perspective, so parallel edges look converging. Trust `describe()` for dimensions, or draw with `perspective=False`.
+- Look for what numbers miss: a part hidden inside another, a feature floating off the surface, a piece facing the wrong way.
 
 ## Use the MeshMaster tools when you have them
 
@@ -66,7 +74,7 @@ If your tools include MeshMaster's own (`run_script`, `describe_project`, `rende
 
 With either, keep the number of round trips small:
 
-- Put the whole step in one script: select, change, then `print(project.describe()["models"])`. One `run_script` then does the work and reports it. Look at a picture once, at the end.
+- Put the whole step in one script: select, change, then `print(project.describe()["models"])`. One `run_script` then does the work and reports it. For a simple edit (a hole, a chamfer) one picture at the end is enough. For anything judged by eye, look after each stage: see "Look as you go".
 - Look a call up with `script_reference` (or `meshmaster session help`) before reading MeshMaster's source.
 - Never find something by trying candidates one call at a time (one edge per call, one size per call). Loop inside one script, and use `try` / `except ValueError` there to test what the kernel accepts.
 - If the shell is all you have, start commands with `uv run --no-sync meshmaster ...` in a checkout, not plain `uv run`, which first re-checks the installation.
@@ -87,35 +95,114 @@ meshmaster session save result.meshmaster        # or .stl; then: meshmaster ses
 
 A failed `run` changes nothing and says the line. If the person's window is the session, they see every change and can press Ctrl+Z: say what you are about to do, make small steps, and never `new` or `open` with `--force` in their window. If `session list` shows no window, follow "Before you build: find out where the person will see it" above. A test or check that succeeds in their window changes their model: undo it unless they asked for the change.
 
+## Figures, animals and likenesses
+
+- **Measure the photos first.** Note proportions as fractions of one length (face width, eye height and mouth width against the length of the face; the head against the whole figure) and build to those. Judging by eye costs several rounds of correction. `project.add_photo("front.jpg", view="front", height=120)` puts a photo on a plane behind the model; render that view with `perspective=False` and compare. When a real distance in it is known, `project.resize_photo(plane, a, b, distance)` sizes it. Photos are stored in the project file, so tell the person that sharing the project shares the photo; `project.remove_photo(plane)` takes it out.
+- **Start with the head.** The likeness is in the outline of the head and hair, then the few features that make this one recognizable (glasses, ears, a collar). Exaggerate those and leave the rest plain. Stop there and show front, side and back.
+- **Offer choices early.** For a face, show two or three expressions side by side from the same angle and let the person pick, before finishing the body or making print files.
+- **Build from few, large, overlapping shapes:** spheres stretched with `resize_to(..., keep_proportions=False)`, capsules for limbs, tapered and bent. Overlap them deeply. MeshMaster cannot blend shapes, so a crease shows where two meet: put joins where a real edge belongs (a hairline, a collar, a cuff), and make a face from one shape.
+- **Make one side and mirror it:** `middle = project.add_plane("x", 0)`, then `project.mirror(plane=middle, on=[eye])`. `project.mirror("x")` alone mirrors across the middle of the selection, not across x=0. Then break the symmetry a little (a head tilt, one brow higher).
+- **Set features on the surface by working out where it is.** On an ellipsoid centered at (cx, cy, cz) with half sizes a, b, c, the front (-y side) is at `cy - b * math.sqrt(1 - ((x - cx) / a) ** 2 - ((z - cz) / c) ** 2)`. Sink each feature in a little so it joins. Keep lines shallow: they look much stronger than their depth suggests.
+- **Color each part as you build it** with `project.set_appearance(part, color="#8e1b3a")`, and join by color.
+- When the person says what is wrong, change that and keep what they liked. Save each round under a new name so they can go back.
+
+```python
+def blob(at, size, color, tilt=0):
+    """A sphere stretched to `size`, tipped about y, with its middle at `at`."""
+    shape = project.add_shape("sphere", diameter=10, segments=48)
+    project.resize_to(x=size[0], y=size[1], z=size[2], keep_proportions=False)
+    project.rotate("y", tilt)
+    project.move_to(x=at[0], y=at[1], z=at[2])
+    project.set_appearance(shape, color=color)
+    return shape
+
+def limb(a, b, thick, thin, color):
+    """A round-ended limb from point a to point b, `thick` at a and `thin` at b."""
+    v = [b[k] - a[k] for k in range(3)]
+    long = math.sqrt(sum(c * c for c in v))
+    shape = project.add_shape("capsule", diameter=thick, length=long + thick, segments=32)
+    project.move_to(x=0, y=0, z=long / 2)
+    project.taper(thin / thick, axis="z", on=shape)
+    project.rotate("y", math.degrees(math.acos(v[2] / long)), about="origin", on=shape)
+    project.rotate("z", math.degrees(math.atan2(v[1], v[0])), about="origin", on=shape)
+    project.translate(x=a[0], y=a[1], z=a[2], on=shape)
+    project.set_appearance(shape, color=color)
+    return shape
+
+COAT = "#3c3c45"
+middle = project.add_plane("x", 0)
+eye = blob((5, -11.5, 42), (4, 4, 5), "#b8691c")
+leg = limb((5, 0, 18), (8, -2, 2), 10, 7, COAT)
+eyes = [eye] + project.mirror(plane=middle, on=[eye])
+legs = [leg] + project.mirror(plane=middle, on=[leg])
+coat = [blob((0, 0, 22), (24, 20, 26), COAT), blob((0, 0, 40), (26, 26, 24), COAT)] + legs
+body = project.boolean("union", on=coat, name="coat")
+eyes = project.boolean("union", on=eyes, name="eyes")
+floor = project.add_shape("box", size=(100, 100, 40))      # trim the feet flat, so it stands
+project.move_to(x=0, y=0, z=-19)
+body = project.boolean("difference", base=body, on=[body, floor], name="body")
+```
+
+## Files for printing
+
+- **One color:** one closed solid. Join copies of the parts (`keep_originals=True`), and sink or raise what only color showed: pupils cut in as hollows still read.
+- **Separate colors:** STL holds no color, so make one closed piece per color. Parts that overlap must not share space, so cut each part with copies of the ones that show through it. Write each to its own STL (`project.export_stl("eyes.stl", on=eyes)`) and tell the person to load them together as one object so they stay lined up. Pieces cut this way have no clearance: they suit multi-color printing, not gluing.
+- **Thin parts:** a wire or rim under about 1 mm is likely to break, and one under about 0.4 mm may not print. Thicken those in the print files and say so.
+- **Standing up:** trim the bottom flat with a box, or `project.select_face_toward(model, "front")` then `project.lay_flat()` to turn that face down. Name the overhangs that need supports. Say that you have not sliced or printed it.
+- **Bed size:** read `describe()["models"][i]["size"]`.
+
+```python
+def cut_away(base, others):
+    """Take the space of the others out of base; the others stay."""
+    name, copies = base.name, []
+    for other in others:
+        copies += project.duplicate(other)
+    result = project.boolean("difference", base=base, on=[base] + copies)
+    project.rename(result, name)
+    return result
+
+whole = project.boolean("union", keep_originals=True, on=[body, eyes], name="one piece")
+body = cut_away(body, [eyes])
+```
+
 ## Rules
 
-- Calls that make a model also select it, so `project.rotate(...)` or `project.move_to(...)` straight after `add_shape` acts on that new model. Rotating takes `about=(x, y, z)`.
-- A line such as `bad X server connection` from the renderer is expected with no display; the picture is still written.
-- If a detail is still ambiguous after asking (where a step starts, what a pitch measures), or the person said not to ask, pick the plainest reading and say which you took.
-- A shape from `add_shape` is centered on x and y with its bottom on z=0. `project.split` names its pieces `<name> low` and `<name> high` and replaces the original.
-- `project.move_to(x=, y=, z=)` puts the middle of the selection's bounding box there, not its bottom: to stand a 30 mm tall model on a surface at z=40, use z=55.
-- Pick a face with `project.select_face_toward(model, "top")` (or "bottom", "front", "back", "left", "right", or an (x, y, z) direction); all edges with `project.select_all_edges(model)`.
-- All sizes in `describe()` are in the project's unit (volume in unit³: mm³ for millimeter, so cm³ is mm³ / 1000). Read `describe()["models"][i]["size"]` to check a part against a print bed.
-- Edges: `project.select_edges_of_face(model, "top", outer_only=True)` takes the rim of a face (the outer top edge of a tube, leaving its bore), then `project.chamfer(1)` or `project.fillet(1)`.
-- A loop of edges anywhere, such as the rim of a hole or the edge around its floor: `project.select_edge_loop(model, near=(x, y, z))` with a point on the loop (for a hole, its middle moved out by its radius), then `project.chamfer(0.5)`. When you do not know where the loops are, `project.edge_loops(model)` lists each with its `center`, `diameter` and an `edge` number to give as `select_edge_loop(model, edge=...)`. Never work out edge numbers from the mesh. A round hole is a polygon (a cylinder with `segments=96` has 96 short sides), so a fillet on its rim can be no bigger than about half a side, and it may be refused at any size (ticket 55). A small chamfer on the same rim often works: offer that instead.
-- A new model's name gets a number when taken, even by the inputs of the Boolean making it (`ring` becomes `ring 2`); use `project.rename(model, "ring")` afterward.
-- Shapes stand along z. For a horizontal cylinder, `project.rotate("y", 90)` straight after `add_shape`.
-- `project.array_around(axis="z", count=8, about="origin")` makes `count - 1` new copies and keeps the original; without `about` it turns around the middle of the selection.
-- A Boolean can fail with "surfaces almost touch" when two surfaces are tangent or flush. Make a cutter overshoot (a hole cylinder taller than the part, a groove axis 0.2 mm off the face) rather than end exactly on a surface, and cut before joining the next part.
-- `project.split(..., joints={"kind": "pegs", "count": 2})` chooses small pegs from the cut (about 1.6 mm across on a 10 mm part). Give `"diameter"` and `"length"` for sturdy ones, and look at where they land: a cut through the middle can cross holes.
-- Curved text follows the surface it sits on: its width is an arc, so check it. Text of width `w` on radius `r` spans `w / r` radians; keep it under about 2 radians (115°) or letters wrap out of sight. Make `describe()` or the render confirm it.
-- Engrave text with `add_text(..., on_face=face, offset=-0.6, depth=0.6, operation="cut")` (letters sunk 0.6 mm, flush) and do it after fillets and chamfers: the text is placed on the middle of the face's extent. `project.describe()["faces"]` gives the selected faces' center, normal, area and size, to check which face you picked. With `facing=` and `position=` instead, `position` is the middle across and up, but the back of the letters in the direction they stand out.
-- Rotating about x by a positive angle tips the top toward -y (a negative one toward +y); about y tips it toward +x; about z turns counterclockwise seen from above. A rotated model moves its bounding box: read `describe()` for where it ended up.
-- Renders are in perspective, so parallel edges look converging in top and front views; trust `describe()` for dimensions, or draw without it: `project.render("look.png", view="front", perspective=False)` (the `render_view` tool takes `perspective` too).
-- Curved and tapered parts (an arm, a sleeve, a horn): make a straight one, then `project.taper(0.6, on=arm)` and `project.bend(45, toward="right", on=arm)`. `project.taper(0.5, curve="bulge", on=body)` rounds the sides out (`"hollow"` and `"smooth"` too), and `hold="middle"` tapers both ends. Taper before bending: both work along a straight axis, by default the longest. `part=(0.5, 1)` acts on only part of the length, so two bends make an S. Do push or pull and fillets first when you can: a bent side is many small faces.
-- Working from a photo: `project.add_photo("front.jpg", view="front", height=120)` puts it on a plane behind the model. Then render from that view with `perspective=False` and compare. When the real distance between two things in it is known, `project.resize_photo(plane, a, b, distance)` sizes it. Photos are stored in the project file, so tell the person that sharing the project shares the photo; `project.remove_photo(plane)` takes it out.
-- A script is stopped after 30 seconds (the person can change this in Preferences) and then changes nothing. Joining dozens of overlapping models in one `boolean` can take minutes: join 5 to 10 at a time, in several scripts if needed, then join the results. Fewer `segments` on small round parts helps most.
-- Scripts run in a locked-down Python: no `import` (`math` is already there), no names or attributes starting with an underscore, no `open`/`exec`/`eval`/`getattr`, no classes. Files (`project.save`, `export_stl`, `load_stl`, `render`) only inside the folder the command was run from. A script that breaks these is refused whole, before anything runs, with the line. Do not try to get around it; do the job with the documented calls.
+**Safety and files**
 - Always write a new file (`result.meshmaster`, `result.stl`). Never overwrite the user's own file.
-- Every length is in the project's unit. Angles are in degrees.
-- Most calls act on the selection: `project.select([a, b])` then call. Calls that make something return it; keep it in a variable. A Boolean replaces its inputs, so use the model it returns, not the old variables.
-- A call that cannot be done raises `ValueError` in plain words and changes nothing. A failed `--run` saves nothing.
+- Scripts run in a locked-down Python: no `import` (`math` is already there), no names or attributes starting with an underscore, no `open`/`exec`/`eval`/`getattr`, no classes. Files (`project.save`, `export_stl`, `load_stl`, `add_photo`, `render`) only inside the folder the command was run from. A script that breaks these is refused whole, before anything runs, with the line. Do not try to get around it; do the job with the documented calls.
+- A script is stopped after 30 seconds (the person can change this in Preferences), even in the middle of a join, and then changes nothing. Joining dozens of overlapping models in one `boolean` can take minutes: join 5 to 10 at a time, in several scripts if needed, then join the results. Fewer `segments` on small round parts helps most.
 - Opening a project never runs its stored scripts.
+- The person's window may be running an older MeshMaster than this guide. If a call here does not exist there, say so and suggest a restart instead of working around it.
+
+**Selecting and naming**
+- Most calls act on the selection: `project.select([a, b])` then call, or pass `on=[a, b]`. Calls that make a model return it and select it, so `project.rotate(...)` or `project.move_to(...)` straight after `add_shape` acts on that new model. A Boolean replaces its inputs, so use the model it returns, not the old variables.
+- A new model's name gets a number when taken, even by the inputs of the Boolean making it (`ring` becomes `ring 2`); use `project.rename(model, "ring")` afterward.
+- Pick a face with `project.select_face_toward(model, "top")` (or "bottom", "front", "back", "left", "right", or an (x, y, z) direction); `project.describe()["faces"]` gives the selected faces' center, normal, area and size, to check which you picked.
+- Edges: `project.select_all_edges(model)`, or `project.select_edges_of_face(model, "top", outer_only=True)` for the rim of a face (the outer top edge of a tube, leaving its bore), then `project.chamfer(1)` or `project.fillet(1)`.
+- A loop of edges anywhere, such as the rim of a hole or the edge around its floor: `project.select_edge_loop(model, near=(x, y, z))` with a point on the loop (for a hole, its middle moved out by its radius). When you do not know where the loops are, `project.edge_loops(model)` lists each with its `center`, `diameter` and an `edge` number to give as `select_edge_loop(model, edge=...)`. Never work out edge numbers from the mesh.
+- A round hole is a polygon (a cylinder with `segments=96` has 96 short sides), so a fillet on its rim can be no bigger than about half a side, and it may be refused at any size. A small chamfer on the same rim often works: offer that instead.
+
+**Placing**
+- Every length is in the project's unit (volume in unit³, so cm³ is mm³ / 1000). Angles are in degrees.
+- A shape from `add_shape` stands along z, centered on x and y with its bottom on z=0. For a horizontal cylinder, `project.rotate("y", 90)` straight after.
+- `project.move_to(x=, y=, z=)` puts the middle of the selection's bounding box there, not its bottom: to stand a 30 mm tall model on a surface at z=40, use z=55.
+- Rotating about x by a positive angle tips the top toward -y; about y tips it toward +x; about z turns counterclockwise seen from above. It turns about the selection's middle unless you give `about=(x, y, z)`. A rotated model moves its bounding box: read `describe()` for where it ended up.
+- `project.array_around(axis="z", count=8, about="origin")` makes `count - 1` new copies and keeps the original; without `about` it turns around the middle of the selection. `project.array(count=(3, 2, 1), gap=(5, 5, 0))` makes a grid.
+
+**Shaping**
+- A Boolean can fail with "surfaces almost touch" when two surfaces are tangent or flush. Make a cutter overshoot (a hole cylinder taller than the part, a groove axis 0.2 mm off the face) rather than end exactly on a surface, and cut before joining the next part. A result takes the color of the piece kept, or the first model selected; `color_from=` chooses another.
+- Curved and tapered parts (an arm, a sleeve, a horn): make a straight one, then `project.taper(0.6, on=arm)` and `project.bend(45, toward="right", on=arm)`. `project.taper(0.5, curve="bulge", on=body)` rounds the sides out (`"hollow"` and `"smooth"` too), and `hold="middle"` tapers both ends. `project.twist(90, on=post)` turns one end against the other. All work along a straight axis, by default the longest, so taper before bending. `part=(0.5, 1)` acts on only part of the length, so two bends make an S.
+- `project.push_pull(project.face_selection[0], 2)` moves a selected flat face out 2 mm (negative pushes it in). Do this and fillets before bending: a bent side is many small faces.
+- `project.reduce_polygons(on=model, keep=0.5, tolerance=0.1)` thins out a heavy mesh. Do it last: it drops the exact faces that fillets and push or pull need.
+- `project.split` names its pieces `<name> low` and `<name> high` and replaces the original. `joints={"kind": "pegs", "count": 2}` chooses small pegs from the cut (about 1.6 mm across on a 10 mm part): give `"diameter"` and `"length"` for sturdy ones, and look at where they land, since a cut through the middle can cross holes. `{"kind": "dovetail", "count": 2}` makes a joint that slides together.
+
+**Text**
+- Engrave with `add_text(..., on_face=face, offset=-0.6, depth=0.6, operation="cut")` (letters sunk 0.6 mm, flush), after fillets and chamfers: the text is placed on the middle of the face's extent. With `facing=` and `position=` instead, `position` is the middle across and up, but the back of the letters in the direction they stand out.
+- Curved text follows the surface it sits on: its width is an arc, so check it. Text of width `w` on radius `r` spans `w / r` radians; keep it under about 2 radians (115°) or letters wrap out of sight.
+
+**Other**
+- A line such as `bad X server connection` from the renderer is expected with no display; the picture is still written.
+- A call that cannot be done raises `ValueError` in plain words and changes nothing. A failed `--run` saves nothing.
 
 ## When the request cannot be met as written
 
