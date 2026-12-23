@@ -427,13 +427,13 @@ class Viewport(QtInteractor):
             self._photo_point_actors.append(self._lines([points], theme.current.selected, 3))
         self.render()
 
-    def preview_photo(self, plane, photo=None):
-        """Show the photo on a plane with the size, turn and opacity of `photo`, while they are being chosen; None
-        shows it as it is. The project is not changed."""
+    def preview_photo(self, plane, photo=None, middle=None):
+        """Show the photo on a plane with the size, turn and opacity of `photo`, while they are being chosen, and with
+        its middle at `middle` when that would move too; None shows it as it is. The project is not changed."""
         actor = self._plane_actors.get(id(plane))
         photo = photo or plane.photo
         if actor is not None and photo is not None:
-            pv.wrap(actor.GetMapper().GetInput()).points = photo.corners(plane.origin)
+            pv.wrap(actor.GetMapper().GetInput()).points = photo.corners(plane.origin if middle is None else middle)
             actor.GetProperty().SetOpacity(photo.opacity)
             self._fit_clipping()
             self.render()

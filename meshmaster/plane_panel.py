@@ -166,6 +166,7 @@ class PlanePanel(ShapePanel):
     def start_photo(self):
         """Get ready to add a photo (Add > Photo)."""
         self._adding = self.photo.plane() is not None
+        self.update_enabled()
         self._want_photo(True)
 
     def leave(self):

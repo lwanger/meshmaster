@@ -104,7 +104,7 @@ def test_part_of_the_length_leaves_the_rest_straight(project):
     assert np.abs(v[v[:, 2] <= 10][:, 1]).max() == pytest.approx(1) and bounds(model)[1][0] > 5
     assert v[v[:, 2] < 5][:, 0].min() == pytest.approx(-1) and v[v[:, 2] < 5][:, 0].max() == pytest.approx(1)
     straight = bar(project)
-    project.taper(0.5, part=(0.25, 0.5))
+    project.taper(0.5, part=(0.25, 0.5), curve="straight")
     v = np.asarray(straight.mesh.vertices)
     widest = {z: np.abs(v[np.isclose(v[:, 2], z)][:, 0]).max() for z in (0, 5, 10, 20)}
     assert widest == pytest.approx({0: 1, 5: 1, 10: 0.5, 20: 0.5})
@@ -184,3 +184,60 @@ def test_a_script_can_use_them(project):
     project.run_source("arm = project.add_shape('cylinder', diameter=4, height=30)\n"
                        "project.taper(0.6)\nproject.bend(45, toward='right')\nproject.twist(20, on=arm)")
     assert bounds(project.models[0])[1][0] > 5
+
+
+def creases(mesh):
+    """The angles between triangles that share a side, in degrees, where they are not the edges of the shape."""
+    v, t = np.asarray(mesh.vertices), np.asarray(mesh.triangles)
+    n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]])
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    edges = np.sort(np.vstack([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1)
+    order = np.lexsort(edges.T)
+    pair = np.tile(np.arange(len(t)), 3)[order].reshape(-1, 2)
+    return np.degrees(np.arccos(np.clip((n[pair[:, 0]] * n[pair[:, 1]]).sum(axis=1), -1, 1)))
+
+
+def test_a_twisted_box_has_smooth_sides(project):
+    model = project.add_shape("box", size=(20, 20, 40))
+    project.twist(90)
+    angles = creases(model.mesh)
+    assert np.percentile(angles[angles < 45], 99) < 10  # it was near 45 with triangles added only along the length
+    assert len(model.mesh.triangles) < 8000
+
+
+def test_the_middle_held_tapers_both_ends_the_same(project):
+    model = bar(project)
+    project.taper(0.5, hold="middle")
+    v = np.asarray(model.mesh.vertices)
+    widest = {z: np.abs(v[np.isclose(v[:, 2], z)][:, 0]).max() for z in (0, 10, 20)}
+    assert widest == pytest.approx({0: 0.5, 10: 1, 20: 0.5})
+
+
+@pytest.mark.parametrize("factor", [0.4, 2.0])
+@pytest.mark.parametrize("hold", ["start", "end", "middle"])
+def test_a_taper_can_curve(project, factor, hold):
+    halfway = {}
+    for curve in ("straight", "smooth", "bulge", "hollow"):
+        model = bar(project)
+        project.taper(factor, hold=hold, curve=curve)
+        v = np.asarray(model.mesh.vertices)
+        assert open_edges(np.asarray(model.mesh.triangles)) == 0
+        for end in (0, 20):
+            size = 1 if (hold, end) in (("start", 0), ("end", 20)) else factor
+            assert np.abs(v[np.isclose(v[:, 2], end)][:, 0]).max() == pytest.approx(size)
+        plan = project.plan_reshape("taper", factor, hold=hold, curve=curve)
+        halfway[curve] = plan.move(np.array([[1.0, 0, 5.0]]))[0, 0]
+        count = len(model.mesh.triangles)
+        assert count <= 28 if curve == "straight" else count > 28
+    assert halfway["hollow"] < halfway["straight"] < halfway["bulge"]
+
+
+def test_part_of_a_taper_or_twist_blends_into_the_rest(project):
+    for kind, amount in (("taper", 0.5), ("twist", 60)):
+        bar(project)
+        smooth = project.plan_reshape(kind, amount, part=(0.25, 0.75))
+        assert smooth.curve == "smooth" and project.plan_reshape(kind, amount).curve == "straight"
+        near = smooth.move(np.array([[1.0, 0, 5.0], [1.0, 0, 5.1]]))
+        assert np.abs(near[1, :2] - near[0, :2]).max() < 0.002
+    with pytest.raises(ValueError, match="curve"):
+        project.twist(10, curve="bulge")

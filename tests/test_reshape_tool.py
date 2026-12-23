@@ -209,3 +209,43 @@ def test_ctrl_gives_steps(window):
     from meshmaster import settings
     assert window.reshape_settings.amount % settings.get().snap_degrees == pytest.approx(0)
     window.reshape_handles.cancel()
+
+
+def test_a_bend_names_the_axis_it_goes_around_and_shows_it(window):
+    panel = window.reshape_panel
+    assert panel.axis.itemText(0) == "Longest way: Z"
+    assert "Right, around Y" in [panel.toward.itemText(i) for i in range(panel.toward.count())]
+
+    def hinge():
+        return next(h.polyline for h in window.reshape_handles.handles() if h.name == "box" and len(h.polyline) == 2)
+
+    for side, across in (("right", 1), ("back", 0)):
+        panel._set(toward=side)
+        ends = hinge()
+        assert np.flatnonzero(np.abs(ends[1] - ends[0]) > 1e-9).tolist() == [across] and ends[0][2] == pytest.approx(0)
+
+
+def test_a_taper_with_the_middle_still_says_both_ends(window):
+    kind(window, "taper")
+    panel = window.reshape_panel
+    panel._set(hold="middle")
+    assert panel.amount_label.text() == "Both ends" and "middle stays still" in panel.hint.text()
+    drag(window, "high X", -0.5, 0, at=0.9)
+    v = window.project.models[0].mesh.vertices
+    for z in (0, 20):
+        assert np.abs(v[np.isclose(v[:, 2], z)][:, 0]).max() == pytest.approx(0.5)
+
+
+def test_the_sides_can_be_chosen_and_a_part_is_smooth_unless_told_otherwise(window):
+    panel = window.reshape_panel
+    assert not panel.curve.isVisible()
+    kind(window, "taper")
+    assert panel.curve.isVisible() and panel.curve.currentData() == "straight" and panel.curve.count() == 4
+    panel._set(only_part=True)
+    assert panel.curve.currentData() == "smooth" and window.reshape_settings.plan().curve == "smooth"
+    panel._set(only_part=False, curve="bulge")
+    assert window.reshape_settings.plan().curve == "bulge"
+    kind(window, "twist")
+    assert panel.curve.count() == 2 and window.reshape_settings.plan().curve == "straight"
+    kind(window, "bend")
+    assert window.reshape_settings.plan().curve == "straight"

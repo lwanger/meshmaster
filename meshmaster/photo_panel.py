@@ -93,7 +93,8 @@ class PhotoPanel(QWidget):
 
         self.two_points = QPushButton("Resize by two points")
         self.two_points.setCheckable(True)
-        self.two_points.setToolTip("Click two points on the photo, then type how far apart they really are")
+        self.two_points.setToolTip("For when you know how big something in the photo really is. Click its two ends, "
+                                   "type its real size, and the whole photo is resized to match.")
         self.two_points.clicked.connect(self._toggle_picking)
         box.addWidget(self.two_points, alignment=Qt.AlignLeft)
         line = QHBoxLayout()
@@ -101,6 +102,7 @@ class PhotoPanel(QWidget):
         self.distance = FieldEdit("")
         self.distance.setFixedWidth(80)
         self.distance.setAccessibleName("Real distance")
+        self.distance.textEdited.connect(self._distance_typed)
         self.distance_unit = QLabel("")
         self.units.append(self.distance_unit)
         line.addWidget(self.distance_label)
@@ -182,13 +184,17 @@ class PhotoPanel(QWidget):
             widget.setVisible(picking)
         self.distance.setEnabled(len(self._points) == 2)
         if picking:
-            self.hint.setText({0: "Click a point on the photo.", 1: "Click a second point on the photo.",
-                               2: "Type how far apart the two points really are, then press Apply."}[len(self._points)])
+            self.hint.setText({
+                0: "Step 1 of 3: think of something in the photo whose real size you know, such as a height of 120. "
+                   "Click one end of it.",
+                1: "Step 2 of 3: click its other end.",
+                2: "Step 3 of 3: type its real size. The whole photo is resized to match, and the first point stays "
+                   "where it is. Press Apply to keep it."}[len(self._points)])
         elif plane is not None and plane.locked:
             self.hint.setText("The photo is locked: clicks in the 3D view go past it.")
         else:
             self.hint.setText("The view shows a new size or turn as you type; Apply keeps it. Move, Rotate and Scale "
-                              "work on the photo too.")
+                              "work on the photo too. Know the real size of something in it? Use Resize by two points.")
 
     # ---- size and turn: shown while they are typed, set by apply
 
@@ -249,7 +255,13 @@ class PhotoPanel(QWidget):
 
     def show_preview(self):
         """Show the photo in the view as what is typed would make it."""
-        if self.on_preview is not None and self._plane is not None and (self._size or self._turn is not None):
+        if self.on_preview is None or self._plane is None:
+            return
+        if len(self._points) == 2:
+            photo, a = self._plane.photo, self._points[0]
+            self.on_preview(self._plane, photo.sized(width=photo.width * self._grown()),
+                            a + (self._plane.origin - a) * self._grown())
+        elif self._size or self._turn is not None:
             self.on_preview(self._plane, self.draft())
 
     def _drop_edits(self):
@@ -363,14 +375,37 @@ class PhotoPanel(QWidget):
     def points(self):
         return list(self._points)
 
+    def shown_points(self):
+        """The points where the view shows them: the second one moves with the real distance typed."""
+        if len(self._points) == 2 and self._grown() != 1:
+            a, b = self._points
+            return [a, a + (b - a) * self._grown()]
+        return self.points()
+
+    def _grown(self):
+        """How many times larger the real distance typed makes the photo; 1 while there is none that can be used."""
+        try:
+            distance = float(self.distance.text())
+        except ValueError:
+            return 1.0
+        apart = float(np.linalg.norm(self._points[1] - self._points[0]))
+        return distance / apart if apart > 1e-9 and math.isfinite(distance) and distance > 0 else 1.0
+
+    def _distance_typed(self, _text):
+        if len(self._points) == 2 and self.on_points_changed is not None:
+            self.show_preview()
+            self.on_points_changed()
+
     def add_point(self, point):
         """A point clicked on the photo. A third one starts again from it."""
         if len(self._points) == 2:
             self._points = []
+            self._show_as_it_is()
         self._points.append(np.asarray(point, dtype=float))
-        self._points_changed()
         if len(self._points) == 2:
             self.distance.setText(self._text(float(np.linalg.norm(self._points[1] - self._points[0]))))
+        self._points_changed()
+        if len(self._points) == 2:
             self.distance.setFocus()
             self.distance.selectAll()
 
@@ -386,13 +421,17 @@ class PhotoPanel(QWidget):
     def _toggle_picking(self, checked):
         self._drop_edits()  # the points are clicked on the photo as it is
         self._fill()
-        self._points = []
+        previewed, self._points = len(self._points) == 2, []
+        if previewed:
+            self._show_as_it_is()
         self._points_changed()
 
     def _stop(self):
         if self.two_points.isChecked() or self._points:
             self.two_points.setChecked(False)
-            self._points = []
+            previewed, self._points = len(self._points) == 2, []
+            if previewed and self.on_preview is not None and self._plane is not None:
+                self.on_preview(self._plane, None)
             if self.on_points_changed is not None:
                 self.on_points_changed()
 

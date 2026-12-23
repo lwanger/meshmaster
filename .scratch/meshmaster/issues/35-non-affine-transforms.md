@@ -44,3 +44,12 @@
 - Sides are cut wherever they would turn more than 3 degrees (`STEP` in `reshape.py`).
 - To decide after trying it: whether adding triangles stays, whether it is on to begin with, and how it should look for children (ticket 69).
 - A later idea, from using the script calls on a sleeve: place a bent shape by its two ends (say where each end should go), since turning it afterward so that both ends met the rest of the model took a rotation worked out by hand.
+
+**2026-12-22, changed after Lendray tried it** ("Reshape is very cool!"):
+- [x] Bend names the axis it bends around, in **Bend toward** and as a line in the view.
+- [x] A taper with the middle held still changes both ends the same way.
+- [x] A taper can curve: straight, smooth, bulging out or hollow. Triangles are added for it.
+- [x] A twisted flat side is divided across as well as along. Before, it had a sawtooth look.
+- [x] A taper or twist of just a part blends into the rest, with no edge where it starts and stops.
+- Adding triangles makes the change smooth. It does not make a shape rounder than it was: a torus with 32 sides still has them.
+- Placing a bent shape by its two ends is ticket 70.

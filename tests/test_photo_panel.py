@@ -247,7 +247,13 @@ def test_two_clicks_and_a_distance_resize_the_photo(window, photo):
     assert len(panel.points()) == 2 and panel.points()[0] == pytest.approx(a, abs=0.05)
     assert float(panel.distance.text()) == pytest.approx(2, abs=0.05)
     assert project.plane_selection == [photo]  # the clicks picked points, not models
+    assert "Step 3 of 3" in panel.hint.text()
     panel.distance.setText("6")
+    panel.distance.textEdited.emit("6")
+    first, second = panel.shown_points()
+    assert first == pytest.approx(a, abs=0.05) and np.linalg.norm(second - first) == pytest.approx(6)
+    shown = drawn_size(window, photo)
+    assert shown[1] == pytest.approx(height * 3, rel=0.03) and photo.photo.height == pytest.approx(height)
     window.plane_panel.button.click()
     assert photo.photo.height == pytest.approx(height * 3, rel=0.03)
     assert panel.points() == [] and not panel.two_points.isChecked()
@@ -296,3 +302,41 @@ def test_unticking_photo_takes_it_off_and_leaves_the_plane(window, photo):
     window.project.undo()
     window.refresh()
     assert photo.photo is not None and window.plane_panel.with_photo.isChecked()
+
+
+def test_giving_up_on_two_points_shows_the_photo_as_it_was(window, photo):
+    panel = window.photo_panel
+    panel.two_points.click()
+    panel.add_point(photo.origin)
+    panel.add_point(photo.origin + [0, 0, 1])
+    panel.distance.setText("5")
+    panel.distance.textEdited.emit("5")
+    assert drawn_size(window, photo) == pytest.approx((10, 20))
+    panel.two_points.click()
+    assert drawn_size(window, photo) == pytest.approx((2, 4)) and panel.points() == []
+
+
+def test_a_photo_can_be_edited_from_the_list_and_from_the_select_tool(window, photo):
+    window.choose_tool("select")
+    assert "Edit photo" in window.select_panel.text()
+    window.select_panel.linkActivated.emit("photo")
+    assert window.active_tool() == "add_plane" and window.photo_panel.isVisible()
+    window.choose_tool("select")
+    rows = window.model_list
+    index = next(i for i, entry in enumerate(rows._entries) if entry[0] == "plane" and entry[1] is photo)
+    items = {rows.menu_label(a): a for a in rows.context_menu(index).actions()}
+    items["Edit photo…"].trigger()
+    assert window.active_tool() == "add_plane" and window.plane_panel.button.text() == "Apply"
+
+
+def test_a_photo_can_be_added_to_a_plane_from_the_list(window):
+    plane = window.project.add_plane("y", 3)
+    window.choose_tool("select")
+    window.project.select([plane])
+    window.refresh()
+    assert "Edit photo" not in window.select_panel.text()
+    rows = window.model_list
+    index = next(i for i, entry in enumerate(rows._entries) if entry[0] == "plane" and entry[1] is plane)
+    items = {rows.menu_label(a): a for a in rows.context_menu(index).actions()}
+    items["Add a photo…"].trigger()
+    assert window.plane_panel.plane_kind.currentText() == ON_SELECTED

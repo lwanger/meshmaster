@@ -16,7 +16,14 @@ NEUTRAL = {"bend": 0.0, "taper": 1.0, "twist": 0.0}  # the amount that changes n
 WORDS = {"bend": "Bend", "taper": "Taper", "twist": "Twist"}
 ENDS = {0: ("Left end", "Right end"), 1: ("Front end", "Back end"), 2: ("Bottom end", "Top end")}
 SIDES = {0: ("left", "right"), 1: ("front", "back"), 2: ("bottom", "top")}  # toward minus and toward plus
+CURVES = {"taper": (("Straight", "straight"), ("Smooth, easing in and out", "smooth"), ("Bulging out", "bulge"),
+                    ("Hollow, like a trumpet", "hollow")),
+          "twist": (("Even", "straight"), ("Smooth, easing in and out", "smooth"))}
+WAYS = ("X (left to right)", "Y (front to back)", "Z (bottom to top)")
 LEAST_PART = 0.02  # the two markers of "Just part of it" stay at least this far apart
+
+
+_ALLOWED = {(kind, curve) for kind, choices in CURVES.items() for _, curve in choices}
 
 
 class ReshapeSettings:
@@ -32,6 +39,7 @@ class ReshapeSettings:
         self.only_part = False
         self.part = [0.25, 0.75]
         self.add_triangles = True
+        self.curve = None  # how a taper or twist runs; None: smooth when it is only part of the length
         self._kept = None  # the last preview: (settings, meshes, answer)
 
     def reset_amount(self):
@@ -47,6 +55,7 @@ class ReshapeSettings:
         """The reshape as the project would do it. Raises ValueError, with the reason, when it cannot be done."""
         now = {"kind": self.kind, "amount": self.amount, "axis": self.axis, "toward": self.toward, "hold": self.hold,
                "part": tuple(self.part) if self.only_part else None, **changes}
+        now.setdefault("curve", self.curve if (now["kind"], self.curve) in _ALLOWED else None)
         return self.project.plan_reshape(**now)
 
     def still(self):
@@ -63,7 +72,7 @@ class ReshapeSettings:
             return None
         meshes = [m.mesh for m in self.project.transform_targets()]
         key = (self.kind, self.amount, self.axis, self.toward, self.hold, self.only_part, tuple(self.part),
-               self.add_triangles)
+               self.add_triangles, self.curve)
         if self._kept is not None:
             old_key, old_meshes, answer = self._kept
             if key == old_key and len(meshes) == len(old_meshes) and all(a is b for a, b in zip(meshes, old_meshes)):
@@ -128,6 +137,9 @@ class ReshapeHandles:
         except ValueError:
             return still
 
+    def _thinnest(self):
+        return self.settings.plan(kind="bend", amount=0.0, toward=None).toward
+
     def handles(self):
         if not self.available():
             return []
@@ -163,6 +175,12 @@ class ReshapeHandles:
                 found.append(Handle(which, ("part",), theme.current.selected, ring, "ring", hot(which)))
 
         middle = (low + high) / 2
+        if self.settings.kind == "bend":  # the line it bends around, through the place that stays still
+            around = 3 - axis - int(np.argmax(np.abs(plan.toward if any(plan.toward) else self._thinnest())))
+            hinge = np.tile(middle, (2, 1))
+            hinge[:, axis] = plan.start + plan.held * plan.length
+            hinge[:, around] += np.array([-1.0, 1.0]) * max(0.9 * (high[around] - low[around]), reach)
+            found.append(Handle("box", ("none",), colors[around], hinge, "hinge"))
         for end, level in (("low", low[axis]), ("high", high[axis])):
             center = middle.copy()
             center[axis] = level
@@ -189,7 +207,7 @@ class ReshapeHandles:
         best, nearest = None, GRAB_PIXELS
         pointer = np.array([x, y], dtype=float)
         for handle in self.handles():
-            if handle.kind == "guide":
+            if handle.kind in ("guide", "hinge"):  # only drawn
                 continue
             points = [np.asarray(self.view.to_display(p), dtype=float) for p in handle.polyline]
             distance = min(_distance_to_segment(pointer, a, b) for a, b in zip(points, points[1:]))
@@ -385,18 +403,25 @@ class ReshapePanel(_Panel):
         self.toward = QComboBox()
         self.toward.activated.connect(lambda _: self._set(toward=self.toward.currentData()))
         self.axis = QComboBox()
-        for label, axis in (("Longest way", None), ("X (left to right)", "x"), ("Y (front to back)", "y"),
-                            ("Z (bottom to top)", "z")):
+        for label, axis in (("Longest way", None), *zip(WAYS, "xyz")):
             self.axis.addItem(label, axis)
+        self.axis.setToolTip("Which way the shape is long. The change runs along this way.")
         self.axis.activated.connect(lambda _: self._set(axis=self.axis.currentData(), toward=None))
         self.hold = QComboBox()
         self.hold.activated.connect(lambda _: self._set(hold=self.hold.currentData()))
-        self.toward_label = QLabel("Toward")
+        self.toward_label = QLabel("Bend toward")
+        self.toward.setToolTip("The side the shape bends to, and the axis it bends around. The view shows that axis as a "
+                               "colored line.")
+        self.curve = QComboBox()
+        self.curve.setToolTip("Curved sides need extra triangles, so keep the triangles box below ticked")
+        self.curve.activated.connect(lambda _: self._set(curve=self.curve.currentData()))
+        self.curve_label = QLabel("Sides")
         for label, field, unit in ((self.amount_label, self.amount, self.amount_unit),
-                                   (self.toward_label, self.toward, None), (QLabel("Along"), self.axis, None),
+                                   (self.toward_label, self.toward, None), (self.curve_label, self.curve, None),
+                                   (QLabel("Along"), self.axis, None),
                                    (QLabel("Keep still"), self.hold, None)):
             line = QHBoxLayout()
-            label.setMinimumWidth(70)
+            label.setMinimumWidth(80)
             line.addWidget(label)
             line.addWidget(field)
             if unit is not None:
@@ -475,12 +500,24 @@ class ReshapePanel(_Panel):
         axis = still.axis if still is not None else "xyz".index(now.axis or "z")
         self.kinds[now.kind].setChecked(True)
         taper = now.kind == "taper"
-        self.amount_label.setText("Far end" if taper else "Angle")
+        self.amount_label.setText(("Both ends" if now.hold == "middle" else "Far end") if taper else "Angle")
         self.amount_unit.setText("% of its size" if taper else "°")
         self.amount.setText(f"{now.amount * 100:.0f}" if taper else f"{now.amount:.{settings.get().angle_decimals}f}")
         for field, value in zip(self.part_fields, now.part):
             field.setText(f"{value * 100:.0f}")
         self.axis.setCurrentIndex(self.axis.findData(now.axis))
+        long = "" if still is None else f": {'XYZ'[self._longest()]}"
+        self.axis.setItemText(0, f"Longest way{long}")
+        choices = CURVES.get(now.kind, ())
+        self.curve.clear()
+        for label, curve in choices:
+            self.curve.addItem(label, curve)
+        if choices:
+            self.curve.setCurrentIndex(self.curve.findData(
+                now.curve if (now.kind, now.curve) in _ALLOWED else "smooth" if now.only_part else "straight"))
+        self.curve_label.setText("Sides" if taper else "Turning")
+        for widget in (self.curve, self.curve_label):
+            widget.setVisible(bool(choices))
         self.hold.clear()
         for label, hold in (*zip(ENDS[axis], ("start", "end")), ("The middle", "middle")):
             self.hold.addItem(label, hold)
@@ -489,9 +526,14 @@ class ReshapePanel(_Panel):
         if now.toward is not None and now.toward not in sides:
             now.toward = None  # the selection has changed and is long another way
         self.toward.clear()
-        self.toward.addItem("Thinnest way", None)
+        around = {side: "XYZ"[3 - axis - k] for k in range(3) if k != axis for side in SIDES[k]}
+        thin = ""
+        if still is not None:
+            k = int(np.argmax(np.abs(now.plan(kind="bend", amount=0.0, toward=None).toward)))
+            thin = f": {SIDES[k][1]}, around {around[SIDES[k][1]]}"
+        self.toward.addItem(f"Thinnest way{thin}", None)
         for side in sides:
-            self.toward.addItem(side.capitalize(), side)
+            self.toward.addItem(f"{side.capitalize()}, around {around[side]}", side)
         self.toward.setCurrentIndex(self.toward.findData(now.toward))
         for widget in (self.toward, self.toward_label):
             widget.setVisible(now.kind == "bend")
@@ -519,8 +561,13 @@ class ReshapePanel(_Panel):
         self.hint.setText({"bend": "Drag an arrow at either end of the box, or type an angle.",
                            "taper": "Drag a side of either end in or out, or type its size.",
                            "twist": "Drag the ring at either end around, or type an angle."}[now.kind]
-                          + " The other end stays still. It cannot be edited afterward, but Undo takes it back.")
+                          + (" The middle stays still." if now.hold == "middle" else " The other end stays still.")
+                          + " It cannot be edited afterward, but Undo takes it back.")
         self._show_count()
+
+    def _longest(self):
+        """0, 1 or 2: the way the selection is longest."""
+        return self.settings.plan(kind="twist", amount=0.0, axis=None).axis
 
     def _show_count(self):
         before = sum(len(m.mesh.triangles) for m in self.project.transform_targets())

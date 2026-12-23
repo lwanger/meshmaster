@@ -136,6 +136,7 @@ class MainWindow(QMainWindow):
         self.split_face_panel.on_points_changed = self._show_split_points
         self.select_panel = QLabel(BY_NAME["select"].hint)
         self.select_panel.setWordWrap(True)
+        self.select_panel.linkActivated.connect(lambda _link: self._edit_photo())
         self.select_panel.setStyleSheet(theme.hint_style())
         self.measure_panel = QLabel("")
         self.measure_panel.setWordWrap(True)
@@ -375,7 +376,9 @@ class MainWindow(QMainWindow):
         for action in (self.hide_action, self.show_only_action, self.show_all_action):
             view.addAction(action)
             self.addAction(action)
+        self.edit_photo_action = QAction("Edit photo…", self, triggered=lambda c=False: self._edit_photo())
         self.model_list.set_menu_actions({
+            "photo": self.edit_photo_action,
             "rename": self.rename_action, "duplicate": self.duplicate_action, "show_only": self.show_only_action,
             "hide": self.hide_action, "wireframe": self.wire_selection_action, "color": self.color_action,
             "section": self.section_action, "flip_section": self.flip_section_action, "group": self.group_action,
@@ -1418,7 +1421,7 @@ class MainWindow(QMainWindow):
     def _show_photo_points(self):
         """While two points are being picked on a photo, clicks go to it, and the points show on it."""
         self.viewport.click_picks_photo_points = self.photo_panel.picking_on()
-        self.viewport.show_photo_points(self.photo_panel.points())
+        self.viewport.show_photo_points(self.photo_panel.shown_points())
 
     def _on_viewport_edge_pick(self, model, index, add):
         self.project.select_edge(model, index, add=add)
@@ -1521,6 +1524,12 @@ class MainWindow(QMainWindow):
         self.project.add_shape(kind)
         self.refresh()
 
+    def _edit_photo(self):
+        """Show the settings of the photo on the selected plane, or get ready to put one on it."""
+        self.choose_tool("add_plane")
+        if self.active_tool() == "add_plane" and not self.plane_panel.editing():
+            self.plane_panel.start_photo()
+
     def _add_photo_from_menu(self):
         self.choose_tool("add_plane")
         if self.active_tool() == "add_plane":  # a script with changes can keep its page open
@@ -1587,6 +1596,12 @@ class MainWindow(QMainWindow):
         movable = bool(models) or bool(self.project.movable_planes())
         for action in (self.center_action, *self.center_axis_actions.values()):
             action.setEnabled(movable)
+        planes = self.project.plane_selection
+        self.edit_photo_action.setEnabled(len(planes) == 1)
+        text = BY_NAME["select"].hint
+        if len(planes) == 1 and planes[0].photo is not None:
+            text += '<br><br>The selected plane shows a photo. <a href="photo">Edit photo…</a>'
+        self.select_panel.setText(text)
         self.lay_flat_action.setEnabled(len(self.project.face_selection) == 1)
         self.color_action.setEnabled(bool(models))
         for action, wire in ((self.shaded_action, False), (self.wire_action, True)):
