@@ -200,3 +200,54 @@ def test_the_system_prompt_tells_it_to_ask_about_what_is_vague(tmp_path):
     agent.ask("x", events.append)
     system = client.asked[0]["system"][0]["text"]
     assert "Ask before you build" in system and "Do not ask questions unless" not in system
+
+
+def thinking(signature="sig"):
+    return NS(type="thinking", thinking="", signature=signature)
+
+
+def test_thinking_goes_back_unchanged_and_is_not_shown(tmp_path):
+    project = Project.new()
+    agent, client, events = make(project, tmp_path,
+                                 reply(thinking("a"), NS(type="redacted_thinking", data="x"),
+                                       call("run_script", code="project.add_shape('box', name='b')")),
+                                 reply(thinking("b"), text("Made a box."), stop="end_turn"),
+                                 reply(text("ok"), stop="end_turn"))
+    agent.ask("make a box", events.append)
+    agent.ask("thanks", events.append)
+    assert [m.name for m in project.models] == ["b"]
+    assert [e.kind for e in events] == ["do", "say", "done", "say", "done"]
+    first, second = client.asked[2]["messages"][1]["content"], client.asked[2]["messages"][3]["content"]
+    assert first[:2] == [{"type": "thinking", "thinking": "", "signature": "a"}, {"type": "redacted_thinking", "data": "x"}]
+    assert second[0]["signature"] == "b"
+
+
+def test_a_script_that_was_cut_off_is_not_run(tmp_path):
+    project = Project.new()
+    agent, client, events = make(project, tmp_path,
+                                 reply(call("run_script", code="project.add_shape('box')"), stop="max_tokens"),
+                                 reply(text("Shorter now."), stop="end_turn"))
+    agent.ask("x", events.append)
+    assert project.models == []
+    assert last_result(client)["is_error"] is True and "cut off" in last_result(client)["content"]
+    assert events[-1].kind == "done"
+
+
+def test_a_reply_cut_off_or_declined_is_not_reported_as_done(tmp_path):
+    for stop, words in (("max_tokens", "cut off"), ("refusal", "declined")):
+        agent, client, events = make(Project.new(), tmp_path, reply(stop=stop), reply(text("ok"), stop="end_turn"))
+        agent.ask("x", events.append)
+        assert events[-1].kind == "failed" and words in events[-1].text
+        agent.ask("again", events.append)  # the conversation can go on
+        assert events[-1].kind == "done" and all(m["content"] for m in client.asked[1]["messages"])
+
+
+def test_a_declined_reply_runs_nothing_and_leaves_no_unanswered_call(tmp_path):
+    project = Project.new()
+    agent, client, events = make(project, tmp_path,
+                                 reply(call("run_script", code="project.add_shape('box')"), stop="refusal"),
+                                 reply(text("ok"), stop="end_turn"))
+    agent.ask("x", events.append)
+    agent.ask("again", events.append)
+    assert project.models == [] and events[-1].kind == "done"
+    assert [m["role"] for m in client.asked[1]["messages"]] == ["user", "user"]

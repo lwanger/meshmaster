@@ -4,6 +4,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Fixed
+- The Assistant through your own Anthropic API key works with current Claude models, which send their thinking along with each reply; before, the first such reply ended the request with an error. Sonnet and Opus now mean Claude Sonnet 5.6 and Opus 5.6. A reply has room for a longer script, one that is still cut off is not run, and a declined request says so. Still not tried against the live service.
+
 ## [0.4.4] - 2026-12-22
 
 ### Added
