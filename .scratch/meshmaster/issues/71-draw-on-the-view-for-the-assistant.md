@@ -1,0 +1,33 @@
+# 71: Draw on the view to show the assistant what to fix
+
+**What to build:** Draw over the 3D view, the way sports commentators draw over a replay (a telestrator): circle a part, point an arrow at it, add a short note. The assistant sees the marks and knows which part of which model each one means.
+
+**Blocked by:** None. Builds on 38 and 49 (the assistant and its prompt box).
+
+**Status:** needs-triage (added 2026-12-22; Lendray asked for it to go on the roadmap)
+
+**Why:** Asked for by Lendray after several rounds of describing in words what was wrong with a figure an assistant had made. "This bit here" is much easier to circle than to describe. It should help novices most, as they may not know what a part is called.
+
+## The idea
+- [ ] A **Mark up** button, on the view or in the Assistant panel, with a pen, a circle and an arrow. While it is on, a drag draws and does not turn the view.
+- [ ] A short note can be typed beside a mark ("too thin", "should touch here").
+- [ ] Undo the last mark, and clear them all. Marks are not models: they are not exported and are not steps in the project's undo.
+- [ ] Sending a request sends the marks with it. The marks can be sent without any words.
+
+## What the assistant gets
+A picture alone would leave it guessing, so for each request:
+- [ ] The view as the person sees it, with the marks drawn on it, and the same view without them.
+- [ ] The camera: where it is, what it looks at, and which way is up. Today's `render_view` only draws the standard views, so it needs a way to draw this one again, to compare after the fix.
+- [ ] For each mark: its kind, its note, the models under it by name, and the points on their surfaces that it covers (for an arrow, the point at its tip).
+
+It should work the same for the Assistant panel (both of its backends) and for an outside assistant connected to the window. An outside assistant needs a call to read the marks, and the person needs to be able to say "look at my marks".
+
+## To decide
+- When the view turns: marks stay with the view they were drawn in and hide until the view comes back, or they stick to the model. A suggestion: keep them with the view, as a circle drawn flat on the screen makes little sense from the side, and offer a click to go back to that view.
+- Marks in several views in one request (front and side), each with its own picture.
+- Whether marks go away once the request is sent, or stay so that the person can check them against the result.
+- What a circle means when models are behind each other: the nearest only, or everything under it.
+- Whether marks are saved in the project file. A suggestion: not at first.
+- Photos: a photo on a plane that is in view would be in the picture that is sent. The person should be told before the first time.
+
+Related: 69 (a simple mode for kids), 56 (speaking a request, which goes well with pointing).
