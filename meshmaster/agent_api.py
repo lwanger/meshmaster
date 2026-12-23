@@ -12,8 +12,8 @@ from pathlib import Path
 from meshmaster import script_help
 from meshmaster.agent import ASKING, Event, skill_text
 
-MODEL_IDS = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-5", "opus": "claude-opus-5-5"}
-MAX_REPLY_TOKENS = 4096
+MODEL_IDS = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-6", "opus": "claude-opus-5-6"}
+MAX_REPLY_TOKENS = 16_000  # the model's thinking counts too, so a long script needs room
 
 HEADER = """\
 You are working inside MeshMaster, a 3D mesh editor. The person has a project open in the MeshMaster window and has
@@ -60,12 +60,6 @@ def system_blocks():
     return [{"type": "text", "text": HEADER + skill_text(), "cache_control": {"type": "ephemeral"}}]
 
 
-def _plain(block):
-    if block.type == "text":
-        return {"type": "text", "text": block.text}
-    return {"type": "tool_use", "id": block.id, "name": block.name, "input": dict(block.input)}
-
-
 class ApiAgent:
     """One conversation. `execute(op, **fields)` runs a session operation and returns its reply (a dict with "ok");
     pictures is a folder it may write render pictures in."""
@@ -74,6 +68,7 @@ class ApiAgent:
         self.client, self.model, self.execute, self.pictures = client, model_id(model), execute, Path(pictures)
         self.max_steps, self.max_tokens = max_steps, max_tokens
         self.messages = []
+        self.system = system_blocks()  # kept as it is for the whole conversation: the model's thinking is tied to it
         self._pictures_made = 0
 
     def ask(self, request, emit, cancelled=lambda: False):
@@ -88,20 +83,30 @@ class ApiAgent:
                 return emit(Event("failed", "Stopped.", tokens=tokens, turns=step - 1))
             try:
                 response = self.client.messages.create(model=self.model, max_tokens=MAX_REPLY_TOKENS,
-                                                       system=system_blocks(), tools=TOOLS, messages=self.messages)
+                                                       system=self.system, tools=TOOLS, messages=self.messages)
             except Exception as error:  # the service refused or could not be reached
                 return emit(Event("failed", f"{type(error).__name__}: {error}", tokens=tokens, turns=step - 1))
             tokens += response.usage.input_tokens + response.usage.output_tokens
-            self.messages.append({"role": "assistant", "content": [_plain(b) for b in response.content]})
+            if response.stop_reason == "refusal":  # what it began to say or do is left out, and nothing is run
+                return emit(Event("failed", "Claude declined this request. Try wording it differently.",
+                                  seconds=time.monotonic() - started, turns=step, tokens=tokens))
+            if response.content:
+                # Sent back exactly as it came: the service refuses a reply whose thinking blocks were left out.
+                self.messages.append({"role": "assistant", "content": response.content})
             results = []
+            cut_off = response.stop_reason == "max_tokens"
             for block in response.content:
                 if block.type == "text" and block.text.strip():
                     last_text = block.text.strip()
                     emit(Event("say", last_text))
                 elif block.type == "tool_use":
-                    results.append(self._use(block, emit))
-            if response.stop_reason != "tool_use" or not results:
-                return emit(Event("done", last_text, seconds=time.monotonic() - started, turns=step, tokens=tokens))
+                    results.append(self._cut_off(block) if cut_off else self._use(block, emit))
+            spent = {"seconds": time.monotonic() - started, "turns": step, "tokens": tokens}
+            if cut_off and not results:
+                return emit(Event("failed", "The reply was too long and was cut off. Try asking for less at a time.",
+                                  **spent))
+            if not results:
+                return emit(Event("done", last_text, **spent))
             self.messages.append({"role": "user", "content": results})
             if tokens > self.max_tokens:
                 return emit(Event("failed", f"It used more than {self.max_tokens} tokens and was stopped.",
@@ -125,6 +130,11 @@ class ApiAgent:
         if failed:
             result["is_error"] = True
         return result
+
+    def _cut_off(self, block):
+        """The answer to a tool call that was cut off partway, which is not run: half a script is not what was meant."""
+        return {"type": "tool_result", "tool_use_id": block.id, "is_error": True,
+                "content": "Not run: your reply was too long and was cut off. Send a shorter script, in several steps."}
 
     def _run_tool(self, name, given):
         if name == "script_reference":

@@ -437,7 +437,7 @@ def test_through_the_api_the_model_and_limits_come_from_the_settings(api_panel, 
     client = _FakeClient(*[_reply(_tool("describe", id=f"t{i}")) for i in range(5)])
     panel.client_factory = lambda key: client
     ask(qapp, panel, "go")
-    assert client.asked[0]["model"] == "claude-sonnet-5-5"
+    assert client.asked[0]["model"] == "claude-sonnet-5-6"
     assert len(client.asked) == 2 and "2 steps" in panel.log.toPlainText()
 
 
