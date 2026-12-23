@@ -87,6 +87,9 @@ def _failure(error, project=None):
 
 
 def _run(host, code):
+    from meshmaster import sandbox
+
+    sandbox.use_settings()
     host.project.last_output = ""
     try:
         host.project.run_source(code)
@@ -96,6 +99,9 @@ def _run(host, code):
 
 
 def _eval(host, code):
+    from meshmaster import sandbox
+
+    sandbox.use_settings()
     host.project.last_output = ""
     try:
         value = host.project.run_line(code)
@@ -108,9 +114,9 @@ def _describe(host):
     return {"ok": True, "describe": host.project.describe()}
 
 
-def _render(host, path, view="iso", size=(800, 600), models=None):
+def _render(host, path, view="iso", size=(800, 600), models=None, perspective=True):
     try:
-        host.project.render(path, view=view, size=tuple(size), models=models)
+        host.project.render(path, view=view, size=tuple(size), models=models, perspective=perspective)
     except FILE_ERRORS as error:
         return {"ok": False, "error": str(error)}
     return {"ok": True, "path": str(path)}

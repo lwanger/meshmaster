@@ -104,8 +104,8 @@ def test_the_top_of_the_tree_is_the_objects_a_script_works_with():
     assert labels(top) == ["project", "model", "plane", "group"]
 
 
-SECTIONS = ["Project and files", "Scripts", "Making and deleting", "Finding and naming", "Selection", "Groups",
-            "Transformations", "Copies", "Combining and cutting", "Shaping exact solids", "Display and view",
+SECTIONS = ["Project and files", "Scripts", "Making and deleting", "Photos on planes", "Finding and naming", "Selection", "Groups",
+            "Transformations", "Copies", "Reshaping", "Combining and cutting", "Shaping exact solids", "Display and view",
             "Measuring and checking"]
 
 

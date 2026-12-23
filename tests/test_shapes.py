@@ -73,3 +73,10 @@ def test_every_built_in_shape_is_closed():
 
     for kind in ("box", "sphere", "cylinder", "cone", "pyramid"):
         assert project.is_watertight(project.add_shape(kind)), kind
+
+
+def test_more_segments_make_a_sphere_rounder_from_top_to_bottom_too():
+    """Ticket 62: there were always 16 bands from top to bottom, however many segments were asked for."""
+    project = Project.new()
+    heights = lambda n: len(np.unique(project.add_shape("sphere", segments=n).mesh.vertices[:, 2].round(6)))
+    assert heights(96) == 49 and heights(12) == 17 and heights(256) == 129

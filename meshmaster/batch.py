@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 from meshmaster.project import Project, error_line
-from meshmaster.sandbox import ScriptRejected
+from meshmaster.sandbox import ScriptRejected, use_settings
 
 
 class ScriptFailed(Exception):
@@ -76,6 +76,7 @@ def render(project, args):
 
 def run(args):
     """The headless run for parsed arguments; returns the exit code (0, or 1 with the reason on stderr)."""
+    use_settings()
     try:
         project = None
         if args.file:

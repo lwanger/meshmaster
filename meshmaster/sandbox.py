@@ -59,23 +59,40 @@ class _Stop(BaseException):
 _current = None  # the time_limit that is active, if a script is running
 
 
-def checkpoint():
-    """Called inside long loops in the project's own code (making many copies): ends the running script when it
-    has been stopped or has run out of time. Does nothing when no script is running."""
+def running():
+    """Whether a script is running under a time limit right now."""
+    return _current is not None
+
+
+def checkpoint(doing=None):
+    """Called inside long work in the project's own code (making many copies, waiting for a Boolean): ends the
+    running script when it has been stopped or has run out of time. Does nothing when no script is running.
+    `doing` says what the work is ("joining 40 models"), for the message."""
     if _current is not None:
-        _current.check()
+        _current.check(doing)
+
+
+def use_settings():
+    """Take the script time limit from the person's settings."""
+    from meshmaster import settings
+
+    limits.seconds = settings.get().script_time_limit
 
 
 class time_limit:
     """While active, a script (code compiled with filename) is stopped when it has run longer than
     limits.seconds, or when `stop` is set (a Stop button). Only lines of the script are watched, so ordinary Python
-    costs a little; a single long call into the mesh kernel cannot be interrupted from here."""
+    costs a little. A long call into the mesh kernel cannot be interrupted from here, so Booleans in a script run
+    in a helper process that can be ended (see booleans.combine_stoppable); other kernel calls run to their end."""
 
     def __init__(self, filename):
         self.filename = filename
+        self.doing = None
 
-    def check(self):
+    def check(self, doing=None):
         if self.stopped or stop.is_set() or time.monotonic() > self.deadline:
+            if not self.stopped:
+                self.doing = doing
             self.stopped = True
             raise _Stop()
 
@@ -109,6 +126,10 @@ class time_limit:
         if kind is _Stop:
             if stop.is_set():
                 raise ScriptCancelled("the script was stopped").with_traceback(trace) from None
+            if self.doing:
+                raise ScriptTooLong(f"the script ran longer than {self.seconds:g} seconds and was stopped while "
+                                    f"{self.doing}. Try fewer models at a time, or models with fewer triangles, or "
+                                    "allow more time in Edit > Preferences > Scripts").with_traceback(trace) from None
             raise ScriptTooLong(f"the script ran longer than {self.seconds:g} seconds and was stopped "
                                 f"(is there a loop that never ends?)").with_traceback(trace) from None
         return False

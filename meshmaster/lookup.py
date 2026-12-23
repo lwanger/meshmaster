@@ -16,10 +16,12 @@ ORDER = ("model", "plane", "group")
 
 # What each call takes: {argument: (mode, kinds)}. Modes:
 #   "one"    exactly one item
+#   "one or none"  like "one", but None stays None
 #   "many"   a list of items, one item, or None (which the call reads as "the selection")
 #   "items"  like "many" but None means nothing, and a group stands for all its members (select)
 MODEL, MODELS = ("one", ("model",)), ("many", ("model",))
 PLANE, PLANES = ("one", ("plane",)), ("many", ("plane",))
+PLANE_OR_NONE = ("one or none", ("plane",))
 GROUP = ("one", ("group",))
 ANY = ("many", ORDER)  # models, planes and groups, or names or patterns; None stays None (the selection)
 RESOLVING = {
@@ -34,6 +36,8 @@ RESOLVING = {
     "is_watertight": {"model": MODEL}, "polygon_count": {"model": MODEL}, "group_of": {"model": MODEL},
     "set_section": {"plane": PLANE}, "toggle_section": {"plane": PLANE}, "flip_section": {"plane": PLANE},
     "lay_flat": {"plane": PLANE},
+    "add_photo": {"plane": PLANE_OR_NONE}, "set_photo": {"plane": PLANE}, "remove_photo": {"plane": PLANE},
+    "resize_photo": {"plane": PLANE},
 }
 
 
@@ -144,7 +148,9 @@ def many(project, value, kinds, caller):
 
 
 def convert(project, value, mode, kinds, caller):
-    if mode == "one":
+    if mode == "one or none" and value is None:
+        return None
+    if mode in ("one", "one or none"):
         return one(project, value, kinds, caller)
     if mode == "many" and value is None:
         return None
@@ -172,7 +178,7 @@ def _wrap(function, spec, caller):
 
 
 ON = {"translate": True, "rotate": True, "scale": True, "move_to": True, "resize_to": True,
-      "center_on_origin": True, "lay_flat": True, "transform_by": True,
+      "center_on_origin": True, "lay_flat": True, "transform_by": True, "bend": True, "taper": True, "twist": True,
       "array": False, "array_around": False, "mirror": False, "boolean": False, "export_stl": False}
 # Calls that take `on=`, naming what to act on instead of the selection. True: the selection is put back
 # afterward (the call only changes the models); False: the call's own selection stands (it made new models).

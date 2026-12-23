@@ -113,12 +113,15 @@ def build_server(target):
         return json.dumps(target.send("describe")["describe"], indent=2)
 
     @server.tool()
-    def render_view(view: str = "iso", width: int = 800, height: int = 600, models: list[str] | None = None) -> Image:
+    def render_view(view: str = "iso", width: int = 800, height: int = 600, models: list[str] | None = None,
+                    perspective: bool = True) -> Image:
         """A picture of the project. view is iso, front (the side profile of something pointing along +x),
-        back, left, right, top or bottom. models limits it to those names."""
+        back, left, right, top or bottom. models limits it to those names. Photos on planes are drawn too;
+        perspective=false draws without perspective, best for comparing a model with a photo."""
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "view.png"
-            target.send("render", path=str(path), view=view, size=[width, height], models=models)
+            extra = {} if perspective else {"perspective": False}  # an older window does not know the word
+            target.send("render", path=str(path), view=view, size=[width, height], models=models, **extra)
             return Image(data=path.read_bytes(), format="png")
 
     @server.tool()

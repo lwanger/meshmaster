@@ -218,11 +218,11 @@ class ShapePanel(_Panel):
         self._suggested_for = one  # first, as changing the choice below runs this again
         if newly_picked:
             self.plane_kind.setCurrentText(PARALLEL)  # a newly picked face or plane: suggest a plane on it
-        elif not picked and self.plane_kind.currentText() == PARALLEL:
+        elif not picked and self.plane_kind.currentText() not in AXIS_PLANES:
             self.plane_kind.setCurrentText(self._last_axis)
         parallel = self.plane_kind.currentText() == PARALLEL
         self.button.setEnabled(not parallel or len(picked) == 1)
-        if not parallel:
+        if self.plane_kind.currentText() in AXIS_PLANES:
             across = {"XY": "z", "XZ": "y", "YZ": "x"}[self.plane_kind.currentText()]
             self._hint.setText(f"An {self.plane_kind.currentText()} plane at {across} = the offset.")
         elif len(picked) == 1:

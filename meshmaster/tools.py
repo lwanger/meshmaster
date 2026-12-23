@@ -26,7 +26,8 @@ TOOLS = (
     Tool("rotate", "Rotate", "R", "Drag a ring; hold Ctrl to turn in steps. For an exact angle, use the fields on the right.", "rotate"),
     Tool("scale", "Scale", "S", "Drag a handle; hold Ctrl to scale in steps. For an exact size, use the fields on the right.", "scale"),
     Tool("add_shape", "Add shape", None, "Choose a shape and its size."),
-    Tool("add_plane", "Add plane", None, "A plane across X, Y or Z, or parallel to a selected face or plane."),
+    Tool("add_plane", "Plane", None, "A plane across X, Y or Z, or parallel to a selected face or plane. It can show "
+         "a photo to work from."),
     Tool("add_text", "Add text", None, "Type the text, choose a font and a size. The letters are a solid model: "
          "join it to raise the text, cut it to sink the text in."),
     Tool("boolean", "Boolean", None, "Select two or more models to combine."),
@@ -36,6 +37,8 @@ TOOLS = (
          "along an edge. The face divides along the line between them."),
     Tool("push_pull", "Push or pull", "P", "Click a face, then drag its arrow out or in; hold Ctrl for steps. "
          "For an exact distance, use the field on the right.", "push"),
+    Tool("reshape", "Reshape", None, "Bend, taper or twist: drag an end of the box around the selection, or type "
+         "an amount.", "reshape"),
     Tool("chamfer", "Chamfer or fillet", "E", "Click an edge; Ctrl-click adds more; double-click takes a whole loop. Then choose round or flat and "
          "the size on the right."),
     Tool("split", "Split", None, "Select one plane and the models to cut with it."),
@@ -50,7 +53,7 @@ TOOLS = (
 RAIL_GROUPS = (("select", "move", "rotate", "scale"),
                ("add_shape", "add_plane", "add_text", "assistant"),
                ("boolean", "mirror", "array"),
-               ("split_face", "push_pull", "chamfer"),
+               ("split_face", "push_pull", "chamfer", "reshape"),
                ("split", "reduce", "measure", "script"))
 BY_NAME = {tool.name: tool for tool in TOOLS}
 
@@ -174,6 +177,15 @@ def _push_pull(p):
     _poly(p, (9, 6), (12, 3), (15, 6))
 
 
+def _reshape(p):
+    outline = QPainterPath(QPointF(4, 21))  # a bar bent over to the right
+    outline.cubicTo(4, 10, 10, 4, 21, 4)
+    outline.lineTo(21, 10)
+    outline.cubicTo(14, 10, 10, 14, 10, 21)
+    outline.closeSubpath()
+    p.drawPath(outline)
+
+
 def _chamfer(p):
     _poly(p, (4, 20), (4, 10), (10, 4), (20, 4))  # a corner of a block, its edge cut off
     _poly(p, (4, 10), (10, 10), (10, 4))
@@ -214,7 +226,7 @@ def _script(p):
 
 
 _DRAW = {"select": _select, "move": _move, "rotate": _rotate, "scale": _scale, "push_pull": _push_pull,
-         "chamfer": _chamfer, "split_face": _split_face,
+         "chamfer": _chamfer, "reshape": _reshape, "split_face": _split_face,
          "add_shape": _add_shape, "add_text": _add_text,
          "add_plane": _add_plane, "boolean": _boolean, "split": _split, "mirror": _mirror, "array": _array,
          "reduce": _reduce,

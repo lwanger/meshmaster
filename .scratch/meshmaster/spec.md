@@ -192,7 +192,7 @@ MeshMaster is a desktop application for editing STL meshes in a **Project**. A p
 ## Out of Scope
 
 - Wall-thickness check (a later addition, to be specified separately).
-- 3MF export and other formats besides STL.
+- 3MF export and other formats besides STL. (Ticket 66 proposes 3MF with colors; not decided.)
 - Support generation (done in the slicer). Lay-flat orientation is in scope and built (Lay flat, Edit menu).
 - A browser-based or hosted version.
 - Persisting undo history across sessions.

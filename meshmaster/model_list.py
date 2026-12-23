@@ -663,7 +663,7 @@ class ModelList(QWidget):
 
     def set_menu_actions(self, actions):
         """The window's actions the menu triggers, by key: rename, duplicate, show_only, hide, wireframe,
-        color, group, ungroup, export, delete; for a plane row also section and flip_section."""
+        color, group, ungroup, export, delete; for a plane row also photo, section and flip_section."""
         self._menu_actions = dict(actions)
 
     MENU_ITEMS = (("rename", "Rename"), ("duplicate", "Duplicate"), ("show_only", "Show only this"),
@@ -680,7 +680,8 @@ class ModelList(QWidget):
         items = list(self.MENU_ITEMS)
         if self._entries[index][0] == "plane":
             at = [key for key, _ in items].index("group")
-            items[at:at] = [("section", "Section view"), ("flip_section", "Flip section side")]
+            photo = self._entries[index][1].photo
+            items[at:at] = [("photo", "Add a photo…" if photo is None else "Edit photo…"), ("section", "Section view"), ("flip_section", "Flip section side")]
         for key, label in items:
             source = self._menu_actions.get(key)
             shortcut = source.shortcut().toString() if source is not None else ""

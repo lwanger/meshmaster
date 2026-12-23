@@ -22,7 +22,7 @@ project.boolean("difference")
 - **Where `project` comes from.** The window gives every script the variable `project`. A script exported as a `.py` file starts with a header that makes it.
 - **Undo.** Each call is one undo step. A whole script run from the window is one step: Ctrl+Z takes back everything it did.
 - **Errors.** A call that cannot be done raises `ValueError` with a reason in plain words (for example "The face cannot be moved that far"). Nothing is changed by the failed call. A script that fails part way is undone entirely when run from the window.
-- **What a script may do.** Scripts run in a locked-down subset of Python, so that a script from someone else (in a project you open, a file you import, or written by an AI) cannot harm your computer. A script can use `project`, numbers, text, lists, loops, functions, `try`/`except`, the usual built-ins (`range`, `len`, `min`, `max`, `sum`, `sorted`, `round`, `print`, ...) and the math module (already there as math). It cannot `import`, define classes, use names or attributes that start with an underscore, call `open`, `exec`, `eval` or `getattr`, or reach the real project object. It can use files (`save`, `load_stl`, `export_stl`, `render`, `import_script`) only inside one folder: the folder of the saved project in the window, or the current folder with `--run`. A script is checked in full before it runs, and one that uses something forbidden changes nothing and says which line. A script that runs longer than 30 seconds (the `script_time_limit` setting; 0 turns it off) is stopped and changes nothing, and calls that would make an enormous amount (an `array` of more than 2000 copies, text of more than 1000 characters) are refused. In the window a script runs while a small box with a **Stop** button shows (the window cannot be used meanwhile); Stop ends it at its next line and changes nothing. The time limit and Stop watch the script's own lines; one long call into the mesh kernel cannot be interrupted, and a script can still use a lot of memory. This blocks the usual ways to do harm, but no restriction inside Python is a promise that no way exists: run only scripts you trust. For full Python, write a normal `.py` that imports meshmaster; that is your own code running, not a MeshMaster script.
+- **What a script may do.** Scripts run in a locked-down subset of Python, so that a script from someone else (in a project you open, a file you import, or written by an AI) cannot harm your computer. A script can use `project`, numbers, text, lists, loops, functions, `try`/`except`, the usual built-ins (`range`, `len`, `min`, `max`, `sum`, `sorted`, `round`, `print`, ...) and the math module (already there as math). It cannot `import`, define classes, use names or attributes that start with an underscore, call `open`, `exec`, `eval` or `getattr`, or reach the real project object. It can use files (`save`, `load_stl`, `export_stl`, `render`, `import_script`) only inside one folder: the folder of the saved project in the window, or the current folder with `--run`. A script is checked in full before it runs, and one that uses something forbidden changes nothing and says which line. A script that runs longer than 30 seconds (the `script_time_limit` setting; 0 turns it off) is stopped and changes nothing, and calls that would make an enormous amount (an `array` of more than 2000 copies, text of more than 1000 characters) are refused. In the window a script runs while a small box with a **Stop** button shows (the window cannot be used meanwhile); Stop ends it at its next line and changes nothing. The time limit and Stop also end a `boolean` (or cut or joined text) that is still working, however long it would have taken; the message then says what the script was doing. Join a few models at a time and then join the results: one call with dozens of overlapping models can take minutes. Other long calls into the mesh kernel, such as a fillet, still run to their end first, and a script can still use a lot of memory. This blocks the usual ways to do harm, but no restriction inside Python is a promise that no way exists: run only scripts you trust. For full Python, write a normal `.py` that imports meshmaster; that is your own code running, not a MeshMaster script.
 - **Angles** are in degrees. **Axes** are `"x"`, `"y"` or `"z"`.
 
 ## Keeping, running and exporting
@@ -156,7 +156,7 @@ Each heading is a call on `project`.
 - `"box"`: `size=(x, y, z)`
 - `"cylinder"`: `diameter`, `height`, `segments`
 - `"cone"`: `diameter`, `height`, `segments`
-- `"sphere"`: `diameter`, `segments`
+- `"sphere"`: `diameter`, `segments` (how many flat pieces around, and half as many from top to bottom, so more `segments` makes it rounder both ways; from 16 to 128 of them)
 - `"tube"`: `outer_diameter`, `inner_diameter`, `height`, `segments`
 - `"torus"`: `ring_diameter` (across the ring, along the middle of the tube), `thickness`, `segments`
 - `"capsule"`: `diameter`, `length`, `segments`
@@ -266,6 +266,17 @@ project.chamfer(0.5)
 ### lay_flat
 `project.lay_flat(face=None, plane=None)` : turn a model so a face lies on the bottom or on a plane.
 
+### bend
+`project.bend(degrees, toward=None, axis=None, hold="start", part=None, add_triangles=True)` : bend the selected models into an arc, together. 90 degrees is a quarter circle. `toward` is the side it curves to (`"left"`, `"right"`, `"front"`, `"back"`, `"top"`, `"bottom"`, or a direction). A bend so sharp that the inside would fold into itself is refused, and the message says the most it can be.
+
+### taper
+`project.taper(factor, axis=None, hold="start", part=None, add_triangles=True, curve=None)` : make the far end narrower or wider: 0.5 is half as wide as the end that is held. With `hold="middle"` both ends get that size. `curve` is how the sides run: `"straight"`, `"smooth"` (starting and ending gently), `"bulge"` (rounded out) or `"hollow"` (like the bell of a trumpet).
+
+### twist
+`project.twist(degrees, axis=None, hold="start", part=None, add_triangles=True, curve=None)` : turn the far end against the one that is held. `curve="smooth"` starts and ends gently.
+
+For all three, `axis` is the long way of the shape (`"x"`, `"y"` or `"z"`; the longest way when left out), `hold` is what stays where it is (`"start"`, which is the bottom, left or front end; `"end"`; or `"middle"`), and `part=(0.5, 1)` acts on only the upper half, carrying the rest along; a taper or twist of a part is `"smooth"` unless `curve` says otherwise, so that it blends into the rest. Long triangles are cut into shorter ones only where the curve needs them; `add_triangles=False` leaves the triangles as they are.
+
 ### transform_by
 `project.transform_by(matrix)` : apply a 4 x 4 matrix.
 
@@ -326,6 +337,22 @@ project.chamfer(0.5)
 ### add_plane_parallel
 `project.add_plane_parallel(offset=0.0)` : a plane parallel to the selected plane.
 
+## Photos on planes
+
+A plane can hold a photo, to model against as a backdrop. The middle of the photo is the plane's origin, so `translate`, `move_to`, `rotate` and `scale` (by one factor) with `on=` that plane move, turn and resize the photo. Photos are saved inside the project file, so anyone the project is sent to gets them too; no export carries them.
+
+### add_photo
+`project.add_photo(path, view="front", plane=None, width=None, height=None, opacity=1.0, name=None, offset=None)` : put a picture (JPEG, PNG, BMP, GIF, TIFF or WebP) on a new plane just behind the models as seen from `view` (`"front"`, `"back"`, `"left"`, `"right"`, `"top"` or `"bottom"`), upright, and as tall as the models unless a `width` or a `height` is given (both stretch it). `offset=` puts the new plane there along its axis instead. With `plane=` it goes on that plane. Returns the plane, which is selected.
+
+### set_photo
+`project.set_photo(plane, width=None, height=None, turn=None, opacity=None, locked=None)` : change the photo on a plane, keeping its middle where it is. With a `width` or a `height` the other follows; with both the photo is stretched. `turn` is degrees from upright, counterclockwise. `locked=True` keeps it from being moved, turned or resized, and clicks in the 3D view go through it.
+
+### resize_photo
+`project.resize_photo(plane, a, b, distance)` : resize the photo so that two points on it (a and b) are `distance` apart. Use it when the real distance between two things in the photo is known. The first point stays where it is.
+
+### remove_photo
+`project.remove_photo(plane)` : take the photo off the plane. The plane stays; `delete` removes both.
+
 
 
 
@@ -372,10 +399,10 @@ project.set_appearance("bond*", color=(200, 200, 200), opacity=0.5)
 `project.set_view(name)` : set the camera: `"top"`, `"bottom"`, `"front"`, `"back"`, `"left"`, `"right"`, `"fit"` (every shown model), `"fit selection"`, or the name of a saved view. Only what is on screen changes. It is shown when the script has run without an error.
 
 ### describe
-`project.describe()` : the project as plain data: unit, models (name, size, min, max, volume, triangles, closed, visible, group), groups, planes, scripts, the selected names and the selected faces (model, normal, center, area, size).
+`project.describe()` : the project as plain data: unit, models (name, size, min, max, volume, triangles, closed, visible, group), groups, planes (with the photo on each, if any), scripts, the selected names and the selected faces (model, normal, center, area, size).
 
 ### render
-`project.render(path, view="iso", size=(800, 600), models=None)` : write a PNG picture, drawn off screen with no window. `view` is `"iso"`, `"front"`, `"back"`, `"left"`, `"right"`, `"top"` or `"bottom"`, or `"sheet"` for four views (iso, front, top, right) in one picture, which checks a whole part at a glance; `models` limits what is drawn.
+`project.render(path, view="iso", size=(800, 600), models=None, photos=True, perspective=True)` : write a PNG picture, drawn off screen with no window. `view` is `"iso"`, `"front"`, `"back"`, `"left"`, `"right"`, `"top"` or `"bottom"`, or `"sheet"` for four views (iso, front, top, right) in one picture, which checks a whole part at a glance; `models` limits what is drawn. Photos on planes are drawn too unless `photos=False`. `perspective=False` draws without perspective, which is best for comparing a model with a photo behind it.
 
 ### measurement
 `project.measurement()` : angle and distances between the two selected faces or planes.

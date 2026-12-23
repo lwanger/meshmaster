@@ -97,7 +97,8 @@ def test_render_gives_the_model_a_picture(tmp_path, monkeypatch):
         seen.update(kwargs, path=path)
         open(path, "wb").write(PNG)
 
-    monkeypatch.setattr(project, "render", lambda path, view="iso", size=(800, 600), models=None: render(path, view=view))
+    monkeypatch.setattr(project, "render", lambda path, view="iso", size=(800, 600), models=None, perspective=True:
+                        render(path, view=view))
     agent, client, events = make(project, tmp_path, reply(call("render", view="front")), reply(text("ok"), stop="end_turn"))
     agent.ask("x", events.append)
     image = last_result(client)["content"][0]

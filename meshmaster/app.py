@@ -45,8 +45,10 @@ from meshmaster.empty_view import EmptyView
 from meshmaster.facts import FactsCard, facts_for
 from meshmaster.file_actions import ExportDialog, ImportDialog
 from meshmaster.model_list import ModelList
+from meshmaster.plane_panel import PlanePanel
 from meshmaster.pivot import Pivot
 from meshmaster.project import Project
+from meshmaster.reshape_tool import ReshapeHandles, ReshapePanel, ReshapeSettings
 from meshmaster.saved_views import ManageViewsDialog
 from meshmaster.gizmo import Gizmo
 from meshmaster.icons import action_icon
@@ -103,8 +105,13 @@ class MainWindow(QMainWindow):
                                       kinds=[k for k in SHAPE_KINDS if k != "Plane"])
         self.text_panel = TextPanel(self.project, on_change=self.refresh)
         self.text_panel.on_preview = self._show_text_preview
-        self.plane_panel = ShapePanel(self.project, on_change=self.refresh, kinds=["Plane"],
+        self.plane_panel = PlanePanel(self.project, on_change=self.refresh,
                                       on_plane_added=self._frame_after_plane_added)
+        self.photo_panel = self.plane_panel.photo  # the settings of the selected photo, on the same page
+        self.photo_panel.on_points_changed = self._show_photo_points
+        self.photo_panel.on_preview = self.viewport.preview_photo
+        self.viewport.photo_point_picked.connect(self.photo_panel.add_point)
+        self.viewport.photo_point_missed.connect(self.photo_panel.missed)
         self.boolean_panel = BooleanPanel(self.project, on_change=self.refresh, run=self._run_boolean)
         self.split_panel = SplitPanel(self.project, on_change=self.refresh)
         self.mirror_panel = MirrorPanel(self.project, on_change=self.refresh)
@@ -119,11 +126,17 @@ class MainWindow(QMainWindow):
         self.reduce_panel = ReducePanel(self.project, on_change=self.refresh)
         self.reduce_panel.on_preview = self._show_reduce_preview
         self.push_pull_panel = PushPullPanel(self.project, on_change=self.refresh)
+        self.reshape_settings = ReshapeSettings(self.project)
+        self.reshape_panel = ReshapePanel(self.project, self.reshape_settings, on_change=self.refresh)
+        self.reshape_panel.on_preview = self._show_reshape_preview
+        self.reshape_handles = ReshapeHandles(self.project, self.viewport, self.reshape_settings)
+        self.reshape_handles.on_settings = self.reshape_panel.show_settings
         self.chamfer_panel = ChamferFilletPanel(self.project, on_change=self.refresh)
         self.split_face_panel = SplitFacePanel(self.project, on_change=self.refresh)
         self.split_face_panel.on_points_changed = self._show_split_points
         self.select_panel = QLabel(BY_NAME["select"].hint)
         self.select_panel.setWordWrap(True)
+        self.select_panel.linkActivated.connect(lambda _link: self._edit_photo())
         self.select_panel.setStyleSheet(theme.hint_style())
         self.measure_panel = QLabel("")
         self.measure_panel.setWordWrap(True)
@@ -146,6 +159,7 @@ class MainWindow(QMainWindow):
         self._tool_pages = {}
         bodies = {"select": self.select_panel, "move": self.transform_panel, "rotate": self.transform_panel,
                   "scale": self.transform_panel, "push_pull": self.push_pull_panel, "chamfer": self.chamfer_panel,
+                  "reshape": self.reshape_panel,
                   "split_face": self.split_face_panel, "add_shape": self.shape_panel, "add_text": self.text_panel,
                   "add_plane": self.plane_panel,
                   "boolean": self.boolean_panel, "split": self.split_panel, "mirror": self.mirror_panel,
@@ -199,7 +213,7 @@ class MainWindow(QMainWindow):
         QGuiApplication.styleHints().colorSchemeChanged.connect(
             lambda *_: self.apply_theme() if settings.get().theme == "system" else None)
         self.choose_tool("select")
-        sandbox.limits.seconds = settings.get().script_time_limit  # how long a script may run
+        sandbox.use_settings()  # how long a script may run
         self.apply_theme()
 
     def show_assistant(self):
@@ -234,7 +248,7 @@ class MainWindow(QMainWindow):
         self.build_preferences_dialog().exec()
 
     def _preferences_saved(self):
-        sandbox.limits.seconds = settings.get().script_time_limit  # how long a script may run
+        sandbox.use_settings()  # how long a script may run
         self.single_triangle_action.setChecked(settings.get().single_triangle_picking)
         self.agent_panel.refresh_settings()
         self.apply_theme()
@@ -311,6 +325,8 @@ class MainWindow(QMainWindow):
         shapes.addSeparator()
         self.add_plane_action = QAction("Plane...", self, triggered=lambda c=False: self._add_plane_dialog())
         shapes.addAction(self.add_plane_action)
+        self.add_photo_action = QAction("Photo...", self, triggered=lambda c=False: self._add_photo_from_menu())
+        shapes.addAction(self.add_photo_action)
         self.viewport.face_picked.connect(self._on_viewport_face_pick)
         self.viewport.face_missed.connect(
             lambda: self.statusBar().showMessage("No face under the pointer. Click on the surface of a model.", 4000))
@@ -360,7 +376,9 @@ class MainWindow(QMainWindow):
         for action in (self.hide_action, self.show_only_action, self.show_all_action):
             view.addAction(action)
             self.addAction(action)
+        self.edit_photo_action = QAction("Edit photo…", self, triggered=lambda c=False: self._edit_photo())
         self.model_list.set_menu_actions({
+            "photo": self.edit_photo_action,
             "rename": self.rename_action, "duplicate": self.duplicate_action, "show_only": self.show_only_action,
             "hide": self.hide_action, "wireframe": self.wire_selection_action, "color": self.color_action,
             "section": self.section_action, "flip_section": self.flip_section_action, "group": self.group_action,
@@ -653,7 +671,7 @@ class MainWindow(QMainWindow):
     def _fit_everything(self):
         """Home: bring every shown model and plane into view, keeping the direction the camera looks from."""
         points = [m.mesh.vertices for m in self.project.models if not m.hidden and len(m.mesh.vertices)]
-        points += [[p.origin] for p in self.project.planes if not p.hidden]
+        points += [p.extent_points for p in self.project.planes if not p.hidden]
         if not points:
             self.viewport.reset_view()
             return
@@ -661,9 +679,10 @@ class MainWindow(QMainWindow):
         self.viewport.fit_bounds(everything.min(axis=0), everything.max(axis=0))
 
     def _after_drag(self):
-        if self.gizmo.last_error:  # a push or pull that could not be made
-            self.statusBar().showMessage(self.gizmo.last_error, 6000)
-            self.gizmo.last_error = ""
+        handles = self.viewport.gizmo
+        if handles.last_error:  # a push, pull or reshape that could not be made
+            self.statusBar().showMessage(handles.last_error, 6000)
+            handles.last_error = ""
         self.refresh()
 
     # ---- the pivot for Rotate and Scale ---------------------------------------
@@ -706,12 +725,19 @@ class MainWindow(QMainWindow):
         self.tool_stack.setCurrentWidget(page)
         if tool.handles in ("move", "rotate", "scale"):
             self.transform_panel.set_mode(tool.handles)
+        self.gizmo.set_mode(None)  # the handles that are not in use show nothing
+        self.viewport.gizmo = self.reshape_handles if name == "reshape" else self.gizmo
+        if name == "reshape":
+            self.reshape_settings.reset_amount()
+            self.reshape_panel.show_settings()
         self.viewport.set_handles(tool.handles)
         self.viewport.click_picks_faces = name in ("measure", "push_pull")  # a click picks a face
         self.viewport.click_picks_edges = name == "chamfer"  # a click picks an edge of a solid
         self.viewport.click_picks_split_points = name == "split_face"  # a click gives a point on an outline
         if name != "split_face":
             self.split_face_panel.clear()
+        if name != "add_plane":
+            self.plane_panel.leave()
         if name != "chamfer" and self.project.edge_selection:
             self.project.selected.clear(kinds={"edge"})  # edges are picked for this tool only
             self.refresh()
@@ -731,8 +757,19 @@ class MainWindow(QMainWindow):
             self._show_reduce_preview()
         elif self._tool == "add_text":
             self._show_text_preview()
+        elif self._tool == "reshape":
+            self._show_reshape_preview()
+        elif self._tool == "add_plane":
+            self.viewport.clear_array_preview()
+            self.photo_panel.show_preview()
         else:
             self.viewport.clear_array_preview()
+
+    def _show_reshape_preview(self):
+        """While the Reshape tool is open, the selection as the amount in the panel would leave it."""
+        if self._tool == "reshape":
+            self.viewport.show_reshape_preview(self.reshape_settings.preview())
+            self.viewport.show_gizmo()
 
     def _show_text_preview(self):
         """While the Add text tool is open, the letters as they would be added, see-through with their edges."""
@@ -1381,6 +1418,11 @@ class MainWindow(QMainWindow):
     def _show_split_points(self):
         self.viewport.show_split_points([point for _, point, _ in self.split_face_panel.points()])
 
+    def _show_photo_points(self):
+        """While two points are being picked on a photo, clicks go to it, and the points show on it."""
+        self.viewport.click_picks_photo_points = self.photo_panel.picking_on()
+        self.viewport.show_photo_points(self.photo_panel.shown_points())
+
     def _on_viewport_edge_pick(self, model, index, add):
         self.project.select_edge(model, index, add=add)
         self.refresh()
@@ -1462,6 +1504,8 @@ class MainWindow(QMainWindow):
             self.plane_panel.update_enabled()
             self.push_pull_panel.update_enabled()
             self.chamfer_panel.update_enabled()
+            if self._tool == "reshape":  # which ends there are to name depends on what is selected
+                self.reshape_panel.show_settings()
             self.split_face_panel.update_enabled()
             self.array_panel.update_enabled()
             self.reduce_panel.update_enabled()
@@ -1479,6 +1523,17 @@ class MainWindow(QMainWindow):
     def _add_shape_from_menu(self, kind):
         self.project.add_shape(kind)
         self.refresh()
+
+    def _edit_photo(self):
+        """Show the settings of the photo on the selected plane, or get ready to put one on it."""
+        self.choose_tool("add_plane")
+        if self.active_tool() == "add_plane" and not self.plane_panel.editing():
+            self.plane_panel.start_photo()
+
+    def _add_photo_from_menu(self):
+        self.choose_tool("add_plane")
+        if self.active_tool() == "add_plane":  # a script with changes can keep its page open
+            self.plane_panel.start_photo()
 
     def _add_plane_dialog(self):
         answer = self._ask_plane()
@@ -1538,9 +1593,15 @@ class MainWindow(QMainWindow):
             action.setChecked(unit == self.project.unit)
         self.facts_card.show_facts(facts_for(self.project))
         models = list(self.project.selection)
-        movable = bool(models) or bool(self.project.plane_selection)
+        movable = bool(models) or bool(self.project.movable_planes())
         for action in (self.center_action, *self.center_axis_actions.values()):
             action.setEnabled(movable)
+        planes = self.project.plane_selection
+        self.edit_photo_action.setEnabled(len(planes) == 1)
+        text = BY_NAME["select"].hint
+        if len(planes) == 1 and planes[0].photo is not None:
+            text += '<br><br>The selected plane shows a photo. <a href="photo">Edit photo…</a>'
+        self.select_panel.setText(text)
         self.lay_flat_action.setEnabled(len(self.project.face_selection) == 1)
         self.color_action.setEnabled(bool(models))
         for action, wire in ((self.shaded_action, False), (self.wire_action, True)):

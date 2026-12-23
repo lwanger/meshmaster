@@ -37,3 +37,7 @@ An SDF stores how far each point in space is from the surface, negative inside a
 - Whether to build both tools, or Smooth union first and decide on Fill creases after.
 - How to choose the grid spacing: automatic from the model's size and the blend, or set by the person.
 - What a smoothed model loses: it would no longer have an exact solid, so tools that rely on one may not work on it.
+
+## Comments
+
+**2026-12-22: "Melt together", the version for novices.** Lendray likes this for the roadmap: smooth union in the window as one slider, from "just touching" to "melted", with a live preview, and the numbers tucked away. A preview needs a coarse grid while the slider moves and a fine one when it is let go.

@@ -3,6 +3,7 @@ import pytest
 
 from meshmaster.project import Project
 
+ON_SELECTED = "The selected plane"
 PARALLEL = "Parallel to the selected face or plane"
 
 
@@ -27,9 +28,9 @@ def enabled(panel, text):
 
 def test_the_choice_is_labeled_and_always_shown(window):
     panel = window.plane_panel
-    assert choices(panel) == ["XY", "XZ", "YZ", PARALLEL]
+    assert choices(panel) == ["XY", "XZ", "YZ", PARALLEL, ON_SELECTED]
     assert panel.plane_label.text() == "Plane" and panel.plane_label.isVisible()
-    assert panel.plane_kind.isVisible()
+    assert panel.plane_kind.isVisible() and not enabled(panel, ON_SELECTED)  # only for a photo
     window.project.select_face(window.project.models[0], 0)
     window.refresh()
     assert panel.plane_kind.isVisible()

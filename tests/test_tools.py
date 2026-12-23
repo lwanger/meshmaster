@@ -20,7 +20,7 @@ def window(make_window):
 
 def test_the_rail_offers_every_tool_in_order():
     assert NAMES == ["select", "move", "rotate", "scale", "add_shape", "add_plane", "add_text", "boolean", "mirror",
-                     "array", "split_face", "push_pull", "chamfer", "split", "reduce", "measure", "script"]
+                     "array", "split_face", "push_pull", "reshape", "chamfer", "split", "reduce", "measure", "script"]
 
 
 def test_the_rail_is_in_groups_with_the_assistant_after_add_text(window):
@@ -28,7 +28,7 @@ def test_the_rail_is_in_groups_with_the_assistant_after_add_text(window):
     assert RAIL_GROUPS == (("select", "move", "rotate", "scale"),
                            ("add_shape", "add_plane", "add_text", "assistant"),
                            ("boolean", "mirror", "array"),
-                           ("split_face", "push_pull", "chamfer"),
+                           ("split_face", "push_pull", "chamfer", "reshape"),
                            ("split", "reduce", "measure", "script"))
     layout = window.tool_rail.layout()
     kinds = []

@@ -20,6 +20,10 @@ _Avoid_: Assembly, folder, layer
 A flat reference surface stored in a **Project**, used to split and mirror **Models** and to measure against. It can be across X, Y or Z at an offset, moved, turned, or placed parallel to a **Face** or another plane.
 _Avoid_: Cut plane, split plane
 
+**Photo**:
+A picture on a **Plane**, shown as a backdrop to model against. It has a size, a turn and an opacity, keeps its proportions unless it is stretched on purpose, and can be locked so that it is not moved by accident. Its middle is the plane's origin, so moving the plane moves the photo. It is saved in the **Project** file and never exported.
+_Avoid_: Decal, reference image, texture
+
 **Face**:
 A face of a **Model**, picked as one: the connected triangles that lie in one plane, or, once the model has been shaped, a face of its **Solid** (a rounded edge is one face; half of a split face is a face). Picked to measure, to place a **Plane** parallel to it, or to push or pull.
 _Avoid_: Polygon, facet
@@ -37,7 +41,7 @@ What a click in the 3D view picks: any (whatever is in front), only models, only
 _Avoid_: Selection mode, snap
 
 **Tool**:
-One way of working, of which exactly one is active: Select, Move, Rotate, Scale, Push or pull, Add shape, Add plane, Boolean, Split, Mirror, Array or Measure. The active tool decides what the right panel shows and whether **Handles** are drawn.
+One way of working, of which exactly one is active: Select, Move, Rotate, Scale, Push or pull, Add shape, Plane, Boolean, Split, Mirror, Array or Measure. The active tool decides what the right panel shows and whether **Handles** are drawn.
 _Avoid_: Mode, command
 
 **Handle**:
@@ -67,6 +71,10 @@ _Avoid_: Part, body, B-rep
 **Split**:
 Cutting **Models** with a **Plane**, keeping both pieces as separate models, or only the piece above or below the plane (trim). Above is the side the plane's normal points to. Keeping both pieces can add **Joints** so they line up when put back together.
 _Avoid_: Cut, slice
+
+**Reshape**:
+A bend, a taper or a twist of the selected **Models** along one axis, together, as one step. One end (or the middle) stays still. Only the resulting geometry is kept, so a reshape cannot be edited afterward, only undone.
+_Avoid_: Deform, warp, non-affine transform
 
 **Joints**:
 Round pegs with matching holes, or a dovetail tab and slot, added to a **Split** that keeps both pieces. Pegs and the tab are on the piece above the plane; a clearance leaves room around them for the fit. Made on the pieces' **Solids**, and refused when they do not fit the cut.

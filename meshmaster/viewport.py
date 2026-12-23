@@ -16,6 +16,7 @@ from meshmaster import colors, geometry, settings, solids, theme
 from meshmaster.faces import flat_face
 from meshmaster.measure import face_item
 from meshmaster.model import SavedView
+from meshmaster.render import photo_surface
 
 # New code should read theme.current; these names stay for existing imports.
 DEFAULT_COLOR = theme.LIGHT.model
@@ -133,6 +134,7 @@ class Viewport(QtInteractor):
         "rotate": "Drag a ring to turn about its axis, the outer ring to turn in the view. Tap X, Y or Z to lock.",
         "scale": "Drag an arm to stretch along it, a square for that plane, the middle for all three. "
                  "Tap X, Y or Z to lock.",
+        "reshape": "Drag an end to reshape the selection. Hold Ctrl for steps. Esc during a drag takes it back.",
         "push": "Click a face, then drag its arrow to pull the face out or push it in. Hold Ctrl for steps.",
     }
     gizmo_changed = Signal()  # a drag on the on-screen controls moved the selection (on each step and at the end)
@@ -147,6 +149,8 @@ class Viewport(QtInteractor):
     split_point_picked = Signal(object, object, str)  # (model, point, "corner" or "edge"): Split a face tool
     split_point_missed = Signal()  # a click in the Split a face tool with no corner or edge near it
     SNAP_PIXELS = 12  # how near a corner or an edge a click must be to give a point to split a face at
+    photo_point_picked = Signal(object)  # a point on the photo being resized by two points
+    photo_point_missed = Signal()  # a click beside that photo
     pick_filter_changed = Signal(str)
     pivot_picked = Signal(object, str)  # (point, what it is), from a click while waiting_for_pivot
     # What a plain click picks. "any": the model or plane in front, and Shift-click picks a face, as always.
@@ -174,6 +178,8 @@ class Viewport(QtInteractor):
         self.waiting_for_pivot = False  # set while Picked point waits: the next click gives the pivot
         self.click_picks_edges = False  # set by the Chamfer or fillet tool: a click picks an edge of a solid
         self.click_picks_split_points = False  # set by the Split a face tool: a click gives a point on an outline
+        self.click_picks_photo_points = None  # set by the Plane tool: the plane whose photo a click gives a point on
+        self._photo_point_actors = []
         self._split_actor = None
         self._split_count = 0
         self._array_actors = []  # the copies an array would make, in wireframe (see show_array_preview)
@@ -397,6 +403,41 @@ class Viewport(QtInteractor):
             self._split_actor = actors
         self.render()
 
+    def photo_point_at(self, x, y, plane):
+        """Where a click at widget pixel (x, y) falls on a plane's photo, whatever is in front of it, or None when it
+        is beside the photo."""
+        start, direction = self.ray(x, y)
+        slant = float(direction @ plane.normal)
+        if abs(slant) < 1e-9:
+            return None
+        point = start + float((plane.origin - start) @ plane.normal) / slant * direction
+        photo, offset = plane.photo, point - plane.origin
+        inside = (abs(offset @ np.asarray(photo.across)) <= photo.width / 2
+                  and abs(offset @ np.asarray(photo.up)) <= photo.height / 2)
+        return point if inside else None
+
+    def show_photo_points(self, points):
+        """Dots on the points picked on a photo, and the line between two of them."""
+        for actor in self._photo_point_actors:
+            self._overlay.RemoveActor(actor)
+        self._photo_point_actors = []
+        if points:
+            self._photo_point_actors.append(self._dots(points, theme.current.selected, 12))
+        if len(points) == 2:
+            self._photo_point_actors.append(self._lines([points], theme.current.selected, 3))
+        self.render()
+
+    def preview_photo(self, plane, photo=None, middle=None):
+        """Show the photo on a plane with the size, turn and opacity of `photo`, while they are being chosen, and with
+        its middle at `middle` when that would move too; None shows it as it is. The project is not changed."""
+        actor = self._plane_actors.get(id(plane))
+        photo = photo or plane.photo
+        if actor is not None and photo is not None:
+            pv.wrap(actor.GetMapper().GetInput()).points = photo.corners(plane.origin if middle is None else middle)
+            actor.GetProperty().SetOpacity(photo.opacity)
+            self._fit_clipping()
+            self.render()
+
     def show_array_preview(self, models, layout):
         """Wireframe copies of the models where an array would put them, and its axis, from a layout made by
         Project.array_layout or array_around_layout. None (or no models) takes the preview away."""
@@ -444,10 +485,10 @@ class Viewport(QtInteractor):
                 self._array_axis_actor = self._lines([np.array(ends)], axis_color, 3)
         self.render()
 
-    def show_mesh_preview(self, meshes, originals=()):
+    def show_mesh_preview(self, meshes, originals=(), opacity=0.45, lines=1.0):
         """The meshes given, where they are, as a see-through shape with its edges drawn in dark lines (for the
         Reduce tool). The `originals` are hidden while the preview shows, and shown again when it is taken away.
-        None or [] takes it away."""
+        `opacity` is of the shape and `lines` of its edges. None or [] takes it away."""
         self.clear_array_preview(render=False)
         for model in originals or ():
             actor = self._actors.get(id(model))
@@ -459,9 +500,9 @@ class Viewport(QtInteractor):
             if not len(mesh.triangles):
                 continue
             display = build_display(mesh)
-            for representation, color, opacity, lighting in (
-                    ("surface", (0.55, 0.75, 1.0), 0.45, True),
-                    ("wireframe", edge, 1.0, False)):
+            for representation, color, alpha, lighting in (
+                    ("surface", (0.55, 0.75, 1.0), opacity, True),
+                    ("wireframe", edge, lines, False)):
                 actor, mapper = vtkActor(), vtkPolyDataMapper()
                 mapper.SetInputData(display)
                 mapper.ScalarVisibilityOff()
@@ -472,12 +513,17 @@ class Viewport(QtInteractor):
                 else:
                     prop.SetRepresentationToSurface()
                 prop.SetColor(*color)
-                prop.SetOpacity(opacity)
+                prop.SetOpacity(alpha)
                 prop.SetLighting(lighting)
                 actor.PickableOff()
                 self.renderer.AddActor(actor)
                 self._array_actors.append(actor)
         self.render()
+
+    def show_reshape_preview(self, reshaped):
+        """The selected models as a bend, taper or twist would leave them: a list of (model, mesh), or None."""
+        self.show_mesh_preview([mesh for _, mesh in reshaped or ()], originals=[model for model, _ in reshaped or ()],
+                               opacity=1.0, lines=0.15)
 
     def clear_array_preview(self, render=True):
         for actor in self._array_actors:
@@ -676,6 +722,13 @@ class Viewport(QtInteractor):
             if found is not None:
                 self.pivot_picked.emit(*found)
             return
+        if self.click_picks_photo_points is not None:
+            point = self.photo_point_at(x, y, self.click_picks_photo_points)
+            if point is None:
+                self.photo_point_missed.emit()
+            else:
+                self.photo_point_picked.emit(point)
+            return
         if self.click_picks_split_points:
             found = self.split_point_at(x, y)
             if found is None:
@@ -744,10 +797,11 @@ class Viewport(QtInteractor):
 
     def pick_at(self, x, y, only=None):
         """What is drawn under the point (Qt widget coordinates): ("plane", plane), ("model", model) or
-        (None, None). With `only` ("model" or "plane") the other kind is looked through."""
+        (None, None). With `only` ("model" or "plane") the other kind is looked through; a locked photo always is."""
         actors = []
         if only in (None, "plane"):
-            actors += [("plane", key, actor) for key, actor in self._plane_actors.items()]
+            actors += [("plane", key, actor) for key, actor in self._plane_actors.items()
+                       if not self._planes[key].locked]
         if only in (None, "model"):
             actors += [("model", key, actor) for key, actor in self._actors.items()]
         hit = self._cast(x, y, actors)
@@ -1061,7 +1115,7 @@ class Viewport(QtInteractor):
                     actor.SetMapper(mapper)
                     prop = actor.GetProperty()
                     prop.SetColor(*_hex_to_rgb(handle.color))
-                    prop.SetLineWidth(5 if handle.hot else 3)
+                    prop.SetLineWidth(1 if handle.kind == "guide" else 5 if handle.hot else 3)
                     prop.SetPointSize(18 if handle.hot else 14)
                     prop.SetRenderPointsAsSpheres(True)
                     prop.SetLighting(False)
@@ -1070,6 +1124,8 @@ class Viewport(QtInteractor):
                     actor.PickableOff()
                     self._overlay.AddActor(actor)
                     self._gizmo_actors.append(actor)
+            if self._gizmo_actors and self.gizmo.mode == "reshape":
+                self._fit_clipping()  # the rings and arrows reach past the models
         self.render()
 
     def turn_by(self, across_degrees, down_degrees):
@@ -1118,6 +1174,12 @@ class Viewport(QtInteractor):
     def _fit_clipping(self):
         """Put the near and far planes around the models again. VTK does not do this when the camera moves,
         so without it zooming or panning cuts away the parts of models that are now outside the old range."""
+        bounds = self.renderer.ComputeVisiblePropBounds()
+        if self.gizmo is not None and self.gizmo.mode == "reshape" and bounds[0] <= bounds[1]:
+            drawn = [actor.GetBounds() for actor in self._gizmo_actors] + [bounds]
+            bounds = [(max if k % 2 else min)(b[k] for b in drawn) for k in range(6)]
+            self.renderer.ResetCameraClippingRange(*bounds)
+            return
         self.renderer.ResetCameraClippingRange()
 
     def _camera_state(self):
@@ -1348,6 +1410,11 @@ class Viewport(QtInteractor):
 
     def _show_drag(self):
         """While a handle is dragged, move what is drawn by the drag's matrix. No geometry changes."""
+        if self.gizmo.mode == "reshape":
+            with self.batch():
+                self.show_reshape_preview(self.gizmo.preview())
+                self.show_gizmo()
+            return
         if self.gizmo.mode == "push":
             self._show_push_preview()
             self.show_gizmo()
@@ -1359,7 +1426,7 @@ class Viewport(QtInteractor):
         project = self.gizmo.project
         with self.batch():
             actors = [self._actors.get(id(model)) for model in project.transform_targets()]
-            actors += [self._plane_actors.get(id(plane)) for plane in project.plane_selection]
+            actors += [self._plane_actors.get(id(plane)) for plane in project.movable_planes()]
             self._dragged = [actor for actor in actors if actor is not None]
             for actor in self._dragged:
                 actor.SetUserMatrix(matrix)
@@ -1396,13 +1463,18 @@ class Viewport(QtInteractor):
     def _end_drag(self):
         """Take the drag's matrix off what is drawn: the geometry itself is about to move instead."""
         self._hide_push_preview()
+        if self.gizmo is not None and self.gizmo.mode == "reshape":
+            self.show_reshape_preview(None)
         for actor in self._dragged:
             actor.SetUserMatrix(None)
         self._dragged = []
 
     @staticmethod
     def _plane_frame(plane, models):
-        """The square's center on the plane, its size, and its normal, from the models' extent."""
+        """The square's center on the plane, its size, and its normal, from the models' extent; for a photo, its
+        own middle and longer side."""
+        if plane.photo is not None:
+            return plane.origin, max(plane.photo.width, plane.photo.height), plane.normal
         points = np.vstack([m.mesh.vertices for m in models]) if models else np.zeros((1, 3))
         low, high = points.min(axis=0), points.max(axis=0)
         center = (low + high) / 2
@@ -1413,6 +1485,8 @@ class Viewport(QtInteractor):
 
     @staticmethod
     def _plane_corners(plane, models):
+        if plane.photo is not None:
+            return list(plane.extent_points)
         origin, size, normal = Viewport._plane_frame(plane, models)
         helper = np.array([1.0, 0.0, 0.0]) if abs(normal[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
         u = np.cross(normal, helper)
@@ -1426,7 +1500,17 @@ class Viewport(QtInteractor):
         return self._plane_frame(plane, models)[0]
 
     def _add_plane(self, plane, models, color):
-        """A translucent square through the plane, sized to the models so it can be seen beside them."""
+        """A translucent square through the plane, sized to the models so it can be seen beside them; or, for a
+        plane with a photo, the photo, outlined in the plane's color when it is selected."""
+        if plane.photo is not None:
+            surface, texture = photo_surface(plane)
+            actor = self.add_mesh(surface, texture=texture, opacity=plane.photo.opacity, lighting=False,
+                                  reset_camera=False, render=False)
+            if color == theme.current.plane_selected:
+                actor.GetProperty().SetEdgeVisibility(True)
+                actor.GetProperty().SetEdgeColor(*_hex_to_rgb(color))
+                actor.GetProperty().SetLineWidth(3)
+            return actor
         origin, size, normal = self._plane_frame(plane, models)
         square = pv.Plane(center=origin, direction=normal, i_size=size, j_size=size)
         return self.add_mesh(square, color=color, opacity=0.25, show_edges=False, reset_camera=False, render=False)

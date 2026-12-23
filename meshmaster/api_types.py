@@ -23,6 +23,10 @@ About = Annotated[Union[None, Literal["middle", "origin"], Sequence[float]],
                   'None or "middle" (the middle of what is acted on), "origin", or a point (x, y, z)']
 Axis = Annotated[Literal["x", "y", "z"], '"x", "y" or "z"']
 Count3 = Annotated[Union[int, Sequence[int]], "whole number (along x), or (x, y, z) numbers"]
+Hold = Literal["start", "end", "middle"]
+Curve = Literal["straight", "smooth", "bulge", "hollow"]
+Ease = Literal["straight", "smooth"]
+View = Literal["front", "back", "left", "right", "top", "bottom"]
 Path = Annotated[Union[str, os.PathLike], "file path (text)"]
 Color = Annotated[Union[str, Sequence[int]], '(red, green, blue) from 0 to 255, "#rrggbb", a color name, or "default"']
 
