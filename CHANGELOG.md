@@ -4,6 +4,8 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-23
+
 ### Changed
 - The assistant skill covers figures, animals and likenesses: measuring photos first, starting with the head, offering a few faces to choose from, building from stretched and tapered shapes, mirroring one side, and coloring parts. It has a section on print files (one piece, or a closed piece for each color) and names calls it left out: colors, twist, mirror, lay flat, push or pull, reduce, and the four-view picture.
 - The skill tells the assistant to look at a picture after each stage of anything judged by eye. Before, it said to look once, at the end. Its rules are grouped by subject, and the Assistant panel no longer repeats the advice on asking first.
