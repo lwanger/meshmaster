@@ -74,7 +74,8 @@ def shell_path(path):
 def brief(pictures, launcher=None, scripts=None):
     """The system prompt added to Claude Code for a request. pictures is the folder it may draw pictures in;
     launcher is the `meshmaster` script to fall back on when the shell cannot find the command by name."""
-    text = HEADER.format(pictures=pictures, asking=ASKING)
+    # Forward slashes: the shell it types into eats backslashes.
+    text = HEADER.format(pictures=Path(pictures).as_posix(), asking=ASKING)
     if launcher:
         text += (f"If the shell says `meshmaster: command not found`, start the same commands with the full path "
                  f"instead: `{shell_path(launcher)} session --session window describe`. Do not search for the "

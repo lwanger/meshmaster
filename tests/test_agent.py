@@ -184,3 +184,7 @@ def test_a_numbered_list_of_questions_is_told_from_a_report():
     assert not agent.asks_questions("Made the hole.\n1. Drilled 8 mm.\n2. Rounded the rim.")
     assert not agent.asks_questions("Done. Want anything else?")  # a closing remark is not a list to answer
     assert not agent.asks_questions("")
+
+
+def test_the_brief_writes_folders_with_forward_slashes_which_the_shell_keeps(tmp_path):
+    assert f"render {tmp_path.as_posix()}/look.png" in agent.brief(tmp_path)
