@@ -50,3 +50,9 @@ Related: 69 (a simple mode for kids), 56 (speaking a request, which goes well wi
 - Marks keep their numbers when others are deleted. A changed note makes a sent mark go again.
 - New marks can be drawn in a chosen color, and the assistant is told each mark's color.
 - Attaching files to a request was asked for too, as a separate item: see 49 (image drop).
+
+2026-12-24, after Lendray's second trial:
+- The Mark up button is only in the Assistant panel (it stood in the 3D view too). Tools > Mark up shows it but does not start drawing, so a drag still turns the view.
+- While drawing, Shift-drag turns the view.
+- Marks follow a zoom or a slide of the view. Each is carried at the depth of the model it was drawn on.
+- Each view has its own set of marks in the project list. Views that differ only in zoom share one.

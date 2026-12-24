@@ -1,7 +1,7 @@
 """Drawing marks over the 3D view, the way commentators draw over a replay, to show an assistant what is meant.
 
 MarkLayer belongs to the Viewport: while it is on, a left drag draws instead of turning the view. The marks are
-drawn in the view's own overlay, flat on the screen, and only while the camera is where it was when they were made.
+drawn in the view's own overlay, flat on the screen. They follow a zoom or a slide of the view and hide when it turns.
 They are not models: nothing here touches the project or its undo. See marks.py for what an assistant is given."""
 import re
 from pathlib import Path
@@ -11,6 +11,7 @@ from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPixmap
 from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
                                QVBoxLayout, QWidget)
+from vtkmodules.util.numpy_support import numpy_to_vtk
 from vtkmodules.vtkCommonCore import vtkPoints
 from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
 from vtkmodules.vtkRenderingCore import vtkActor2D, vtkCoordinate, vtkPolyDataMapper2D, vtkTextActor
@@ -79,7 +80,8 @@ class _NoteBox(QLineEdit):
 
 
 class MarkBar(QWidget):
-    """The Mark up button in the corner of the view and, while it is on, the pens and what to do with the marks."""
+    """The pens and what to do with the marks, in the corner of the view while marking up. The Mark up button itself is
+    in the Assistant panel, which is what marks are for."""
 
     TOOLS = (("pen", "Pen", "Draw freely. A loop means what is inside it."),
              ("circle", "Circle", "Drag across a part to circle it."),
@@ -89,9 +91,8 @@ class MarkBar(QWidget):
         super().__init__(parent)
         self.photo_note = QLabel("The photo in this view will be in the picture the assistant gets.")
         self.photo_note.setStyleSheet(theme.mode_hint_style())
-        self.up_button = self._button("Mark up", "Draw on the view to show the assistant what you mean "
-                                                 "for. Marks are not part of the model. "
-                                                 "Tools > Mark up hides this button (Ctrl+Shift+M).", True)
+        self.done_button = self._button("Done", "Stop drawing, so that a drag turns the view again (Esc). "
+                                                "The marks stay.")
         self.tool_buttons = {}
         group = QButtonGroup(self)
         for name, text, tip in self.TOOLS:
@@ -115,14 +116,14 @@ class MarkBar(QWidget):
         column.addWidget(self.photo_note, alignment=Qt.AlignRight)
         # Two rows, so the bar fits a view that is narrow because the side panels are open.
         for buttons in ((*self.tool_buttons.values(), self.color_button),
-                        (self.show_button, self.undo_button, self.clear_button, self.up_button)):
+                        (self.show_button, self.undo_button, self.clear_button, self.done_button)):
             row = QHBoxLayout()
             row.setSpacing(2)
             row.addStretch(1)
             for button in buttons:
                 row.addWidget(button)
             column.addLayout(row)
-        self.up_button.clicked.connect(lambda checked=False: layer.set_on(checked))
+        self.done_button.clicked.connect(lambda checked=False: layer.set_on(False))
         self.undo_button.clicked.connect(lambda checked=False: layer.undo_last())
         self.clear_button.clicked.connect(lambda checked=False: layer.clear())
         self.show_button.clicked.connect(lambda checked=False: layer.show_next())
@@ -136,17 +137,14 @@ class MarkBar(QWidget):
         return button
 
     def update_from(self, layer):
-        self.up_button.setChecked(layer.on)
         for name, button in self.tool_buttons.items():
-            button.setVisible(layer.on)
             button.setChecked(name == layer.tool)
-        self.color_button.setVisible(layer.on)
         self.color_button.setIcon(ink_icon(layer.ink))
-        self.undo_button.setVisible(layer.on and bool(layer.marks))
+        self.undo_button.setVisible(bool(layer.marks))
         self.clear_button.setVisible(bool(layer.marks))
         self.show_button.setVisible(any(not layer.is_shown(m) for m in layer.visible()))
-        self.photo_note.setVisible(layer.on and layer.photo_shown())
-        self.setVisible(layer.enabled and layer.available)
+        self.photo_note.setVisible(layer.photo_shown())
+        self.setVisible(layer.on)
         self.fit_parent()
 
     def fit_parent(self):
@@ -174,7 +172,9 @@ class MarkLayer(QObject):
         self._drawing = None  # the mark being dragged out
         self._noting = None  # the mark the note box is for
         self._actors = []  # (mark, actor) in the overlay
+        self._places = []  # for each of them, a function that puts it where carry() says
         self._shown = ()
+        self._drawn_from = None  # the camera they were put in place for
         self.note_box = _NoteBox(viewport)
         self.note_box.setPlaceholderText("Add a note, or just carry on")
         self.note_box.setFixedWidth(210)
@@ -265,11 +265,22 @@ class MarkLayer(QObject):
         if mark is None or not mark.big_enough:
             self.redraw()
             return
+        mark.depth = self._depth(mark)
         mark.number = max((m.number for m in self.marks), default=0) + 1
         self.marks.append(mark)
         self.redraw()
         self.changed.emit()
         self._ask_note(mark)
+
+    def _depth(self, mark):
+        """How far away the nearest model under a mark is, or 0 when there is none."""
+        places = marks.samples(mark)
+        forward = np.subtract(mark.view.focal_point, mark.view.position)
+        for place in places[::max(1, len(places) // 12)]:
+            hits = self._hits(*place)
+            if hits:
+                return float(np.subtract(hits[0][1], mark.view.position) @ forward / np.linalg.norm(forward))
+        return 0.0
 
     @property
     def dragging(self):
@@ -388,21 +399,25 @@ class MarkLayer(QObject):
         self.changed.emit()
 
     def is_shown(self, mark):
-        return marks.same_view(mark.view, self.viewport.camera_view())
+        return marks.carry(mark, self.viewport.camera_view()) is not None
+
+    def sheets(self, some=None):
+        """[(view, [marks])]: the marks that are seen together, whatever the zoom."""
+        return marks.by_view(self.marks if some is None else some, marks.same_direction)
 
     def show_next(self):
         """Go to the view of the marks; with marks in several views, the one after the view shown now."""
-        views = [view for view, _ in marks.by_view(self.visible())]
+        views = [view for view, _ in self.sheets(self.visible())]
         if views:
             now = self.viewport.camera_view()
-            at = next((i for i, view in enumerate(views) if marks.same_view(view, now)), -1)
+            at = next((i for i, view in enumerate(views) if marks.same_direction(view, now)), -1)
             self.viewport.apply_camera_view(views[(at + 1) % len(views)])
             self.redraw()
             self.changed.emit()
 
     def show(self, mark):
-        """Go to the view a mark was drawn in."""
-        if not self.is_shown(mark):
+        """Go to the view a mark was drawn in, with the zoom it had."""
+        if not marks.same_view(mark.view, self.viewport.camera_view()):
             self.viewport.apply_camera_view(mark.view)
             self.redraw()
             self.changed.emit()
@@ -414,11 +429,20 @@ class MarkLayer(QObject):
 
     def _before_drawing(self, *_):
         now = self.viewport.camera_view()
-        shown = tuple(marks.same_view(mark.view, now) for mark, _ in self._actors)
+        if self._shown is not None and self._drawn_from is not None and marks.same_view(now, self._drawn_from):
+            return
+        self._drawn_from = now
+        shown, known = [], {}
+        for (mark, actor), put in zip(self._actors, self._places):
+            if id(mark) not in known:  # a mark is drawn with several actors
+                known[id(mark)] = marks.carry(mark, now)
+            carried = known[id(mark)]
+            shown.append(carried is not None)
+            actor.SetVisibility(carried is not None)
+            if carried is not None:
+                put(*carried)
         if shown != self._shown:
             self._shown = shown
-            for (_, actor), visible in zip(self._actors, shown):
-                actor.SetVisibility(visible)
             self._view_changed.emit()
 
     def _after_view_change(self):
@@ -431,7 +455,7 @@ class MarkLayer(QObject):
         overlay = self.viewport.overlay
         for _, actor in self._actors:
             overlay.RemoveActor(actor)
-        self._actors = []
+        self._actors, self._places = [], []
         scale = self.viewport.devicePixelRatioF()
         width, height = max(self.viewport.width(), 1), max(self.viewport.height(), 1)
         drawn = [(m.number, m) for m in self.visible()] + ([(None, self._drawing)] if self._drawing is not None else [])
@@ -440,24 +464,32 @@ class MarkLayer(QObject):
             wider = 2 if mark in self.selected else 0
             opacity = SENT_OPACITY if mark.sent else 1.0
             if len(mark.points) > 1:
-                lines = [marks.to_pixels(line, width, height) / (width, height) for line in marks.strokes(mark)]
+                lines = marks.strokes(mark)
                 for ink, thick in ((theme.current.mark_edge, 5 + wider), (color, 3 + wider)):
-                    self._actors.append((mark, self._line(lines, ink, thick * scale, opacity)))
+                    self._add(mark, self._line(lines, width / height, ink, thick * scale, opacity))
             if number is not None:
-                x, y = marks.to_pixels([marks.label_at(mark)], width, height)[0] / (width, height)
-                self._actors.append((mark, self._words(marks.label(number, mark), x, y, color, scale, opacity)))
+                self._add(mark, self._words(marks.label(number, mark), marks.label_at(mark), width / height, color,
+                                            scale, opacity))
         for _, actor in self._actors:
             overlay.AddActor(actor)
         self._shown = None  # which of them show is worked out as the view is drawn
         self.viewport.render()
 
+    def _add(self, mark, made):
+        actor, put = made
+        put(1.0, np.zeros(2))
+        self._actors.append((mark, actor))
+        self._places.append(put)
+
     @staticmethod
-    def _line(lines, color, width, opacity):
+    def _line(lines, shape, color, width, opacity):
+        """An actor for lines given as places on the view, and the function that moves it. shape: the view's width
+        over its height."""
         points, cells = vtkPoints(), vtkCellArray()
         for line in lines:
             cells.InsertNextCell(len(line))
-            for x, y in line:
-                cells.InsertCellPoint(points.InsertNextPoint(x, 1 - y, 0))
+            for _ in line:
+                cells.InsertCellPoint(points.InsertNextPoint(0, 0, 0))
         data = vtkPolyData()
         data.SetPoints(points)
         data.SetLines(cells)
@@ -472,23 +504,39 @@ class MarkLayer(QObject):
         actor.GetProperty().SetLineWidth(width)
         actor.GetProperty().SetOpacity(opacity)
         actor.PickableOff()
-        return actor
+        places = np.concatenate(lines)
+
+        def put(scale, shift):
+            moved = scale * places + shift
+            spots = np.column_stack([0.5 + moved[:, 0] / shape, 0.5 - moved[:, 1], np.zeros(len(moved))])
+            points.SetData(numpy_to_vtk(spots, deep=True))
+            points.Modified()
+            data.Modified()
+
+        return actor, put
 
     @staticmethod
-    def _words(text, x, y, color, scale, opacity):
+    def _words(text, place, shape, color, size, opacity):
         actor = vtkTextActor()
         actor.SetInput(text)
         actor.GetPositionCoordinate().SetCoordinateSystemToNormalizedViewport()
-        actor.SetPosition(min(x + 0.008, 0.97), min(max(1 - y, 0.02), 0.95))
         words = actor.GetTextProperty()
-        words.SetFontSize(round(15 * scale))
+        words.SetFontSize(round(15 * size))
         words.BoldOn()
         words.SetColor(*_rgb(color))
         words.SetOpacity(opacity)
         words.SetBackgroundColor(1, 1, 1)
         words.SetBackgroundOpacity(0.8 * opacity)
         actor.PickableOff()
-        return actor
+
+        def put(scale, shift):
+            u, v = scale * np.asarray(place) + shift
+            x, y = 0.5 + u / shape, 0.5 - v
+            if 0 <= x <= 1 and 0 <= y <= 1:  # kept inside the view, unless zooming took its place out of it
+                x, y = min(x + 0.008, 0.97), min(max(y, 0.02), 0.95)
+            actor.SetPosition(x, y)
+
+        return actor, put
 
     # ---- for the assistant -------------------------------------------------------------------
 
@@ -571,7 +619,7 @@ class MarkLayer(QObject):
         """The view as it looks now, without marks, as a PIL image."""
         for _, actor in self._actors:
             self.viewport.overlay.RemoveActor(actor)
-        self._actors, self._shown = [], ()
+        self._actors, self._places, self._shown = [], [], None
         picture = self.viewport.picture(project)
         picture.thumbnail((LARGEST_PICTURE, LARGEST_PICTURE))
         return picture

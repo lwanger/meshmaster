@@ -130,7 +130,8 @@ class AgentPanel(QWidget):
         self._working = False
         self.markup_button = QPushButton("Mark up")
         self.markup_button.setCheckable(True)
-        self.markup_button.setToolTip("Draw on the 3D view to show what you mean: circle a part, point an arrow at it.")
+        self.markup_button.setToolTip("Draw on the 3D view to show what you mean: circle a part, point an arrow at it. "
+                                      "Press again, or Esc, to stop drawing.")
         self.marks_box = QCheckBox("")  # "Send my 2 marks", while there are marks it has not been sent
         self.marks_box.setToolTip("Send what you drew on the view with the request. You can send marks with no words.")
         self.marks_box.setChecked(True)

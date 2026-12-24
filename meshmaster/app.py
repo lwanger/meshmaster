@@ -223,8 +223,8 @@ class MainWindow(QMainWindow):
         self.agent_dock.raise_()
         self.agent_panel.box.setFocus()
 
-    MARKUP_HINT = ("Drag on the view to draw for the assistant. Right-drag slides, the wheel zooms, Ctrl+Z "
-                   "takes back, Esc ends.")
+    MARKUP_HINT = ("Drag to draw for the assistant. Shift-drag turns the view, right-drag slides it, the wheel zooms, "
+                   "Esc ends.")
 
     def _status_hint(self):
         return self.MARKUP_HINT if self.viewport.marks.on else BY_NAME[self._tool].hint
@@ -235,10 +235,15 @@ class MainWindow(QMainWindow):
         self.model_list.refresh_marks()
 
     def _set_mark_up(self, checked):
-        """Tools > Mark up: show the button and start drawing, or put the button and the marks away."""
+        """Tools > Mark up: show the button in the Assistant panel, or put the button and the marks away."""
         settings.update(mark_up=checked)
         self.viewport.marks.set_enabled(checked)
-        self.viewport.marks.set_on(checked)
+        if checked:
+            self.show_assistant()
+
+    def _assistant_shown(self, _visible):
+        if self.agent_dock.isHidden():
+            self.viewport.marks.set_on(False)  # its button is in the panel
 
     def eventFilter(self, watched, event):
         if watched is self.viewport and event.type() == QEvent.Resize:
@@ -438,7 +443,8 @@ class MainWindow(QMainWindow):
             lambda checked: settings.update(single_triangle_picking=checked))
         tools.addAction(self.single_triangle_action)
         self.markup_action = QAction("Mark up", self, shortcut="Ctrl+Shift+M", checkable=True)
-        self.markup_action.setToolTip("Draw on the view to show the assistant what you mean. Shows the Mark up button.")
+        self.markup_action.setToolTip("Draw on the view to show the assistant what you mean. Shows the Mark up button in the "
+                                      "Assistant panel.")
         self.markup_action.setChecked(settings.get().mark_up)
         self.markup_action.toggled.connect(self._set_mark_up)
         self.viewport.marks.changed.connect(self._marks_changed)
@@ -456,6 +462,7 @@ class MainWindow(QMainWindow):
         self.agent_dock.setWidget(self.agent_panel)
         self.addDockWidget(Qt.BottomDockWidgetArea, self.agent_dock)
         self.agent_dock.hide()
+        self.agent_dock.visibilityChanged.connect(self._assistant_shown)
         self.ask_assistant_action = self.agent_dock.toggleViewAction()
         self.ask_assistant_action.setText("Ask an assistant...")
         self.ask_assistant_action.setToolTip("Type what you want changed and Claude Code changes the project.")

@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import numpy as np
 import pyvista as pv
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from pyvistaqt import QtInteractor
 from vtkmodules.vtkCommonCore import vtkIdList, vtkPoints
@@ -118,6 +119,12 @@ def _handle_shapes(handle):
 
 def _hex_to_rgb(color):
     return tuple(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+
+def _without_keys(event):
+    """The mouse event as if no key were held: VTK gives a Shift-drag another meaning."""
+    return QMouseEvent(event.type(), event.position(), event.globalPosition(), event.button(), event.buttons(),
+                       Qt.NoModifier)
 
 
 class Viewport(QtInteractor):
@@ -257,6 +264,7 @@ class Viewport(QtInteractor):
         self._shaded = {}
         self._display_cache = {}
         self._pan_from = None
+        self._turning = False
         self._fitted = False
         self._home = None
         self.enable_lightkit()
@@ -658,6 +666,10 @@ class Viewport(QtInteractor):
     # so they do not depend on VTK's own button mapping.
 
     def mousePressEvent(self, event):
+        if self.marks.on and event.button() == Qt.LeftButton and event.modifiers() & Qt.ShiftModifier:
+            self._turning = True  # Shift-drag turns the view while marking up
+            super().mousePressEvent(_without_keys(event))
+            return
         if self.marks.on and event.button() == Qt.LeftButton:
             self.marks.press(event.position().x(), event.position().y())
             event.accept()
@@ -694,6 +706,10 @@ class Viewport(QtInteractor):
         super().mouseDoubleClickEvent(event)
 
     def mouseMoveEvent(self, event):
+        if self._turning:
+            super().mouseMoveEvent(_without_keys(event))
+            self._fit_clipping()
+            return
         if self.marks.on and self._pan_from is None and not self._gizmo_drag:
             if self.marks.dragging:
                 self.marks.drag(event.position().x(), event.position().y())
@@ -722,6 +738,10 @@ class Viewport(QtInteractor):
         self._fit_clipping()
 
     def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and self._turning:
+            self._turning = False
+            super().mouseReleaseEvent(_without_keys(event))
+            return
         if event.button() == Qt.LeftButton and self.marks.dragging:
             self.marks.release(event.position().x(), event.position().y())
             event.accept()

@@ -3,7 +3,8 @@ the words and pictures an assistant is given about them.
 
 A mark belongs to the view (the camera) it was drawn in. Its points are kept as (u, v): how far right of and below
 the middle of the view, in view heights. The camera's angle is a vertical one, so a mark stays on the same part of
-the model when the window is given another size. The drawing on screen and the mouse are in mark_layer.py."""
+the model when the window is given another size. When the person zooms or slides the view, it is drawn as if it lay
+flat in space at the depth of what it was drawn on (carry); when the view turns, it is hidden. The drawing on screen and the mouse are in mark_layer.py."""
 import json
 from dataclasses import dataclass, field
 
@@ -35,6 +36,7 @@ class Mark:
     sent: bool = False  # it went to the assistant with a request already
     number: int = 0  # what it is called; it keeps this when others are deleted
     color: str = ""  # its own ink, #rrggbb; empty means the usual one
+    depth: float = 0.0  # how far in front of the camera the thing it was drawn on is; 0 when that is not known
     hidden: bool = False  # its eye in the list is closed: not drawn and not sent
 
     @property
@@ -54,12 +56,48 @@ def same_view(a, b):
             and (not a.parallel or abs(a.parallel_scale - b.parallel_scale) <= 1e-4 * abs(a.parallel_scale)))
 
 
-def by_view(marks):
-    """The marks as [(view, [marks])], in the order the views were first drawn in."""
+def _frame(view):
+    """Which way a camera looks, and what is right and up in its picture."""
+    forward = np.subtract(view.focal_point, view.position)
+    forward = forward / max(float(np.linalg.norm(forward)), 1e-12)
+    right = np.cross(forward, view.view_up)
+    right = right / max(float(np.linalg.norm(right)), 1e-12)
+    return forward, right, np.cross(right, forward)
+
+
+def same_direction(a, b):
+    """Whether two SavedViews look the same way: one is the other zoomed or slid, not turned."""
+    return a.parallel == b.parallel and all(np.allclose(x, y, rtol=0, atol=1e-4) for x, y in zip(_frame(a), _frame(b)))
+
+
+def carry(mark, now):
+    """How to draw a mark in the camera `now`: (scale, shift), where a place of the mark goes to scale * place +
+    shift. None when that camera looks another way, or has gone past what the mark is on."""
+    then = mark.view
+    if same_view(then, now):
+        return 1.0, np.zeros(2)
+    if not same_direction(then, now):
+        return None
+    forward, right, up = _frame(then)
+    moved = np.subtract(then.position, now.position)
+    if then.parallel:
+        before, after = 2 * then.parallel_scale, 2 * now.parallel_scale  # how much of the space one view height shows
+    else:
+        depth = mark.depth or float(np.linalg.norm(np.subtract(then.focal_point, then.position)))
+        left = depth + float(moved @ forward)
+        if left <= 1e-3 * depth:
+            return None
+        before = 2 * depth * np.tan(np.radians(then.view_angle) / 2)
+        after = 2 * left * np.tan(np.radians(now.view_angle) / 2)
+    return before / after, np.array([moved @ right, -(moved @ up)]) / after
+
+
+def by_view(marks, same=same_view):
+    """The marks as [(view, [marks])], in the order the views were first drawn in. same: which views count as one."""
     sheets = []
     for mark in marks:
         for view, together in sheets:
-            if same_view(view, mark.view):
+            if same(view, mark.view):
                 together.append(mark)
                 break
         else:

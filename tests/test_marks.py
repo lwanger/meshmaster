@@ -35,7 +35,8 @@ def window(make_window, qapp):
     window.view_actions["front"].trigger()
     window._fit_everything()
     window.markup_action.setChecked(True)
-    window.viewport.marks.set_on(False)
+    window.agent_dock.hide()  # the whole height for the view
+    qapp.processEvents()
     return window
 
 
@@ -64,8 +65,8 @@ def circle_small(window, note=""):
 def test_a_drag_draws_and_does_not_turn_the_view_or_change_the_project(window):
     layer, before = window.viewport.marks, window.viewport.camera_view()
     steps, dirty = window.project.undo_steps, window.project.dirty
-    layer.bar.up_button.click()
-    assert layer.on and layer.bar.up_button.isChecked() and window.agent_panel.markup_button.isChecked()
+    window.agent_panel.markup_button.click()
+    assert layer.on and not layer.bar.isHidden() and window.agent_panel.markup_button.isChecked()
     circle_small(window, "too thin")
     assert [(m.kind, m.note) for m in layer.marks] == [("circle", "too thin")]
     assert marks.same_view(before, window.viewport.camera_view())
@@ -133,7 +134,7 @@ def test_marks_show_only_in_their_own_view_and_a_click_goes_back(window, qapp):
     circle_small(window)
     front = window.viewport.camera_view()
     window.view_actions["top"].trigger()
-    layer.changed.emit()
+    layer.set_on(True)
     assert not layer.is_shown(layer.marks[0]) and not layer.bar.show_button.isHidden()
     layer.bar.show_button.click()
     assert marks.same_view(front, window.viewport.camera_view()) and layer.is_shown(layer.marks[0])
@@ -163,14 +164,25 @@ def test_there_is_no_mark_up_button_until_it_is_ticked_in_the_tools_menu(make_wi
     window = make_window(project)
     window.show()
     window.show_assistant()
-    layer, buttons = window.viewport.marks, (window.viewport.marks.bar, window.agent_panel.markup_button)
-    assert not window.markup_action.isChecked() and all(b.isHidden() for b in buttons)
+    layer, button = window.viewport.marks, window.agent_panel.markup_button
+    assert not window.markup_action.isChecked() and button.isHidden() and layer.bar.isHidden()
+    window.agent_dock.close()
     layer.set_on(True)
     assert not layer.on
     window.markup_action.trigger()
-    assert layer.on and not any(b.isHidden() for b in buttons) and settings.get().mark_up
+    assert not button.isHidden() and not window.agent_dock.isHidden() and settings.get().mark_up
+    assert not layer.on and layer.bar.isHidden()  # a drag still turns the view
+    button.click()
+    assert layer.on and not layer.bar.isHidden()
     QTest.keyClick(window.viewport, Qt.Key_Escape)
-    assert not layer.on and window.markup_action.isChecked() and not layer.bar.up_button.isHidden()
+    assert not layer.on and layer.bar.isHidden() and not button.isHidden()
+    button.click()
+    layer.bar.done_button.click()
+    assert not layer.on
+    button.click()
+    window.agent_dock.close()
+    qapp.processEvents()
+    assert not layer.on
     again = make_window(project)
     assert again.markup_action.isChecked() and again.viewport.marks.enabled and not again.viewport.marks.on
 
@@ -268,15 +280,98 @@ def test_a_hidden_mark_is_not_drawn_or_sent(window, tmp_path):
     assert len(layer.unsent()) == 2 and all(not m.hidden for m in window.project.models)
 
 
+def test_each_view_has_its_own_list_of_marks(window, qapp):
+    layer = window.viewport.marks
+    circle_small(window, "a")
+    window.viewport.zoom_by(0.8)
+    circle_small(window, "b")  # the same view, nearer
+    assert window.model_list.row_names()[-3:] == ["Marks", "1: a", "2: b"]
+    window.view_actions["top"].trigger()
+    layer.set_on(True)
+    drag(window, (-1, 0, 0), (1, 0.4, 0))
+    layer.finish_note()
+    assert window.model_list.row_names()[-5:] == ["Marks, view 1", "1: a", "2: b", "Marks, view 2", "3: circle"]
+    at = rows(window)
+    assert [window.model_list.row_labels(at[f"Marks, view {n}"]) for n in (1, 2)] == [["other view"], []]
+    window.click_row(at["Marks, view 1"])
+    assert [m.note for m in layer.selected] == ["a", "b"]
+    menu_items(window, at["Marks, view 1"])["Go to its view"].trigger()
+    assert marks.same_view(layer.marks[0].view, window.viewport.camera_view())
+    window.model_list.fold_button(rows(window)["Marks, view 1"]).click()
+    assert window.model_list.row_names()[-3:] == ["Marks, view 1", "Marks, view 2", "3: circle"]
+    window.row_eye(rows(window)["Marks, view 1"]).click()
+    assert [m.number for m in layer.unsent()] == [3]
+    menu_items(window, rows(window)["Marks, view 1"])["Delete"].trigger()
+    assert [m.number for m in layer.marks] == [3] and window.model_list.row_names()[-2:] == ["Marks", "3: circle"]
+
+
+def test_marks_stay_on_what_they_were_drawn_on_when_the_view_is_zoomed_or_slid(window):
+    view, layer = window.viewport, window.viewport.marks
+    circle_small(window)
+    mark = layer.marks[0]
+    low, _ = window.project.find(name="small")[0].bounds
+    corners = [low + (0.1, 0, 0.9), low + (0.9, 0, 0.1)]  # on the face that is seen, where the circle's box is
+
+    def gaps():
+        scale, shift = marks.carry(mark, view.camera_view())
+        drawn = marks.to_pixels(scale * np.asarray(mark.points) + shift, view.width(), view.height())
+        return np.abs(drawn - [view.to_display(corner) for corner in corners])
+
+    start = gaps().max()  # the drag was aimed at the middle of the box, a little behind its face
+    for change in (lambda: view.zoom_by(0.6), lambda: view.pan_by(50, -30), lambda: view.zoom_by(3)):
+        change()
+        assert layer.is_shown(mark) and gaps().max() < 2 * start + 2
+    view.zoom_by(1e-4)  # past the face
+    view.pan_by(0, 0)
+    window.view_actions["top"].trigger()
+    assert not layer.is_shown(mark)
+
+
+@pytest.mark.parametrize("parallel", [False, True])
+def test_a_carried_mark_lands_where_the_space_it_was_drawn_on_does(parallel):
+    from meshmaster.model import SavedView
+
+    then = SavedView("", (1, -20, 2), (1, 0, 2), (0, 0, 1), parallel, 6.0, 30.0)
+    now = SavedView("", (3, -9, 1), (3, 5, 1), (0, 0, 1), parallel, 2.5, 40.0)
+    point = np.array([1.5, -4.0, 3.0])
+
+    def place(view):  # (u, v) of the point in a camera that looks along y
+        x, depth, z = point - view.position
+        half = view.parallel_scale if parallel else depth * np.tan(np.radians(view.view_angle) / 2)
+        return np.array([x, -z]) / (2 * half)
+
+    mark = marks.Mark("pen", [tuple(place(then))], then, depth=16.0)
+    scale, shift = marks.carry(mark, now)
+    np.testing.assert_allclose(scale * place(then) + shift, place(now), atol=1e-9)
+    if not parallel:
+        assert marks.carry(mark, SavedView("", (1, -3, 2), (1, 5, 2), (0, 0, 1))) is None  # in front of the point
+
+
+def test_shift_drag_turns_the_view_while_marking_up(window):
+    layer, view = window.viewport.marks, window.viewport
+    layer.set_on(True)
+    view.render_window.SetSize(view.width(), view.height())  # nothing is drawn in the tests, so it has none
+    before = view.camera_view()
+    a, b = QPoint(300, 300), QPoint(360, 330)
+    QTest.mousePress(view, Qt.LeftButton, Qt.ShiftModifier, a)
+    QTest.mouseMove(view, b)
+    QTest.mouseRelease(view, Qt.LeftButton, Qt.ShiftModifier, b)
+    assert layer.marks == [] and layer.on and window.project.face_selection == []
+    assert np.isfinite(view.camera_view().position).all()
+    assert not marks.same_direction(before, view.camera_view())
+    circle_small(window)  # and a plain drag draws again
+    assert len(layer.marks) == 1
+
+
 def test_a_mark_of_another_view_says_so_and_its_menu_goes_there(window, qapp):
     layer = window.viewport.marks
     circle_small(window)
     window.view_actions["top"].trigger()
     layer.changed.emit()  # the tests draw nothing, so nothing notices the camera moved
-    index = rows(window)["1: circle"]
+    index = rows(window)["Marks"]
     assert window.model_list.row_labels(index) == ["other view"]
     menu_items(window, index)["Go to its view"].trigger()
-    assert layer.is_shown(layer.marks[0]) and window.model_list.row_labels(rows(window)["1: circle"]) == []
+    assert layer.is_shown(layer.marks[0]) and window.model_list.row_labels(rows(window)["Marks"]) == []
 
 
 def test_marks_have_colors_that_are_kept_for_the_next_and_can_be_changed(window, tmp_path):

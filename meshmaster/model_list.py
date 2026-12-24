@@ -257,7 +257,7 @@ class ModelList(QWidget):
         self.active_group = None  # set when a click on a group row selected exactly its members
         self._collapsed_groups = []  # kept by identity, so a rename keeps the fold
         self._planes_collapsed = False
-        self._marks_collapsed = False
+        self._marks_collapsed = []  # the first mark of each folded set
         self.mark_layer = None  # the MarkLayer whose marks are listed, once the window has a view
         self._anchor = None  # (kind, target) of the last plain or Ctrl click
         self._entries = []  # (kind, target) per visible row: group, model, plane, planes, mark or marks
@@ -359,18 +359,20 @@ class ModelList(QWidget):
                 entries.append(("planes", None, 0, expanded))
                 if expanded:
                     entries.extend(("plane", p, 1, None) for p in shown)
-        drawn = self._marks()
-        shown = drawn if self._matches("Marks", text) else [m for m in drawn if self._matches(self._mark_name(m), text)]
-        if shown:
-            expanded = bool(text) or not self._marks_collapsed
-            entries.append(("marks", None, 0, expanded))
-            if expanded:
-                entries.extend(("mark", m, 1, None) for m in shown)
+        for drawn in self._mark_sets():
+            whole = self._matches(self._name_of("marks", drawn[0]), text)
+            shown = drawn if whole else [m for m in drawn if self._matches(self._mark_name(m), text)]
+            if shown:
+                expanded = bool(text) or drawn[0] not in self._marks_collapsed
+                entries.append(("marks", drawn[0], 0, expanded))
+                if expanded:
+                    entries.extend(("mark", m, 1, None) for m in shown)
         return entries
 
-    def _marks(self):
+    def _mark_sets(self):
+        """The marks as one list for each way the view was turned. A set's row has its first mark as its target."""
         layer = self.mark_layer
-        return layer.marks if layer is not None and layer.enabled else []
+        return [drawn for _, drawn in layer.sheets()] if layer is not None and layer.enabled else []
 
     @staticmethod
     def _mark_name(mark):
@@ -379,7 +381,10 @@ class ModelList(QWidget):
     def _name_of(self, kind, target):
         if kind == "mark":
             return self._mark_name(target)
-        return {"planes": "Planes", "marks": "Marks"}.get(kind) or target.name
+        if kind == "marks":
+            sets = self._mark_sets()
+            return "Marks" if len(sets) == 1 else f"Marks, view {[s[0] for s in sets].index(target) + 1}"
+        return "Planes" if kind == "planes" else target.name
 
     def _show_rows(self):
         project = self.project
@@ -471,13 +476,14 @@ class ModelList(QWidget):
             labels = [SECTION] if target.section != "off" else []
             return (selected, not target.hidden, t.plane_selected if selected else t.plane, labels)
         if kind == "mark":
-            labels = ([SENT] if target.sent else []) + ([] if self.mark_layer.is_shown(target) else [OTHER_VIEW])
-            return (target in self.mark_layer.selected, not target.hidden, target.color or t.mark, labels)
+            return (target in self.mark_layer.selected, not target.hidden, target.color or t.mark,
+                    [SENT] if target.sent else [])
         if kind == "marks":
-            drawn = self._marks()
+            drawn = self._marks_of(entry)
             # Not for a single mark, so that F2 has one row to work on.
-            selected = len(drawn) > 1 and len(self.mark_layer.selected) == len(drawn)
-            return (selected, any(not m.hidden for m in drawn), t.mark, [])
+            selected = len(drawn) > 1 and all(m in self.mark_layer.selected for m in drawn)
+            return (selected, any(not m.hidden for m in drawn), t.mark,
+                    [] if self.mark_layer.is_shown(target) else [OTHER_VIEW])
         planes = self.project.planes
         selected = bool(planes) and all(id(p) in selected_planes for p in planes)
         return (selected, any(not p.hidden for p in planes), t.plane_selected if selected else t.plane, [])
@@ -498,7 +504,9 @@ class ModelList(QWidget):
     def _marks_of(self, entry):
         """The marks a row stands for."""
         kind, target = entry
-        return [target] if kind == "mark" else list(self._marks()) if kind == "marks" else []
+        if kind == "marks":
+            return next((list(drawn) for drawn in self._mark_sets() if drawn[0] is target), [])
+        return [target] if kind == "mark" else []
 
     # ---- folds
 
@@ -522,7 +530,8 @@ class ModelList(QWidget):
         if kind == "planes":
             self.toggle_planes_collapsed()
         elif kind == "marks":
-            self._marks_collapsed = not self._marks_collapsed
+            folded = self._marks_collapsed
+            self._marks_collapsed = [m for m in folded if m is not target] if target in folded else [*folded, target]
             self._show_rows()
         else:
             self.toggle_group(target)
@@ -791,12 +800,13 @@ class ModelList(QWidget):
 
     def _mark_menu(self, index):
         layer, chosen = self.mark_layer, self._marks_of(self._entries[index])
+        here = chosen[0]
         if chosen[0] in layer.selected:
             chosen = list(layer.selected)
         menu = QMenu(self)
         if len(chosen) == 1:
             menu.addAction("Edit note\tF2", lambda: self.begin_rename(self._entries.index(("mark", chosen[0]))))
-            menu.addAction("Go to its view", lambda: layer.show(chosen[0])).setEnabled(not layer.is_shown(chosen[0]))
+        menu.addAction("Go to its view", lambda: layer.show(here))
         fill_color_menu(menu.addMenu("Set color"), lambda color: layer.set_color(chosen, color), chosen[0].color)
         menu.addAction("Delete\tDel", lambda: layer.remove(chosen))
         for action in menu.actions():
