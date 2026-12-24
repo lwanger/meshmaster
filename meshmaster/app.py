@@ -222,6 +222,18 @@ class MainWindow(QMainWindow):
         self.agent_dock.raise_()
         self.agent_panel.box.setFocus()
 
+    MARKUP_HINT = ("Drag on the view to draw for the assistant. Right-drag slides, the wheel zooms, Ctrl+Z "
+                   "takes back, Esc ends.")
+
+    def _status_hint(self):
+        return self.MARKUP_HINT if self.viewport.marks.on else BY_NAME[self._tool].hint
+
+    def _marks_changed(self):
+        layer = self.viewport.marks
+        self.markup_action.setChecked(layer.on)
+        self.markup_action.setEnabled(layer.available)
+        self._status_label.setText(self._status_hint())
+
     def eventFilter(self, watched, event):
         if watched is self.viewport and event.type() == QEvent.Resize:
             self.empty_view.fit_parent()
@@ -237,6 +249,7 @@ class MainWindow(QMainWindow):
         for tool in TOOLS:
             self.tool_rail.button(tool.name).setIcon(tool_icon(tool.name))
         self.tool_rail.assistant_button.setIcon(tool_icon("assistant"))
+        self.viewport.marks.redraw()
         self.refresh()
 
     def build_preferences_dialog(self):
@@ -418,6 +431,12 @@ class MainWindow(QMainWindow):
         self.single_triangle_action.toggled.connect(
             lambda checked: settings.update(single_triangle_picking=checked))
         tools.addAction(self.single_triangle_action)
+        self.markup_action = QAction("Mark up the view", self, shortcut="Ctrl+Shift+M", checkable=True)
+        self.markup_action.setToolTip("Draw on the view to show the assistant what you mean. Marks are not models.")
+        self.markup_action.triggered.connect(self.viewport.marks.set_on)
+        self.viewport.marks.changed.connect(self._marks_changed)
+        tools.addAction(self.markup_action)
+        self.addAction(self.markup_action)
         self.assistant = Assistant(self)
         self.assistant_action = QAction("Let an assistant connect", self, checkable=True)
         self.assistant_action.setToolTip("Let an AI assistant on this computer work on the project open here. "
@@ -717,6 +736,7 @@ class MainWindow(QMainWindow):
             self.tool_rail.set_checked("script")  # the code has changes that were not saved: stay
             return
         self._tool = name
+        self.viewport.marks.set_on(False)  # a tool needs the mouse
         self.tool_rail.set_checked(name)
         page = self._tool_pages[name]
         page.title.setText(tool.label)
@@ -863,6 +883,7 @@ class MainWindow(QMainWindow):
             if holder is not self and getattr(holder, "project", None) is old:
                 holder.project = new
         self._listen()
+        self.viewport.marks.clear()  # they were about the old project
         self.model_list.reset()
         self.script_panel.reset()
         self.refresh()
@@ -1515,6 +1536,8 @@ class MainWindow(QMainWindow):
             self._update_status()
             self.viewport.show_project(self.project, kept=kept, cut=cut)
             self._show_previews()
+            self.viewport.marks.set_available(bool(self.project.models or self.project.planes))
+            self.viewport.marks.bar.update_from(self.viewport.marks)  # a photo may have been shown or hidden
             self.empty_view.setVisible(not self.project.models and not self.project.planes)
             self.empty_view.fit_parent()
         finally:
@@ -1585,7 +1608,7 @@ class MainWindow(QMainWindow):
 
     def _update_status(self):
         summary = summarize(self.project, warn_mb=settings.get().size_warning_mb)
-        self._status_label.setText(BY_NAME[self._tool].hint)
+        self._status_label.setText(self._status_hint())
         self._selection_label.setText(format_status(summary))
         self._selection_label.setStyleSheet(theme.error_style() if summary["over_warning"] else theme.text_style())
         self.unit_button.setText(f"{UNIT_NAMES[self.project.unit]} ▾")

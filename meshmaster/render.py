@@ -29,8 +29,58 @@ def photo_surface(plane):
     return surface, texture
 
 
-def _draw(plotter, models, view, photo_planes=(), perspective=True):
-    """Put the models and photos in the plotter (or its active sub-picture), seen from view."""
+def camera_data(view):
+    """A SavedView as the plain data render() takes for its camera."""
+    data = {"position": [float(v) for v in view.position], "look_at": [float(v) for v in view.focal_point],
+            "up": [float(v) for v in view.view_up], "view_angle": float(view.view_angle)}
+    if view.parallel:
+        data["parallel_scale"] = float(view.parallel_scale)
+    return data
+
+
+def _three_numbers(value):
+    try:
+        numbers = np.asarray(value, dtype=float)
+    except (TypeError, ValueError):
+        return False
+    return numbers.shape == (3,) and bool(np.isfinite(numbers).all())
+
+
+def check_camera(camera):
+    """Raise ValueError unless camera is what render() takes."""
+    known = ("position", "look_at", "up", "view_angle", "parallel_scale")
+    if not isinstance(camera, dict):
+        raise ValueError("camera must be a dict with position, look_at and up")
+    unknown = [str(key) for key in camera if key not in known]
+    if unknown:
+        raise ValueError(f"camera has no {', '.join(unknown)}; it takes {', '.join(known)}")
+    for name in known[:3]:
+        if not _three_numbers(camera.get(name)):
+            raise ValueError(f"camera needs {name}: three numbers (x, y, z)")
+    look = np.subtract(camera["look_at"], camera["position"]).astype(float)
+    up = np.asarray(camera["up"], dtype=float)
+    if np.linalg.norm(np.cross(look, up)) <= 1e-9 * np.linalg.norm(look) * np.linalg.norm(up):
+        raise ValueError("camera: position and look_at must differ, and up must not point along the line between them")
+    for name, largest, words in (("view_angle", 180, "between 0 and 180 degrees"),
+                                 ("parallel_scale", float("inf"), "above 0")):
+        value = camera.get(name, 30)
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 < value < largest:
+            raise ValueError(f"camera: {name} must be a number {words}")
+
+
+def _place_camera(plotter, camera, perspective):
+    plotter.camera_position = [tuple(camera["position"]), tuple(camera["look_at"]), tuple(camera["up"])]
+    angle = float(camera.get("view_angle", 30.0))
+    plotter.camera.view_angle = angle
+    if "parallel_scale" in camera or not perspective:
+        away = float(np.linalg.norm(np.subtract(camera["position"], camera["look_at"])))
+        plotter.enable_parallel_projection()
+        plotter.camera.parallel_scale = float(camera.get("parallel_scale", away * np.tan(np.radians(angle) / 2)))
+    plotter.renderer.ResetCameraClippingRange()
+
+
+def _draw(plotter, models, view, photo_planes=(), perspective=True, camera=None):
+    """Put the models and photos in the plotter (or its active sub-picture), seen from view, or by camera."""
     import pyvista as pv
 
     plotter.set_background("white")
@@ -40,6 +90,12 @@ def _draw(plotter, models, view, photo_planes=(), perspective=True):
         color = model.color if model.color is not None else COLORS[index % len(COLORS)]  # its own, if it has one
         plotter.add_mesh(surface, color=[c / 255 for c in color], opacity=model.opacity, smooth_shading=False,
                          show_edges=False, style="wireframe" if model.wireframe else "surface")
+    if camera is not None:
+        for plane in photo_planes:
+            surface, texture = photo_surface(plane)
+            plotter.add_mesh(surface, texture=texture, opacity=plane.photo.opacity, lighting=False)
+        _place_camera(plotter, camera, perspective)
+        return
     direction, up = VIEWS[view]
     points = [np.asarray(m.mesh.vertices, dtype=float) for m in models]
     for plane in photo_planes:
@@ -60,13 +116,16 @@ def _draw(plotter, models, view, photo_planes=(), perspective=True):
     plotter.reset_camera()
 
 
-def render(models, path, view="iso", size=(800, 600), photo_planes=(), perspective=True):
+def render(models, path, view="iso", size=(800, 600), photo_planes=(), perspective=True, camera=None):
     """Write a PNG of the models seen from `view` to `path`, each in the color set on it or else one per model
     in turn, and of the photos on photo_planes. view "sheet" draws four views (iso, front, top, right) in one
-    picture."""
+    picture. camera (see camera_data) draws from exactly there instead of from a view."""
     import pyvista as pv
 
-    if view != "sheet" and view not in VIEWS:
+    if camera is not None:
+        check_camera(camera)
+        view = "camera"
+    elif view != "sheet" and view not in VIEWS:
         raise ValueError(f"view must be one of {', '.join(VIEWS)} or sheet, not {view!r}")
     if not models and not photo_planes:
         raise ValueError("there is nothing to draw: the project has no shown models")
@@ -76,7 +135,7 @@ def render(models, path, view="iso", size=(800, 600), photo_planes=(), perspecti
         for index, name in enumerate(SHEET_VIEWS if sheet else (view,)):
             if sheet:
                 plotter.subplot(index // 2, index % 2)
-            _draw(plotter, models, name, photo_planes, perspective)
+            _draw(plotter, models, name, photo_planes, perspective, camera)
         plotter.screenshot(str(path))
     finally:
         plotter.close()

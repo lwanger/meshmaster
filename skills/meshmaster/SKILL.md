@@ -69,6 +69,7 @@ If your tools include MeshMaster's own (`run_script`, `describe_project`, `rende
 | `meshmaster session eval` | `evaluate` |
 | `meshmaster session describe` | `describe_project` |
 | `meshmaster session render` | `render_view` (the picture comes back to you) |
+| `meshmaster session marks folder` | `look_at_marks` (what the person drew on their view, as pictures and data) |
 | `meshmaster session help fillet` | `script_reference` with the search |
 | `meshmaster session undo`, `redo`, `save` | `undo`, `redo`, `save_project` |
 
@@ -94,6 +95,15 @@ meshmaster session save result.meshmaster        # or .stl; then: meshmaster ses
 ```
 
 A failed `run` changes nothing and says the line. If the person's window is the session, they see every change and can press Ctrl+Z: say what you are about to do, make small steps, and never `new` or `open` with `--force` in their window. If `session list` shows no window, follow "Before you build: find out where the person will see it" above. A test or check that succeeds in their window changes their model: undo it unless they asked for the change.
+
+## When the person draws on the view
+
+In their window the person can circle a part, point an arrow at it and add a note (**Mark up**). When they say "look at my marks", "this bit" or "here", read the marks before you ask what they mean: `look_at_marks`, or `meshmaster session --session window marks folder` and then look at the pictures it wrote.
+
+- Work on the model each mark names with `in_front` true. One with `in_front` false is hidden behind it there, and is probably not meant.
+- `points` are places on the surface, in project units: use them to find the face, edge or end that is meant.
+- After the change, draw the same view again with that view's `camera` (`render_view(camera=...)`, or `session render again.png --camera 'JSON'`) and compare it with the picture without marks.
+- If describing the place is what makes a request hard to follow, suggest that they draw it.
 
 ## Figures, animals and likenesses
 

@@ -4,6 +4,11 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Added
+- **Mark up:** draw on the 3D view to show the assistant what to fix. Press **Mark up** in the corner of the view or in the Assistant panel (Ctrl+Shift+M), then circle a part, point an arrow at it or draw freely, and type a short note beside it if you like. The marks go with your next request, or on their own with no words. The assistant gets the view with and without the marks, and the models and places under each one. Marks belong to the view they were drawn in; **Show marks** goes back to it. They are never exported, saved or part of undo.
+- An assistant connected to the window can read the marks: `look_at_marks` (MCP) and `meshmaster session marks`.
+- `project.render(camera=...)`, `render_view` and `meshmaster session render --camera` draw from an exact camera, so a marked view can be drawn again after a change.
+
 ## [0.5.0] - 2026-12-23
 
 ### Changed

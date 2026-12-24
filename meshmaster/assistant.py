@@ -59,6 +59,9 @@ class WindowHost:
     def after_change(self):
         self.window.refresh()
 
+    def marks(self, folder):
+        return self.window.viewport.marks.report(folder, self.project)
+
     def file_name(self):
         return Path(self.window._path).name if self.window._path else None
 

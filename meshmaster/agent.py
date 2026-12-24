@@ -34,7 +34,9 @@ has asked you to change it. Everything you do shows up in their window as it hap
 
 Work only through shell commands that start with `meshmaster session --session window` (other commands are not
 allowed). Send one such command per call: no `cd`, no `&&`, `;` or pipes, or it will be refused. The commands: `run -c 'code'` or `run work.py` (a script on `project`; one undo step), `eval`, `describe`,
-`render {pictures}/look.png --view iso` and then Read that picture to look at it, `undo`, and `help words` to
+`render {pictures}/look.png --view iso` and then Read that picture to look at it, `undo`, `marks {pictures}`
+(what the person has drawn on the view now, to show what they mean: it prints the marks and writes pictures to Read;
+`render {pictures}/again.png --camera 'JSON'` draws the same view again), and `help words` to
 list the calls a script can make (read the help for a call you have not used before). Write pictures only inside
 {pictures}. Do not open, new or save the project, and never use --force: it is the person's own work.
 The project may already hold models from your earlier requests. Start with `describe`. When asked to change

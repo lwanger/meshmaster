@@ -25,6 +25,7 @@ project.set_unit("millimeter"). Scripts cannot import anything (math is provided
 project's folder. A failed run_script changes nothing and names the line. Each run_script is one undo step.
 If the project is open in the person's window they see every change, so say what you are about to do, and never
 discard their unsaved work. Boolean operations replace their inputs: use the model they return.
+The person can draw on the view to show what they mean: look_at_marks gives you what they drew.
 Save with save_project (.meshmaster or .stl); never overwrite the person's original file."""
 
 
@@ -114,15 +115,32 @@ def build_server(target):
 
     @server.tool()
     def render_view(view: str = "iso", width: int = 800, height: int = 600, models: list[str] | None = None,
-                    perspective: bool = True) -> Image:
+                    perspective: bool = True, camera: dict | None = None) -> Image:
         """A picture of the project. view is iso, front (the side profile of something pointing along +x),
         back, left, right, top or bottom. models limits it to those names. Photos on planes are drawn too;
-        perspective=false draws without perspective, best for comparing a model with a photo."""
+        perspective=false draws without perspective, best for comparing a model with a photo.
+        camera draws from exactly there instead of from a view: the "camera" of a view from look_at_marks."""
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "view.png"
             extra = {} if perspective else {"perspective": False}  # an older window does not know the word
+            if camera is not None:
+                extra["camera"] = camera
             target.send("render", path=str(path), view=view, size=[width, height], models=models, **extra)
             return Image(data=path.read_bytes(), format="png")
+
+    @server.tool()
+    def look_at_marks():
+        """What the person has drawn on the 3D view of their window (circles, arrows, lines and notes) to show what
+        they mean, now. Use it when they say "look at my marks" or "this bit here". Gives, for each view they drew
+        in, a picture with the marks and one without, the camera, and the models and points under each mark."""
+        from meshmaster import marks
+
+        with tempfile.TemporaryDirectory() as folder:
+            report = target.send("marks", folder=folder)["marks"]
+            if not report["views"]:
+                return "Nothing is drawn on the view now. The person can draw with Mark up, in the corner of the view."
+            pictures = [Image(data=Path(path).read_bytes(), format="png") for path in marks.picture_files(report)]
+        return [marks.explain(report, files=False), *pictures]
 
     @server.tool()
     def undo() -> str:

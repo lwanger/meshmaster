@@ -15,7 +15,7 @@ from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QTextBrowser, QVBoxLayout, QWidget)
 
-from meshmaster import agent, agent_api, keystore, session, settings, theme
+from meshmaster import agent, agent_api, keystore, marks, session, settings, theme
 
 PLACEHOLDER = "Ask for a change, for example: add four wheels to the hollow box to make it a minecart"
 NOT_INSTALLED = ("Claude Code was not found. Install it (https://claude.com/claude-code), sign in once, and "
@@ -35,6 +35,9 @@ NEEDS_SDK = ("The `anthropic` package is not installed, so an API key cannot be 
 ANSWERING = ("Answer the questions above, by number (1. 8 mm  2. the top) or in your own words, and press Enter. "
              "Or press Use suggestions.")
 USE_SUGGESTIONS = "Use your suggestions."
+ONLY_MARKS = "Do what my marks on the view ask for."  # sent when there are marks and no words
+PHOTO_NOTICE = ("A photo is showing in the view, so it will be in the picture that is sent to Anthropic with your marks. "
+                "To leave it out, hide its plane first.\n\nSend it?")
 SHOWN_COMMAND_LINES = 8
 
 
@@ -125,6 +128,14 @@ class AgentPanel(QWidget):
         self.totals = QLabel("")  # what the whole conversation has cost so far
         self._total_cost = self._total_tokens = self._total_steps = self._total_seconds = 0
         self._working = False
+        self.markup_button = QPushButton("Mark up")
+        self.markup_button.setCheckable(True)
+        self.markup_button.setToolTip("Draw on the 3D view to show what you mean: circle a part, point an arrow at it.")
+        self.marks_box = QCheckBox("")  # "Send my 2 marks", while there are marks it has not been sent
+        self.marks_box.setToolTip("Send what you drew on the view with the request. You can send marks with no words.")
+        self.marks_box.setChecked(True)
+        self.marks_box.hide()
+        self._marks_sent = []  # the marks that went with the last request
         buttons = QHBoxLayout()
         for widget in (self.send_button, self.suggestions_button, self.undo_button, self.new_button,
                        self.export_button):
@@ -135,6 +146,8 @@ class AgentPanel(QWidget):
         options = QHBoxLayout()
         options.addWidget(self.details_box)
         options.addWidget(self.model_box)
+        options.addWidget(self.markup_button)
+        options.addWidget(self.marks_box)
         options.addStretch(1)
         options.addWidget(self.totals)
         layout = QVBoxLayout(self)
@@ -156,6 +169,20 @@ class AgentPanel(QWidget):
         self.undo_button.clicked.connect(self.undo_that)
         self.new_button.clicked.connect(self.new_conversation)
         self.undo_button.setEnabled(False)
+        self._layer = window.viewport.marks
+        self._layer.changed.connect(self._show_marks)
+        self.markup_button.clicked.connect(lambda checked=False: self._layer.set_on(checked))
+        self._show_marks()
+
+    def _show_marks(self):
+        """Bring the Mark up button and "Send my 2 marks" up to date with what is drawn."""
+        waiting = len(self._layer.unsent())
+        self.markup_button.setChecked(self._layer.on)
+        self.markup_button.setEnabled(self._layer.available)
+        if waiting and self.marks_box.isHidden():
+            self.marks_box.setChecked(True)  # new marks are sent unless the person says not to
+        self.marks_box.setText(f"Send my {marks.count(waiting)}")
+        self.marks_box.setVisible(waiting > 0)
 
     @property
     def running(self):
@@ -225,9 +252,11 @@ class AgentPanel(QWidget):
         self.stop() if self.running else self.send()
 
     def send(self):
-        """Ask for what is in the box."""
+        """Ask for what is in the box, with the marks drawn on the view."""
         request = self.box.toPlainText().strip()
-        if not request or self.running:  # one at a time: what is typed waits in the box
+        self._layer.finish_note()
+        drawn = self._layer.unsent() if self.marks_box.isChecked() else []
+        if not (request or drawn) or self.running:  # one at a time: what is typed waits in the box
             return
         config = settings.get()
         using_api = config.assistant_backend == "api"
@@ -251,18 +280,37 @@ class AgentPanel(QWidget):
             if QMessageBox.question(self, "Ask an assistant", NOTICE_API if using_api else NOTICE) != QMessageBox.Yes:
                 return
             settings.update(assistant_notice_accepted=True)
+        if drawn and self._layer.photo_shown() and not config.assistant_photo_accepted:
+            if QMessageBox.question(self, "Ask an assistant", PHOTO_NOTICE) != QMessageBox.Yes:
+                return
+            settings.update(assistant_photo_accepted=True)
+        report = None
+        if drawn:
+            try:
+                report = self._layer.report(self._pictures, self.window.project, drawn,
+                                            prefix=f"marks{self._request_number + 1}")
+            except (OSError, ValueError) as error:
+                self._add(f"Your marks could not be read, so nothing was sent: {error}",
+                          f"color:{theme.current.error_text}")
+                return
         self.box.clear()
         self._last_words = ""
         self._set_awaiting(False)
         self._request_number += 1
         self._request = request
-        self._say_you(request)
+        self._say_you(f"{request} (with {marks.count(len(drawn))})".strip() if drawn else request)
+        self._marks_sent = drawn
+        if drawn:
+            request = request or ONLY_MARKS
+            self._layer.set_on(False)
+            self._layer.set_sent(drawn)
         self._steps_before = self.window.project.undo_steps
         self._started = time.monotonic()
         if using_api:
-            self._start_api(client, self._with_selection(request), config)
+            self._start_api(client, self._with_marks(self._with_selection(request), report, files=False), config,
+                            marks.picture_files(report) if report else ())
         else:
-            self._start_claude_code(prefix, request, config)
+            self._start_claude_code(prefix, self._with_marks(self._with_selection(request), report), config)
 
     def _start_claude_code(self, prefix, request, config):
         self.window.assistant_action.setChecked(True)  # the request works through the session
@@ -280,26 +328,27 @@ class AgentPanel(QWidget):
         environment.insert("PATH", os.pathsep.join([str(self._shims), here, environment.value("PATH")]))
         process.setProcessEnvironment(environment)
         process.readyReadStandardOutput.connect(self._read)
-        process.started.connect(lambda text=self._with_selection(request): self._give(text))
+        process.started.connect(lambda: self._give(request))
         process.finished.connect(self._finished)
         process.errorOccurred.connect(self._errored)
         self._process = process
         self._show_running(True)
         process.start()
 
-    def _start_api(self, client, request, config):
+    def _start_api(self, client, request, config, pictures=()):
         if self._api_agent is None:
             self._api_agent = agent_api.ApiAgent(client, config.assistant_model, self._execute, self._pictures)
         self._api_agent.model = agent_api.model_id(config.assistant_model)  # settings may have changed
         self._api_agent.max_steps, self._api_agent.max_tokens = config.assistant_max_turns, config.assistant_max_tokens
         self._cancel = False
-        self._api_thread = threading.Thread(target=self._api_work, args=(request,), daemon=True)
+        self._api_thread = threading.Thread(target=self._api_work, args=(request, pictures), daemon=True)
         self._show_running(True)
         self._api_thread.start()
 
-    def _api_work(self, request):
+    def _api_work(self, request, pictures):
         try:
-            self._api_agent.ask(request, self._api_event.emit, cancelled=lambda: self._cancel)
+            self._api_agent.ask(request, self._api_event.emit, cancelled=lambda: self._cancel,
+                                pictures=pictures)
         except Exception as error:  # a bug here must not leave the panel stuck on "Working"
             self._api_event.emit(agent.Event("failed", f"{type(error).__name__}: {error}"))
         finally:
@@ -352,6 +401,17 @@ class AgentPanel(QWidget):
         picked = [m.name for m in project.selection if hasattr(m, "name")]
         return request + (f"\n\n(Selected in the window: {', '.join(picked)}.)" if picked else "")
 
+    @staticmethod
+    def _with_marks(request, report, files=True):
+        return f"{request}\n\n{marks.explain(report, files)}" if report else request
+
+    def _marks_not_done(self):
+        """The request failed or was stopped: its marks can be sent again."""
+        still_there = [mark for mark in self._marks_sent if mark in self._layer.marks]
+        self._marks_sent = []
+        if still_there:
+            self._layer.set_sent(still_there, False)
+
     def _read(self):
         self._buffer += bytes(self._process.readAllStandardOutput()).decode("utf-8", "replace")
         *lines, self._buffer = self._buffer.split("\n")
@@ -370,6 +430,8 @@ class AgentPanel(QWidget):
         if event.session_id:
             self.session_id = event.session_id
         self.show(event)
+        if event.kind == "failed":
+            self._marks_not_done()
         if event.kind in ("done", "failed"):
             self._working = False  # the clock must not overwrite the result
             if event.cost or event.tokens:
@@ -392,6 +454,8 @@ class AgentPanel(QWidget):
         errors = bytes(self._process.readAllStandardError()).decode("utf-8", "replace").strip()
         if code != 0 and errors:
             self._add(errors[-600:], f"color:{theme.current.error_text}")
+        if code != 0:  # it also ends this way when it is stopped
+            self._marks_not_done()
         self._process.deleteLater()
         self._process = None
         self._show_running(False)
@@ -400,6 +464,7 @@ class AgentPanel(QWidget):
     def _errored(self, error):
         if error == QProcess.FailedToStart:
             self._add(NOT_INSTALLED, f"color:{theme.current.error_text}")
+            self._marks_not_done()
             self._process.deleteLater()
             self._process = None
             self._show_running(False)

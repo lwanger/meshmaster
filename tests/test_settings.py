@@ -41,7 +41,7 @@ def test_the_defaults():
         "key_pan_pixels": 40, "key_zoom_factor": 0.9, "length_decimals": 2, "angle_decimals": 1, "theme": "light",
         "snap_move": 1.0, "snap_degrees": 15.0, "snap_scale": 0.1, "section_caps": True, "array_in_group": False,
         "assistant_backend": "claude_code", "assistant_command": "", "assistant_model": "haiku", "assistant_max_turns": 30, "assistant_budget_usd": 2.0, "assistant_max_tokens": 400_000,
-        "assistant_notice_accepted": False, "script_time_limit": 30.0,
+        "assistant_notice_accepted": False, "assistant_photo_accepted": False, "script_time_limit": 30.0,
     }
 
 
@@ -221,7 +221,8 @@ def test_picking_one_triangle_above_the_setting():
 def test_the_arrow_and_zoom_keys_use_the_settings():
     from meshmaster.viewport import Viewport
     turns, pans, zooms = [], [], []
-    stub = SimpleNamespace(_held_letter=None, turn_by=lambda a, b: turns.append((a, b)),
+    stub = SimpleNamespace(_held_letter=None, marks=SimpleNamespace(takes_key=lambda event: False),
+                           turn_by=lambda a, b: turns.append((a, b)),
                            pan_by=lambda a, b: pans.append((a, b)), zoom_by=zooms.append)
     settings.set_current(Settings(key_turn_degrees=7, key_pan_pixels=11, key_zoom_factor=0.5))
 
