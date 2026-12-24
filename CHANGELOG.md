@@ -5,6 +5,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 ## [Unreleased]
 
 ### Added
+- **Attach photos and files to a request.** In the Assistant panel press **Attach...**, drop files on the panel, or paste a picture, and they go with your next request, so a figure or an animal can be modeled from photos. Pictures, PDF files and plain text work, through Claude Code and through an API key. Pictures are sent without the place and time a phone stores in them. Follow-up requests remember them. The assistant can put an attached photo on a plane to compare its model with.
 - Color exports. **File > Export...** can write a 3MF, for printing in color, and a GLB, for viewing and sharing. A 3MF keeps every model's name, color and place in one file and says its own unit, so it opens at the right size. Each group arrives in the slicer as one object whose parts stay lined up, and the selected models in no group as one more; uncheck **Keep the parts together as one object** to move each by itself. A model without a color is written light gray. A GLB also keeps opacity. The Export box lists the colors, and says so when STL would drop them. The new page [printing in color](docs/color-printing.md) walks through Bambu Studio, where a file was opened and sliced (not printed); other slicers have not been tried. Scripts have `project.export_3mf` and `export_glb`, `export_selection_separately` takes `file_type=`, and `--save` and the assistant can write both.
 
 ### Changed
