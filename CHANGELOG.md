@@ -4,6 +4,8 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-24
+
 ### Added
 - **Mark up:** draw on the 3D view to show the assistant what to fix. Press **Mark up** in the Assistant panel, then circle a part, point an arrow at it or draw freely, and type a short note beside it if you like. The marks go with your next request, or on their own with no words. The assistant gets the view with and without the marks, and the models and places under each one. Marks follow a zoom or a slide of the view and hide when it turns; each view has its own set, and **Show marks** goes back to it. They are listed under **Marks** in the project list, where you can change a note, change the color, hide a mark or delete it. They are never exported, saved or part of undo.
 - **Attach photos and files to a request.** In the Assistant panel press **Attach...**, drop files on the panel, or paste a picture, and they go with your next request, so a figure or an animal can be modeled from photos. Pictures, PDF files and plain text work, through Claude Code and through an API key. Pictures are sent without the place and time a phone stores in them. Follow-up requests remember them. The assistant can put an attached photo on a plane to compare its model with.

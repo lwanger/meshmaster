@@ -4,7 +4,7 @@
 
 **Blocked by:** None. Builds on 38 and 49 (the assistant and its prompt box).
 
-**Status:** built and tried by Lendray, changes from that trial made (2026-12-24; added 2026-12-22)
+**Status:** done, released in 0.5.1 (2026-12-24; added 2026-12-22)
 
 **Why:** Asked for by Lendray after several rounds of describing in words what was wrong with a figure an assistant had made. "This bit here" is much easier to circle than to describe. It should help novices most, as they may not know what a part is called.
 
