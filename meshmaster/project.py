@@ -12,7 +12,7 @@ from smlibpy import KernelError, Mesh, ModelingError, export_stl, import_stl
 from meshmaster import sandbox
 from meshmaster.api_types import (About, Axis, Color, Count3, Curve, Direction, Ease, GroupOrName, Hold, Item, Items, ModelOrName, Side, Models, Path as FilePath,
                                   PlaneOrName, Point, View)
-from meshmaster import (colors, faces, files, geometry, lettering, joints as joinery, lookup, naming, photos, reshape, settings,
+from meshmaster import (color_files, colors, faces, files, geometry, lettering, joints as joinery, lookup, naming, photos, reshape, settings,
                         shapes, solids)
 from meshmaster.booleans import combine, combine_stoppable
 from meshmaster.faces import flat_face  # also imported from here by tests and scripts
@@ -2889,7 +2889,7 @@ class Project:
 
         Only the settings given are changed; the rest are left as they are. All are saved with the project. A
         change of color or opacity is an undo step; showing, hiding and wireframe are display state, which is not.
-        No export (STL) carries color or opacity.
+        A 3MF export carries the color, a GLB export the color and the opacity, and an STL export neither.
 
         Args:
             on: a model, plane or group, a name or pattern, or a list of them; None: the selection.
@@ -3078,29 +3078,90 @@ class Project:
             raise ValueError("nothing selected to export")
         self._write_stl(self.selection, path, binary, unit)
 
-    def export_selection_separately(self, folder: FilePath, binary: bool = True, keep_groups: bool = True,
-                                    unit: Optional[UnitName] = None) -> list[Path]:
-        """Write one STL file per selected model, named after it.
+    def export_3mf(self, path: FilePath, together: bool = True) -> None:
+        """Write the selected models to one 3MF file, with their names and colors, for printing in color.
+
+        The file says its own unit, so it opens at the right size. A model without a color is written light gray.
+        Opacity is left out.
 
         Args:
-            folder: the folder to write into.
-            binary: True for binary STL files, False for text.
-            keep_groups: True to write a group whose models are all selected as one file named after the group.
-            unit: the unit to write the numbers in: "millimeter", "centimeter" or "inch"; None: the project's
-                unit.
-
-        Returns:
-            The paths of the files written, as a list.
+            path: the file to write.
+            together: True to join the models of each group as the parts of one object, and the models in no group
+                as the parts of one more, so a slicer keeps them lined up; False to make every model an object of
+                its own, which a slicer can move by itself.
 
         Raises:
             ValueError: when nothing is selected.
         """
         if not self.selection:
             raise ValueError("nothing selected to export")
+        color_files.write_3mf(path, self._export_objects(list(self.selection), together, Path(path).stem), self.unit)
+
+    def export_glb(self, path: FilePath) -> None:
+        """Write the selected models to one GLB file, with their names, colors and opacity, for showing on a screen.
+
+        Many viewers, web pages and presentation programs open GLB files. It is not meant for printing.
+
+        Args:
+            path: the file to write.
+
+        Raises:
+            ValueError: when nothing is selected.
+        """
+        if not self.selection:
+            raise ValueError("nothing selected to export")
+        color_files.write_glb(path, self._export_objects(list(self.selection), True, Path(path).stem), self.unit)
+
+    def _export_objects(self, models, together, name):
+        """The models as (name, models) for each object of a 3MF or GLB file. `name` is for the models in no group,
+        when no group is there."""
+        if not together:
+            return [(m.name, [m]) for m in models]
+        objects, loose = [], [m for m in models if self.group_of(m) is None]
+        for group in self.groups:
+            members = [m for m in models if self.group_of(m) is group]
+            if members:
+                objects.append((group.name, members))
+        if len(loose) == 1:
+            objects.append((loose[0].name, loose))
+        elif loose:
+            objects.append((f"{loose[0].name} and {len(loose) - 1} more" if objects else name, loose))
+        return objects
+
+    def export_selection_separately(self, folder: FilePath, binary: bool = True, keep_groups: bool = True,
+                                    unit: Optional[UnitName] = None,
+                                    file_type: Literal["stl", "3mf", "glb"] = "stl",
+                                    together: bool = True) -> list[Path]:
+        """Write one file per selected model, named after it.
+
+        Args:
+            folder: the folder to write into.
+            binary: True for binary STL files, False for text.
+            keep_groups: True to write a group whose models are all selected as one file named after the group.
+            unit: the unit to write the numbers of STL files in: "millimeter", "centimeter" or "inch"; None: the
+                project's unit. The other kinds say their own unit.
+            file_type: the kind of file: "stl", "3mf" (with colors, for printing) or "glb" (with colors, for a screen).
+            together: for a group in one 3MF file, True to join its models as the parts of one object.
+
+        Returns:
+            The paths of the files written, as a list.
+
+        Raises:
+            ValueError: when nothing is selected, or for an unknown file_type.
+        """
+        if file_type not in ("stl", "3mf", "glb"):
+            raise ValueError(f'file_type must be "stl", "3mf" or "glb", not {file_type!r}')
+        if not self.selection:
+            raise ValueError("nothing selected to export")
         paths = []
         for stem, models in self.export_files(keep_groups):
-            path = Path(folder) / f"{stem}.stl"
-            self._write_stl(models, path, binary, unit)
+            path = Path(folder) / f"{stem}.{file_type}"
+            if file_type == "stl":
+                self._write_stl(models, path, binary, unit)
+            elif file_type == "3mf":
+                color_files.write_3mf(path, self._export_objects(models, together, stem), self.unit)
+            else:
+                color_files.write_glb(path, self._export_objects(models, True, stem), self.unit)
             paths.append(path)
         return paths
 
@@ -3111,7 +3172,7 @@ class Project:
             keep_groups: True to count a group whose models are all selected as one file named after the group.
 
         Returns:
-            The files, as a list of (file name without .stl, models), one per file.
+            The files, as a list of (file name without its ending, models), one per file.
         """
         units = []
         handled = set()

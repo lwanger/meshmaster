@@ -10,13 +10,18 @@ from dataclasses import dataclass, fields, replace
 from pathlib import Path
 
 UNITS = ("millimeter", "centimeter", "inch")
+EXPORT_FORMATS = (("binary", "STL, for one-color printing"), ("3mf", "3MF, for color printing"),
+                  ("glb", "GLB, for viewing and sharing"), ("text", "STL, as text"))
+# What `--save` and an assistant can write besides a project, by the file's ending: the Project call that writes it.
+SAVE_EXPORTS = {".stl": "export_stl", ".3mf": "export_3mf", ".glb": "export_glb"}
+SAVE_KINDS = ".meshmaster, .stl, .3mf or .glb"
 
 
 @dataclass
 class Settings:
     default_unit: str = "millimeter"        # unit of a new project
     import_unit: str = "ask"                # "ask", or the unit STL files are read in
-    export_format: str = "binary"           # "binary" or "text"
+    export_format: str = "binary"           # "binary" or "text" (both STL), "3mf" or "glb"
     export_unit: str = "project"            # "project" (the project's unit), or a unit
     last_export_folder: str = ""            # where the last export went; empty until there is one
     size_warning_mb: int = 25
@@ -49,7 +54,7 @@ class Settings:
 CHOICES = {
     "default_unit": UNITS,
     "import_unit": ("ask",) + UNITS,
-    "export_format": ("binary", "text"),
+    "export_format": ("binary", "3mf", "glb", "text"),
     "export_unit": ("project",) + UNITS,
     "theme": ("light", "dark", "system"),
     "assistant_backend": ("claude_code", "api"),

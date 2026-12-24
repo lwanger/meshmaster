@@ -35,7 +35,7 @@ def build_parser():
     render.add_argument("--view", default="iso", help="iso, front, back, left, right, top, bottom, or sheet (four views in one picture)")
     render.add_argument("--size", default="800x600", help="width x height in pixels")
     render.add_argument("--models", help="names of the models to draw, separated by commas (default: all shown)")
-    for name, text in (("open", "open a .meshmaster project"), ("save", "write a .meshmaster or .stl file")):
+    for name, text in (("open", "open a .meshmaster project"), ("save", "write a .meshmaster, .stl, .3mf or .glb file")):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("path")
         if name == "open":
