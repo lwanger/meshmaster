@@ -421,14 +421,15 @@ def test_an_arrow_gives_the_place_at_its_tip_even_when_it_stops_just_short(windo
     layer.set_on(True)
     layer.set_tool("arrow")
     middle = window.project.find(name="side")[0].mesh.vertices.mean(axis=0)
-    drag(window, middle + (0, 0, 2), middle)
+    face = middle - (0, 0.5, 0)  # the side that is seen
+    drag(window, middle + (0, 0, 2), face)
     edge = window.viewport.to_display(middle + (0, -0.5, 0.5))
     layer._end_note(False)
     layer.press(edge[0], edge[1] - 80)
     layer.release(edge[0], edge[1] - 9)
     first, second = layer.report(tmp_path, window.project)["views"][0]["marks"]
     assert [m["name"] for m in first["models"]] == ["side"] and "near" not in first
-    np.testing.assert_allclose(first["models"][0]["points"][0], middle - (0, 0.5, 0), atol=0.05)
+    np.testing.assert_allclose(first["models"][0]["points"][0], face, atol=0.05)
     assert [m["name"] for m in second["models"]] == ["side"] and second["near"]
 
 
