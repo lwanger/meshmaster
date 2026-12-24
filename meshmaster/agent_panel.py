@@ -15,7 +15,8 @@ from PySide6.QtCore import QProcess, QProcessEnvironment, Qt, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel, QMenu, QMessageBox,
                                QPlainTextEdit, QProgressBar, QPushButton, QTextBrowser, QVBoxLayout, QWidget)
 
-from meshmaster import agent, agent_api, keystore, marks, session, settings, theme
+from meshmaster import agent, agent_api, attachments, keystore, marks, session, settings, theme
+from meshmaster.attachment_strip import AttachmentStrip, files_in, has_files, picture_in
 
 PLACEHOLDER = "Ask for a change, for example: add four wheels to the hollow box to make it a minecart"
 NOT_INSTALLED = ("Claude Code was not found. Install it (https://claude.com/claude-code), sign in once, and "
@@ -23,11 +24,11 @@ NOT_INSTALLED = ("Claude Code was not found. Install it (https://claude.com/clau
 SIGN_IN = ("Claude Code needs you to sign in again. Open a terminal, run `claude`, type /login and follow the "
            "steps, then try again here.")
 NOTICE = ("Each request is sent to Anthropic through your own Claude Code, along with descriptions and pictures "
-          "of your model and the contents of your request. It can only run `meshmaster session` commands and "
-          "read the pictures MeshMaster draws for it, and you can undo what it does with Ctrl+Z.\n\nContinue?")
+          "of your model, the contents of your request and any files you attach. It can only run `meshmaster "
+          "session` commands and read those files and the pictures MeshMaster draws for it, and you can undo what it does with Ctrl+Z.\n\nContinue?")
 NOTICE_API = ("Each request is sent to Anthropic using your own API key (billed to you), along with descriptions "
-              "and pictures of your model and the contents of your request. It can only run MeshMaster scripts and "
-              "look at pictures MeshMaster draws, and you can undo what it does with Ctrl+Z.\n\nContinue?")
+              "and pictures of your model, the contents of your request and any files you attach. It can only run "
+              "MeshMaster scripts and look at those files and the pictures MeshMaster draws, and you can undo what it does with Ctrl+Z.\n\nContinue?")
 NEEDS_KEY = ("The assistant is set to use an Anthropic API key, and there is none. Add it in Edit > Preferences > "
              "Assistant, or set the ANTHROPIC_API_KEY environment variable. Or switch to Claude Code there.")
 NEEDS_SDK = ("The `anthropic` package is not installed, so an API key cannot be used. Install it with "
@@ -36,6 +37,7 @@ ANSWERING = ("Answer the questions above, by number (1. 8 mm  2. the top) or in 
              "Or press Use suggestions.")
 USE_SUGGESTIONS = "Use your suggestions."
 ONLY_MARKS = "Do what my marks on the view ask for."  # sent when there are marks and no words
+ONLY_FILES = "Make a model of what the attached files show."  # sent when there are files and nothing else
 PHOTO_NOTICE = ("A photo is showing in the view, so it will be in the picture that is sent to Anthropic with your marks. "
                 "To leave it out, hide its plane first.\n\nSend it?")
 SHOWN_COMMAND_LINES = 8
@@ -53,6 +55,23 @@ class _RequestBox(QPlainTextEdit):
     """Where the request is typed: Enter sends, Shift+Enter starts a new line."""
 
     submitted = Signal()
+    files_given = Signal(list)  # files dropped or pasted here, to attach
+    picture_given = Signal(object)  # a picture pasted here (a QImage)
+
+    def canInsertFromMimeData(self, mime):
+        if files_in(mime) or picture_in(mime) is not None:
+            return True
+        # A model dropped here goes to the window, which imports it.
+        return super().canInsertFromMimeData(mime) and not has_files(mime)
+
+    def insertFromMimeData(self, mime):
+        files, picture = files_in(mime), picture_in(mime)
+        if files:
+            self.files_given.emit(files)
+        elif picture is not None:
+            self.picture_given.emit(picture)
+        else:
+            super().insertFromMimeData(mime)
 
     def keyPressEvent(self, event):
         if event.key() in (Qt.Key_Return, Qt.Key_Enter) and not event.modifiers() & Qt.ShiftModifier:
@@ -100,6 +119,12 @@ class AgentPanel(QWidget):
         self.box = _RequestBox()
         self.box.setPlaceholderText(PLACEHOLDER)
         self.box.setFixedHeight(64)
+        self.strip = AttachmentStrip(self._pictures / attachments.FOLDER_NAME)
+        self.attach_button = QPushButton("Attach...")
+        self.attach_button.setToolTip("Send photos, a PDF or a text file with the request, for example photos of what "
+                                      "to model. You can also drop files on this panel or paste a picture.")
+        self._files_sent = []  # the files that went with the last request
+        self.setAcceptDrops(True)
         self.send_button = QPushButton("Send")
         self.suggestions_button = QPushButton("Use suggestions")  # shown while it waits for answers
         self.suggestions_button.setToolTip("Answer every question with the assistant's own recommendation.")
@@ -147,6 +172,7 @@ class AgentPanel(QWidget):
         options = QHBoxLayout()
         options.addWidget(self.details_box)
         options.addWidget(self.model_box)
+        options.addWidget(self.attach_button)
         options.addWidget(self.markup_button)
         options.addWidget(self.marks_box)
         options.addStretch(1)
@@ -154,6 +180,7 @@ class AgentPanel(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(6, 6, 6, 6)
         layout.addWidget(self.log, 1)
+        layout.addWidget(self.strip)
         layout.addWidget(self.box)
         layout.addLayout(buttons)
         layout.addLayout(options)
@@ -165,6 +192,10 @@ class AgentPanel(QWidget):
         self._api_event.connect(self._deliver)
         self._api_finished.connect(self._api_done)
         self.box.submitted.connect(self.send)
+        self.box.files_given.connect(self.strip.add)
+        self.box.picture_given.connect(self.strip.add_picture)
+        self.strip.failed.connect(lambda why: self._add(why, f"color:{theme.current.error_text}"))
+        self.attach_button.clicked.connect(self._choose_files)
         self.send_button.clicked.connect(self._send_or_stop)
         self.suggestions_button.clicked.connect(self.use_suggestions)
         self.undo_button.clicked.connect(self.undo_that)
@@ -185,6 +216,28 @@ class AgentPanel(QWidget):
             self.marks_box.setChecked(True)  # new marks are sent unless the person says not to
         self.marks_box.setText(f"Send my {marks.count(waiting)}")
         self.marks_box.setVisible(waiting > 0)
+
+    # ---- files to send -----------------------------------------------------------------
+
+    def _choose_files(self):
+        pictures = " ".join(f"*{suffix}" for suffix in attachments.PICTURES)
+        paths, _ = QFileDialog.getOpenFileNames(self, "Attach to the request", "",
+                                                f"Photos, PDF and text ({pictures} *.pdf *.txt *.md *.csv);;"
+                                                "All files (*)")
+        self.strip.add(paths)
+        self.box.setFocus()
+
+    def dragEnterEvent(self, event):
+        if files_in(event.mimeData()):
+            event.acceptProposedAction()
+        else:
+            event.ignore()  # a model goes to the window, which imports it
+
+    dragMoveEvent = dragEnterEvent
+
+    def dropEvent(self, event):
+        self.dragEnterEvent(event)
+        self.strip.add(files_in(event.mimeData()))
 
     @property
     def running(self):
@@ -254,11 +307,11 @@ class AgentPanel(QWidget):
         self.stop() if self.running else self.send()
 
     def send(self):
-        """Ask for what is in the box, with the marks drawn on the view."""
+        """Ask for what is in the box, with the marks drawn on the view and the attached files."""
         request = self.box.toPlainText().strip()
         self._layer.finish_note()
         drawn = self._layer.unsent() if self.marks_box.isChecked() else []
-        if not (request or drawn) or self.running:  # one at a time: what is typed waits in the box
+        if not (request or drawn or self.strip.files) or self.running:  # one at a time: what is typed waits in the box
             return
         config = settings.get()
         using_api = config.assistant_backend == "api"
@@ -300,19 +353,28 @@ class AgentPanel(QWidget):
         self._set_awaiting(False)
         self._request_number += 1
         self._request = request
-        self._say_you(f"{request} (with {marks.count(len(drawn))})".strip() if drawn else request)
+        attached = self._files_sent = self.strip.take()
+        said = [request] if request else []
+        said += [f"(with {marks.count(len(drawn))})"] if drawn else []
+        said += [f"(attached: {attachments.names(attached)})"] if attached else []
+        self._say_you(" ".join(said))
         self._marks_sent = drawn
         if drawn:
             request = request or ONLY_MARKS
             self._layer.set_on(False)
             self._layer.set_sent(drawn)
+        elif attached:
+            request = request or ONLY_FILES
+        self.window.project.attached_folder = self.strip.folder  # scripts may put these photos on a plane
+        words = self._with_marks(self._with_selection(request), report, files=not using_api)
+        if attached:
+            words += "\n\n" + attachments.explain(attached, files=not using_api)
         self._steps_before = self.window.project.undo_steps
         self._started = time.monotonic()
         if using_api:
-            self._start_api(client, self._with_marks(self._with_selection(request), report, files=False), config,
-                            marks.picture_files(report) if report else ())
+            self._start_api(client, words, config, marks.picture_files(report) if report else (), attached)
         else:
-            self._start_claude_code(prefix, self._with_marks(self._with_selection(request), report), config)
+            self._start_claude_code(prefix, words, config)
 
     def _start_claude_code(self, prefix, request, config):
         self.window.assistant_action.setChecked(True)  # the request works through the session
@@ -337,20 +399,20 @@ class AgentPanel(QWidget):
         self._show_running(True)
         process.start()
 
-    def _start_api(self, client, request, config, pictures=()):
+    def _start_api(self, client, request, config, pictures=(), attached=()):
         if self._api_agent is None:
             self._api_agent = agent_api.ApiAgent(client, config.assistant_model, self._execute, self._pictures)
         self._api_agent.model = agent_api.model_id(config.assistant_model)  # settings may have changed
         self._api_agent.max_steps, self._api_agent.max_tokens = config.assistant_max_turns, config.assistant_max_tokens
         self._cancel = False
-        self._api_thread = threading.Thread(target=self._api_work, args=(request, pictures), daemon=True)
+        self._api_thread = threading.Thread(target=self._api_work, args=(request, pictures, attached), daemon=True)
         self._show_running(True)
         self._api_thread.start()
 
-    def _api_work(self, request, pictures):
+    def _api_work(self, request, pictures, attached):
         try:
             self._api_agent.ask(request, self._api_event.emit, cancelled=lambda: self._cancel,
-                                pictures=pictures)
+                                pictures=pictures, attached=attached)
         except Exception as error:  # a bug here must not leave the panel stuck on "Working"
             self._api_event.emit(agent.Event("failed", f"{type(error).__name__}: {error}"))
         finally:
@@ -414,6 +476,12 @@ class AgentPanel(QWidget):
         if still_there:
             self._layer.set_sent(still_there, False)
 
+    def _files_not_seen(self):
+        """The request failed or was stopped and the conversation does not hold it: its files wait to go again."""
+        sent, self._files_sent = self._files_sent, []
+        if sent:
+            self.strip.put_back(sent)
+
     def _read(self):
         self._buffer += bytes(self._process.readAllStandardOutput()).decode("utf-8", "replace")
         *lines, self._buffer = self._buffer.split("\n")
@@ -434,7 +502,10 @@ class AgentPanel(QWidget):
         self.show(event)
         if event.kind == "failed":
             self._marks_not_done()
+            if not event.kept:
+                self._files_not_seen()
         if event.kind in ("done", "failed"):
+            self._files_sent = []
             self._working = False  # the clock must not overwrite the result
             if event.cost or event.tokens:
                 used = f"${event.cost:.2f}" if event.cost else f"{event.tokens:,} tokens"
@@ -458,6 +529,7 @@ class AgentPanel(QWidget):
             self._add(errors[-600:], f"color:{theme.current.error_text}")
         if code != 0:  # it also ends this way when it is stopped
             self._marks_not_done()
+            self._files_not_seen()
         self._process.deleteLater()
         self._process = None
         self._show_running(False)
@@ -467,6 +539,7 @@ class AgentPanel(QWidget):
         if error == QProcess.FailedToStart:
             self._add(NOT_INSTALLED, f"color:{theme.current.error_text}")
             self._marks_not_done()
+            self._files_not_seen()
             self._process.deleteLater()
             self._process = None
             self._show_running(False)

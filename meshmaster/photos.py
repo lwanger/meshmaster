@@ -103,9 +103,9 @@ def upright(facing):
     return np.cross(up, facing), up
 
 
-def read(path):
+def read(path, longest=LONGEST_SIDE):
     """(data, pixels) of the picture in a file: turned the way it was taken, made smaller when it is very large,
-    and written afresh, so the place and time a phone stores in its photos are not kept.
+    and written afresh, so the place and time a phone stores in its photos are not kept. longest: the most pixels along its longer side.
 
     Raises ValueError when the file is not a picture that can be read."""
     from PIL import Image, ImageOps  # comes with pyvista (through matplotlib); loaded only when a photo is used
@@ -120,7 +120,7 @@ def read(path):
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
         raise ValueError("That file is not a picture MeshMaster can read. Use a JPEG or PNG file. (iPhone HEIC "
                          "photos need to be saved as JPEG first.)") from error
-    image.thumbnail((LONGEST_SIDE, LONGEST_SIDE))
+    image.thumbnail((longest, longest))
     image.info.clear()
     written = io.BytesIO()
     if see_through:

@@ -9,7 +9,7 @@ import base64
 import json
 from pathlib import Path
 
-from meshmaster import marks, script_help
+from meshmaster import attachments, marks, script_help
 from meshmaster.agent import ASKING, Event, skill_text
 
 MODEL_IDS = {"haiku": "claude-haiku-5-5", "sonnet": "claude-sonnet-5-6", "opus": "claude-opus-5-6"}
@@ -79,26 +79,37 @@ class ApiAgent:
         self.system = system_blocks()  # kept as it is for the whole conversation: the model's thinking is tied to it
         self._pictures_made = 0
 
-    def ask(self, request, emit, cancelled=lambda: False, pictures=()):
+    def ask(self, request, emit, cancelled=lambda: False, pictures=(), attached=()):
         """Do one request, telling emit about each thing said and done (agent.Event); the last event is "done" or
-        "failed". pictures: PNG files that go with the request."""
+        "failed". pictures: PNG files that go with the request. attached: files the person attached to it
+        (attachments.Attachment)."""
         import time
 
-        content = [*map(_image, pictures), {"type": "text", "text": request}] if pictures else request
+        content = request
+        if attached:  # the service takes only a few marks of what to reuse, so only the newest files carry one
+            for message in self.messages:
+                if message["role"] == "user" and isinstance(message["content"], list):
+                    for part in message["content"]:
+                        part.pop("cache_control", None)
+        if pictures or attached:
+            content = [*attachments.blocks(attached), *map(_image, pictures), {"type": "text", "text": request}]
         self.messages.append({"role": "user", "content": content})
         started, tokens, last_text = time.monotonic(), 0, ""
         for step in range(1, self.max_steps + 1):
             if cancelled():
-                return emit(Event("failed", "Stopped.", tokens=tokens, turns=step - 1))
+                self._forget_if_unanswered(step)
+                return emit(Event("failed", "Stopped.", tokens=tokens, turns=step - 1, kept=step > 1))
             try:
                 response = self.client.messages.create(model=self.model, max_tokens=MAX_REPLY_TOKENS,
                                                        system=self.system, tools=TOOLS, messages=self.messages)
             except Exception as error:  # the service refused or could not be reached
-                return emit(Event("failed", f"{type(error).__name__}: {error}", tokens=tokens, turns=step - 1))
+                self._forget_if_unanswered(step)
+                return emit(Event("failed", f"{type(error).__name__}: {error}", tokens=tokens, turns=step - 1,
+                                  kept=step > 1))
             tokens += response.usage.input_tokens + response.usage.output_tokens
             if response.stop_reason == "refusal":  # what it began to say or do is left out, and nothing is run
                 return emit(Event("failed", "Claude declined this request. Try wording it differently.",
-                                  seconds=time.monotonic() - started, turns=step, tokens=tokens))
+                                  seconds=time.monotonic() - started, turns=step, tokens=tokens, kept=True))
             if response.content:
                 # Sent back exactly as it came: the service refuses a reply whose thinking blocks were left out.
                 self.messages.append({"role": "assistant", "content": response.content})
@@ -113,15 +124,21 @@ class ApiAgent:
             spent = {"seconds": time.monotonic() - started, "turns": step, "tokens": tokens}
             if cut_off and not results:
                 return emit(Event("failed", "The reply was too long and was cut off. Try asking for less at a time.",
-                                  **spent))
+                                  kept=True, **spent))
             if not results:
                 return emit(Event("done", last_text, **spent))
             self.messages.append({"role": "user", "content": results})
             if tokens > self.max_tokens:
                 return emit(Event("failed", f"It used more than {self.max_tokens} tokens and was stopped.",
-                                  seconds=time.monotonic() - started, turns=step, tokens=tokens))
+                                  seconds=time.monotonic() - started, turns=step, tokens=tokens, kept=True))
         emit(Event("failed", f"It took more than {self.max_steps} steps and was stopped.",
-                   seconds=time.monotonic() - started, turns=self.max_steps, tokens=tokens))
+                   seconds=time.monotonic() - started, turns=self.max_steps, tokens=tokens, kept=True))
+
+    def _forget_if_unanswered(self, step):
+        """Take a request that never got an answer out of the conversation: sent again, it would be there twice, and
+        a file the service refuses would make every later request fail too."""
+        if step == 1:
+            self.messages.pop()
 
     # ---- one tool call ----------------------------------------------------------------
 

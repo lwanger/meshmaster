@@ -111,6 +111,7 @@ class Project:
         self._running = False  # a script is running (see run_source)
         self._deferred = None  # while a set, changes are collected there (see deferring)
         self.script_folder = None  # the one folder scripts may read and write files in (None: no files)
+        self.attached_folder = None  # photos attached to a request to the assistant, which add_photo may also use
         self.namespace = None  # the variables the last run left, for run_line to use (see run_source)
         self.last_output = ""  # what the last run or line printed
         self.last_skipped = []  # names of models the last split's plane did not cut

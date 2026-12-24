@@ -2,7 +2,7 @@
 
 **What to build:** A panel in the window where you type "add four wheels to the hollow box to make it a minecart", and MeshMaster makes the change on the project you are looking at, with an AI doing the work. Each request is one undo step. You see what it did and can ask again.
 
-**Status:** option A done 2026-12-01 (`agent_api.py`, `keystore.py`, Preferences > Assistant; not yet tried against the live API, only a stand-in client; token counts exclude cache reads, no dollar cost shown); settings dialog done. Not started: image drop. Option B done 2026-12-01 (Tools > Ask an assistant..., Claude Code as a subprocess: `meshmaster/agent.py`, `agent_panel.py`)
+**Status:** option A done 2026-12-01 (`agent_api.py`, `keystore.py`, Preferences > Assistant; not yet tried against the live API, only a stand-in client; token counts exclude cache reads, no dollar cost shown); settings dialog done. Image drop done 2026-12-24 (see the end). Option B done 2026-12-01 (Tools > Ask an assistant..., Claude Code as a subprocess: `meshmaster/agent.py`, `agent_panel.py`)
 
 **Blocked by:** 38 phase 2 (done): the session ops (`run`, `describe`, `render`, `undo`) are the tools the AI uses.
 
@@ -30,4 +30,12 @@ The pieces that already exist: sandboxed `run` as one undo step, `describe()` an
 ## What was built (option B, 2026-12-01)
 - `agent.py` builds the `claude -p ... --output-format stream-json` command (tools limited to `Bash(meshmaster session:*)` and `Read` of the panel's picture folder; step and spend limits; `--resume` for follow-ups; the system prompt is the skill) and parses its output. `agent_panel.py` is a bottom dock: log, request box, Send/Stop, Undo that (undoes the steps the request added), New conversation.
 - Tested with a stand-in for `claude` that drives the window through real `meshmaster session` commands, and by hand with the real Claude Code (four wheels under a box).
-- Not yet: the assistant settings are only in the settings file; the log does not show the pictures it looked at; a request cannot take a dropped photo; undo does not know about edits the person made in between.
+- Not yet: the assistant settings are only in the settings file; the log does not show the pictures it looked at; undo does not know about edits the person made in between.
+
+## Attaching photos and files (2026-12-24)
+Asked for by Lendray, to do things like the Louie and Phoebe figures from inside MeshMaster. `attachments.py`, `attachment_strip.py`.
+- **Attach...**, drop on the panel, or paste. Pictures, PDF and plain text, up to 10 files.
+- Each file is copied when it is attached. Claude Code reads the copies; through the API they go as content, marked for reuse between steps.
+- A script may use an attached photo as `project.add_photo("attached/name.jpg")`, also in a project that was never saved.
+- Files wait again above the box only when the conversation does not hold the request.
+- Choices made by Claude, easy to change: the 10 files, the size limits, no extra question before sending (attaching is the person's own act), and "Make a model of what the attached files show" when there are no words.
