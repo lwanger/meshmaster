@@ -1,14 +1,40 @@
 # 69: A simple mode for kids and beginners
 
-**What to build:** A mode that shows a short set of friendly tools and hides the rest, so a child or a beginner can use MeshMaster.
+**What to build:** A small series of simpler versions of the window (UI presets) for young and novice users, chosen with a command line option. Each one shows a short set of friendly tools and leaves out the advanced ones, such as Reshape, so a child or a beginner can use MeshMaster.
 
 **Blocked by:** None. More useful once tickets 64 (stick on), 67 (mirror while I work) and 68 (starter shapes) are built.
 
-**Status:** needs-triage (added 2026-12-22; a proposed idea, to discuss further, not to start yet)
+**Status:** needs-triage (added 2026-12-22, extended 2026-12-24; a proposed idea, to discuss further, not to start yet)
 
+- [ ] A command line option that starts MeshMaster in a chosen preset.
+- [ ] More than one preset, from simplest to full. With no option, the full window opens as it does today.
+- [ ] A preset leaves its hidden tools out everywhere they appear: the rail, the menus, the toolbar, the right-click menu, the keyboard shortcuts and Find a command.
 - [ ] A switch between the simple mode and the full window.
 - [ ] The simple tools: drag handles, a live preview, plain names, and the numbers tucked away.
+- [ ] A project made in the full window still opens and shows correctly in a preset, and saving it there loses nothing.
+
+## Decided
+- **2026-12-24:** Lendray asked for a command line option and a series of presets for novice and young users, not only one simple mode.
+- **2026-12-24:** Reshape (ticket 35) is hidden in the simpler presets. This answers the earlier question of hiding it or giving it a simpler interface.
+
+## A starting point (proposed, not decided)
+
+```
+meshmaster --ui kids
+meshmaster --ui beginner model.meshmaster
+meshmaster --ui full          # the same as no option
+```
+
+| Preset | Tools shown |
+| --- | --- |
+| `kids` | Select, Move, Rotate, Scale, Add shape, Add text, color, undo and redo |
+| `beginner` | The `kids` tools, plus Plane, Boolean (with plainer names), Mirror, Array, Push or pull, Split, Measure |
+| `full` | Everything, including Reshape, Split a face, Chamfer or fillet, Reduce and Script |
+
+The option would sit beside the existing ones (`--demo`, `--run` and the rest, ticket 41). A desktop shortcut with the option in it would let a child start in the right preset without typing.
 
 ## To discuss
-- What to do with **Reshape** (ticket 35) in this mode: hide it, or give it a simpler interface. Lendray named both and has not chosen.
-- Which of the other tools belong in it.
+- The names of the presets, how many there are, and which tools belong in each.
+- Whether the switch in the window is open to everyone, or a preset chosen on the command line stays until MeshMaster is restarted, so a child does not leave it by accident.
+- Whether MeshMaster remembers the last preset, or only follows the command line.
+- Whether the assistant is shown in the simpler presets.
