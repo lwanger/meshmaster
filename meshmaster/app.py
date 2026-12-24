@@ -3,7 +3,7 @@ from pathlib import Path
 
 import numpy as np
 
-from PySide6.QtCore import QEvent, QSize, Qt, QTimer
+from PySide6.QtCore import QByteArray, QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QActionGroup, QGuiApplication, QKeySequence
 from PySide6.QtWidgets import (
     QApplication,
@@ -213,9 +213,26 @@ class MainWindow(QMainWindow):
         self.viewport.installEventFilter(self)
         QGuiApplication.styleHints().colorSchemeChanged.connect(
             lambda *_: self.apply_theme() if settings.get().theme == "system" else None)
+        self._restore_assistant_place()
         self.choose_tool("select")
         sandbox.use_settings()  # how long a script may run
         self.apply_theme()
+
+    def _restore_assistant_place(self):
+        """Put the Assistant panel where it was when a window last closed. It stays closed until asked for."""
+        place = settings.get().assistant_place
+        if place:
+            self.restoreState(QByteArray.fromBase64(place.encode("ascii", "ignore")))
+            self.toolbar.show()
+            self.agent_dock.hide()
+
+    def _assistant_shown(self, visible):
+        self._assistant_opened = self._assistant_opened or visible
+
+    def _save_assistant_place(self):
+        place = bytes(self.saveState().toBase64()).decode("ascii")
+        if self._assistant_opened and place != settings.get().assistant_place:
+            settings.update(assistant_place=place)
 
     def show_assistant(self):
         """Open the Assistant panel with the cursor in its box, ready for a request."""
@@ -431,6 +448,8 @@ class MainWindow(QMainWindow):
         self.agent_dock.setWidget(self.agent_panel)
         self.addDockWidget(Qt.BottomDockWidgetArea, self.agent_dock)
         self.agent_dock.hide()
+        self._assistant_opened = False  # until then its place cannot have changed, so there is nothing to save
+        self.agent_dock.visibilityChanged.connect(self._assistant_shown)
         self.ask_assistant_action = self.agent_dock.toggleViewAction()
         self.ask_assistant_action.setText("Ask an assistant...")
         self.ask_assistant_action.setToolTip("Type what you want changed and Claude Code changes the project.")
@@ -497,6 +516,7 @@ class MainWindow(QMainWindow):
         self.views_button.setMenu(self.views_menu)
         self._fill_views_menu()
         self.toolbar = QToolBar("Toolbar", self)
+        self.toolbar.setObjectName("toolbar")  # saveState needs a name for everything it describes
         self.toolbar.setMovable(False)
         self.toolbar.setIconSize(QSize(20, 20))
         groups = ((self.new_action, self.open_action, self.save_action, self.undo_action, self.redo_action),
@@ -955,6 +975,7 @@ class MainWindow(QMainWindow):
 
     def closeEvent(self, event):
         if self._resolve_unsaved():
+            self._save_assistant_place()
             self.agent_panel.close_session()
             self.assistant.set_enabled(False)
             self._cancel_boolean()  # only once the window is really closing

@@ -35,7 +35,7 @@ def saved():
 def test_the_defaults():
     assert asdict(Settings()) == {
         "default_unit": "millimeter", "import_unit": "ask", "export_format": "binary", "export_unit": "project",
-        "last_export_folder": "",
+        "last_export_folder": "", "assistant_place": "",
         "size_warning_mb": 25, "boolean_warning_triangles": 100_000, "shape_segments": 32,
         "single_triangle_picking": False, "single_triangle_above": 2_000_000, "key_turn_degrees": 5.0,
         "key_pan_pixels": 40, "key_zoom_factor": 0.9, "length_decimals": 2, "angle_decimals": 1, "theme": "light",

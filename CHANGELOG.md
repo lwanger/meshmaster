@@ -6,6 +6,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ### Added
 - Color exports. **File > Export...** can write a 3MF, for printing in color, and a GLB, for viewing and sharing. A 3MF keeps every model's name, color and place in one file and says its own unit, so it opens at the right size. Each group arrives in the slicer as one object whose parts stay lined up, and the selected models in no group as one more; uncheck **Keep the parts together as one object** to move each by itself. A model without a color is written light gray. A GLB also keeps opacity. The Export box lists the colors, and says so when STL would drop them. The new page [printing in color](docs/color-printing.md) walks through Bambu Studio, where a file was opened and sliced (not printed); other slicers have not been tried. Scripts have `project.export_3mf` and `export_glb`, `export_selection_separately` takes `file_type=`, and `--save` and the assistant can write both.
+- MeshMaster remembers where you put the Assistant panel: at the bottom, on a side, at the top or as a window of its own, and how big it was. Drag it by its title to move it. It is still closed when MeshMaster starts, and opens in that place.
 
 ### Changed
 - The export formats are named by what they are for: "STL, for one-color printing" was "STL, binary", and "STL, as text" was "STL, text".
