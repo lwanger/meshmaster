@@ -254,13 +254,6 @@ class MainWindow(QMainWindow):
         self._status_label.setText(self._status_hint())
         self.model_list.refresh_marks()
 
-    def _set_mark_up(self, checked):
-        """Tools > Mark up: show the button in the Assistant panel, or put the button and the marks away."""
-        settings.update(mark_up=checked)
-        self.viewport.marks.set_enabled(checked)
-        if checked:
-            self.show_assistant()
-
     def eventFilter(self, watched, event):
         if watched is self.viewport and event.type() == QEvent.Resize:
             self.empty_view.fit_parent()
@@ -458,14 +451,7 @@ class MainWindow(QMainWindow):
         self.single_triangle_action.toggled.connect(
             lambda checked: settings.update(single_triangle_picking=checked))
         tools.addAction(self.single_triangle_action)
-        self.markup_action = QAction("Mark up", self, shortcut="Ctrl+Shift+M", checkable=True)
-        self.markup_action.setToolTip("Draw on the view to show the assistant what you mean. Shows the Mark up button in the "
-                                      "Assistant panel.")
-        self.markup_action.setChecked(settings.get().mark_up)
-        self.markup_action.toggled.connect(self._set_mark_up)
         self.viewport.marks.changed.connect(self._marks_changed)
-        tools.addAction(self.markup_action)
-        self.addAction(self.markup_action)
         self.assistant = Assistant(self)
         self.assistant_action = QAction("Let an assistant connect", self, checkable=True)
         self.assistant_action.setToolTip("Let an AI assistant on this computer work on the project open here. "

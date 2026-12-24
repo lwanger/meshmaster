@@ -372,7 +372,7 @@ class ModelList(QWidget):
     def _mark_sets(self):
         """The marks as one list for each way the view was turned. A set's row has its first mark as its target."""
         layer = self.mark_layer
-        return [drawn for _, drawn in layer.sheets()] if layer is not None and layer.enabled else []
+        return [drawn for _, drawn in layer.sheets()] if layer is not None else []
 
     @staticmethod
     def _mark_name(mark):

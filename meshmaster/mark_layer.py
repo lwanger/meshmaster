@@ -165,7 +165,6 @@ class MarkLayer(QObject):
         self.viewport = viewport
         self.marks = []
         self.selected = []  # the marks chosen in the project list
-        self.enabled = settings.get().mark_up  # Tools > Mark up: without it there is no button and nothing drawn
         self.on = False
         self.tool = "circle"
         self.available = False  # there is something in the view to mark
@@ -197,16 +196,6 @@ class MarkLayer(QObject):
                 self.set_on(False)
             self.changed.emit()
 
-    def set_enabled(self, enabled):
-        """Show the Mark up button and the marks, or put them all away. Marks put away are kept, and not sent."""
-        if enabled != self.enabled:
-            if not enabled:
-                self.set_on(False)
-                self.selected = []
-            self.enabled = enabled
-            self.redraw()
-            self.changed.emit()
-
     @property
     def ink(self):
         """The color new marks are drawn in."""
@@ -218,7 +207,7 @@ class MarkLayer(QObject):
         self.changed.emit()
 
     def set_on(self, on):
-        on = bool(on) and self.available and self.enabled
+        on = bool(on) and self.available
         if on == self.on:
             self.bar.update_from(self)  # a button pressed for nothing springs back
             return
@@ -387,7 +376,7 @@ class MarkLayer(QObject):
 
     def visible(self):
         """The marks that are drawn, in this view or in others."""
-        return [mark for mark in self.marks if not mark.hidden] if self.enabled else []
+        return [mark for mark in self.marks if not mark.hidden]
 
     def unsent(self):
         return [mark for mark in self.visible() if not mark.sent]

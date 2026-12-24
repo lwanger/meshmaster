@@ -98,7 +98,7 @@ A failed `run` changes nothing and says the line. If the person's window is the 
 
 ## When the person draws on the view
 
-In their window the person can circle a part, point an arrow at it and add a note (**Tools > Mark up**). When they say "look at my marks", "this bit" or "here", read the marks before you ask what they mean: `look_at_marks`, or `meshmaster session --session window marks folder` and then look at the pictures it wrote.
+In their window the person can circle a part, point an arrow at it and add a note (**Mark up** in the Assistant panel). When they say "look at my marks", "this bit" or "here", read the marks before you ask what they mean: `look_at_marks`, or `meshmaster session --session window marks folder` and then look at the pictures it wrote.
 
 - Work on the model each mark names with `in_front` true. One with `in_front` false is hidden behind it there, and is probably not meant.
 - `points` are places on the surface, in project units: use them to find the face, edge or end that is meant.

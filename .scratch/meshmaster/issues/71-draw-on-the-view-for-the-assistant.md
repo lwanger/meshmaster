@@ -56,3 +56,4 @@ Related: 69 (a simple mode for kids), 56 (speaking a request, which goes well wi
 - While drawing, Shift-drag turns the view.
 - Marks follow a zoom or a slide of the view. Each is carried at the depth of the model it was drawn on.
 - Each view has its own set of marks in the project list. Views that differ only in zoom share one.
+- Later the same day Lendray dropped the Tools > Mark up checkbox: the button is always in the Assistant panel. Its shortcut and setting went with it.

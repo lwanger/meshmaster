@@ -34,9 +34,6 @@ def window(make_window, qapp):
     window.refresh()
     window.view_actions["front"].trigger()
     window._fit_everything()
-    window.markup_action.setChecked(True)
-    window.agent_dock.hide()  # the whole height for the view
-    qapp.processEvents()
     return window
 
 
@@ -158,24 +155,15 @@ def menu_items(window, index):
     return {a.data(): a for a in window.model_list.context_menu(index).actions()}
 
 
-def test_there_is_no_mark_up_button_until_it_is_ticked_in_the_tools_menu(make_window, qapp):
-    project = Project.new()
-    project.add_shape("box")
-    window = make_window(project)
-    window.show()
-    window.show_assistant()
+def test_the_mark_up_button_is_in_the_assistant_panel(window, qapp):
     layer, button = window.viewport.marks, window.agent_panel.markup_button
-    assert not window.markup_action.isChecked() and button.isHidden() and layer.bar.isHidden()
-    window.agent_dock.close()
-    layer.set_on(True)
-    assert not layer.on
-    window.markup_action.trigger()
-    assert not button.isHidden() and not window.agent_dock.isHidden() and settings.get().mark_up
+    window.show_assistant()
+    assert button.isVisible() and button.isEnabled()
     assert not layer.on and layer.bar.isHidden()  # a drag still turns the view
     button.click()
     assert layer.on and not layer.bar.isHidden()
     QTest.keyClick(window.viewport, Qt.Key_Escape)
-    assert not layer.on and layer.bar.isHidden() and not button.isHidden()
+    assert not layer.on and layer.bar.isHidden() and button.isVisible() and not button.isChecked()
     button.click()
     layer.bar.done_button.click()
     assert not layer.on
@@ -183,18 +171,6 @@ def test_there_is_no_mark_up_button_until_it_is_ticked_in_the_tools_menu(make_wi
     window.agent_dock.close()
     qapp.processEvents()
     assert not layer.on
-    again = make_window(project)
-    assert again.markup_action.isChecked() and again.viewport.marks.enabled and not again.viewport.marks.on
-
-
-def test_unticking_mark_up_puts_the_marks_away_and_ticking_brings_them_back(window, tmp_path):
-    layer = window.viewport.marks
-    circle_small(window, "too thin")
-    window.markup_action.trigger()
-    assert layer._actors == [] and layer.unsent() == [] and "Marks" not in rows(window)
-    assert layer.report(tmp_path, window.project)["views"] == [] and window.agent_panel.marks_box.isHidden()
-    window.markup_action.trigger()
-    assert layer._actors and len(layer.unsent()) == 1 and "1: too thin" in rows(window)
 
 
 def test_a_note_can_be_changed_in_the_list_and_goes_again(window):
