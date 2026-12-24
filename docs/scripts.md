@@ -66,14 +66,14 @@ meshmaster part.meshmaster --run tweak.py --save result.stl --quit
 
 - `--run FILE` runs a script file; repeat it to run several, in order, each as one undo step.
 - `--run-stored NAME` runs a script kept in the opened project.
-- `--save FILE` (repeat it to write several) writes the project (`.meshmaster`) or all its models as one STL (`.stl`) after the scripts.
+- `--save FILE` (repeat it to write several) writes the project (`.meshmaster`) or all its models as one file (`.stl`, or with their colors `.3mf` to print and `.glb` to view) after the scripts.
 - `--quit` runs without a window and exits: 0 when done, 1 when a script failed, with the file, line and reason on the error output. Nothing is saved after a failure.
 
 Without `--quit` the window opens with the scripts already run. A script that fails changes nothing, and opens in the Script tool with the error showing.
 
 ## Acting on named models: `on=`
 
-`translate`, `rotate`, `scale`, `move_to`, `resize_to`, `array`, `array_around`, `mirror`, `boolean` and `export_stl` take `on=`: a model, plane or group, a name, or a list of them. The call acts on those instead of the selection. The transforms put the selection back afterward; the calls that make copies leave the copies selected. Example: `project.translate(x=5, on=project.find(name="peg*"))`.
+`translate`, `rotate`, `scale`, `move_to`, `resize_to`, `array`, `array_around`, `mirror`, `boolean`, `export_stl`, `export_3mf` and `export_glb` take `on=`: a model, plane or group, a name, or a list of them. The call acts on those instead of the selection. The transforms put the selection back afterward; the calls that make copies leave the copies selected. Example: `project.translate(x=5, on=project.find(name="peg*"))`.
 
 ## Names
 
@@ -120,8 +120,14 @@ Each heading is a call on `project`.
 ### export_stl
 `project.export_stl(path, binary=True, unit=None)` : write the selected models (or all) as one STL.
 
+### export_3mf
+`project.export_3mf(path, together=True)` : write the selected models to one 3MF with their names and colors, for [printing in color](color-printing.md). Each group is one object with its models as parts, and the models in no group are one more; `together=False` makes every model an object of its own. The file says its own unit. A model without a color is light gray.
+
+### export_glb
+`project.export_glb(path)` : write the selected models to one GLB with their names, colors and opacity, for showing on a screen.
+
 ### export_selection_separately
-`project.export_selection_separately(folder, binary=True, keep_groups=True, unit=None)` : one STL per selected model.
+`project.export_selection_separately(folder, binary=True, keep_groups=True, unit=None, file_type="stl", together=True)` : one file per selected model; `file_type` is `"stl"`, `"3mf"` or `"glb"`.
 
 ### export_files
 `project.export_files(keep_groups=True)` : what `export_selection_separately` would write, without writing it.

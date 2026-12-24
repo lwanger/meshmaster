@@ -98,7 +98,7 @@ A failed `run` changes nothing and says the line. If the person's window is the 
 
 ## When the person draws on the view
 
-In their window the person can circle a part, point an arrow at it and add a note (**Mark up**). When they say "look at my marks", "this bit" or "here", read the marks before you ask what they mean: `look_at_marks`, or `meshmaster session --session window marks folder` and then look at the pictures it wrote.
+In their window the person can circle a part, point an arrow at it and add a note (**Tools > Mark up**). When they say "look at my marks", "this bit" or "here", read the marks before you ask what they mean: `look_at_marks`, or `meshmaster session --session window marks folder` and then look at the pictures it wrote.
 
 - Work on the model each mark names with `in_front` true. One with `in_front` false is hidden behind it there, and is probably not meant.
 - `points` are places on the surface, in project units: use them to find the face, edge or end that is meant.
@@ -156,9 +156,10 @@ body = project.boolean("difference", base=body, on=[body, floor], name="body")
 ## Files for printing
 
 - **One color:** one closed solid. Join copies of the parts (`keep_originals=True`), and sink or raise what only color showed: pupils cut in as hollows still read.
-- **Separate colors:** STL holds no color, so make one closed piece per color. Parts that overlap must not share space, so cut each part with copies of the ones that show through it. Write each to its own STL (`project.export_stl("eyes.stl", on=eyes)`) and tell the person to load them together as one object so they stay lined up. Pieces cut this way have no clearance: they suit multi-color printing, not gluing.
+- **Several colors:** make one closed piece per color and set each piece's color. Parts that overlap must not share space, so cut each part with copies of the ones that show through it. Group the pieces of one figure and write them all to one 3MF (`project.export_3mf("figure.3mf", on=pieces)`), which keeps the names, the colors and the places. It is made for Bambu Studio, where the person matches each color to a filament (`docs/color-printing.md`). For a slicer that ignores 3MF colors, write each piece to its own STL (`project.export_stl("eyes.stl", on=eyes)`) and tell the person to load them together as one object so they stay lined up. Pieces cut this way have no clearance: they suit multi-color printing, not gluing.
 - **Thin parts:** a wire or rim under about 1 mm is likely to break, and one under about 0.4 mm may not print. Thicken those in the print files and say so.
 - **Standing up:** trim the bottom flat with a box, or `project.select_face_toward(model, "front")` then `project.lay_flat()` to turn that face down. Name the overhangs that need supports. Say that you have not sliced or printed it.
+- **To show, not print:** `project.export_glb("figure.glb")` keeps colors and opacity.
 - **Bed size:** read `describe()["models"][i]["size"]`.
 
 ```python
@@ -179,7 +180,7 @@ body = cut_away(body, [eyes])
 
 **Safety and files**
 - Always write a new file (`result.meshmaster`, `result.stl`). Never overwrite the user's own file.
-- Scripts run in a locked-down Python: no `import` (`math` is already there), no names or attributes starting with an underscore, no `open`/`exec`/`eval`/`getattr`, no classes. Files (`project.save`, `export_stl`, `load_stl`, `add_photo`, `render`) only inside the folder the command was run from. A script that breaks these is refused whole, before anything runs, with the line. Do not try to get around it; do the job with the documented calls.
+- Scripts run in a locked-down Python: no `import` (`math` is already there), no names or attributes starting with an underscore, no `open`/`exec`/`eval`/`getattr`, no classes. Files (`project.save`, `export_stl`, `export_3mf`, `export_glb`, `load_stl`, `add_photo`, `render`) only inside the folder the command was run from. A script that breaks these is refused whole, before anything runs, with the line. Do not try to get around it; do the job with the documented calls.
 - A script is stopped after 30 seconds (the person can change this in Preferences), even in the middle of a join, and then changes nothing. Joining dozens of overlapping models in one `boolean` can take minutes: join 5 to 10 at a time, in several scripts if needed, then join the results. Fewer `segments` on small round parts helps most.
 - Opening a project never runs its stored scripts.
 - The person's window may be running an older MeshMaster than this guide. If a call here does not exist there, say so and suggest a restart instead of working around it.

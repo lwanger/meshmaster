@@ -9,7 +9,7 @@ A saved, reloadable workspace that holds every **Model**, **Group** and **Plane*
 _Avoid_: Environment, scene, workspace
 
 **Model**:
-A single mesh in a **Project**, loaded from STL or made as a **Shape**. Its geometry is in the **Project's** **Units**. It can be transformed and exported on its own, shown as a wireframe, given its own color and opacity (display only: no export carries them), or hidden without being removed.
+A single mesh in a **Project**, loaded from STL or made as a **Shape**. Its geometry is in the **Project's** **Units**. It can be transformed and exported on its own, shown as a wireframe, given its own color (which 3MF and GLB exports carry) and opacity (which only GLB carries), or hidden without being removed.
 _Avoid_: Mesh, object, part
 
 **Group**:
@@ -89,7 +89,7 @@ Adding **Models** from STL files. An STL file carries no unit, so each import sa
 _Avoid_: Load, open (Open is for projects)
 
 **Export**:
-Writing the selected **Models** to STL, as one file or a file for each (a **Group** can stay one file), in a chosen unit. Only selected models are exported; visibility does not affect this.
+Writing the selected **Models** to STL (no color, in a chosen unit), 3MF (names and colors, to print) or GLB (names, colors and opacity, to look at), as one file or a file for each (a **Group** can stay one file). In a 3MF each **Group** is one object whose models are its parts, unless the parts are asked to be separate. Only selected models are exported; visibility does not affect this.
 _Avoid_: Save as, dump
 
 **Measurement**:

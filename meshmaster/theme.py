@@ -7,6 +7,11 @@ The app icon is a fixed drawing and deliberately stays out of the theme.
 from dataclasses import dataclass
 
 
+# The inks offered for marks on the view: dark enough to read as words on white. The first is the usual one.
+MARK_COLORS = (("Pink", "#d6177f"), ("Red", "#c62020"), ("Orange", "#b85000"), ("Green", "#1a7f37"),
+               ("Blue", "#1f5fd6"), ("Purple", "#7b3fc4"), ("Black", "#202020"))
+
+
 @dataclass(frozen=True)
 class Theme:
     model: str

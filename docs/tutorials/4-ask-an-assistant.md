@@ -30,7 +30,7 @@ Ask for the next change in the same box, in plain words: "Make the hole twice as
 
 If something is selected in the window, the assistant is told, so "make this taller" works.
 
-You can also show it. Press **Mark up** in the bottom corner of the view, choose **Circle**, and drag across the hole. Type "bigger" in the small box that appears and press Enter. Then press **Send** in the panel: the marks are enough, you need not type anything else. **Arrow** points at a spot and **Pen** draws freely. More in [Showing what you mean](../ai.md#showing-what-you-mean-mark-up).
+You can also show it. Tick **Tools > Mark up**, choose **Circle** in the bottom corner of the view, and drag across the hole. Type "bigger" in the small box that appears and press Enter. Then press **Send** in the panel: the marks are enough, you need not type anything else. **Arrow** points at a spot and **Pen** draws freely. More in [Showing what you mean](../ai.md#showing-what-you-mean-mark-up).
 
 To have something made from photos, press **Attach...** (or drop the photos on the panel, or paste a picture), then say what you want: "Make a cartoon figure of this dog, about 60 mm tall." More in [Attaching photos and files](../ai.md#attaching-photos-and-files).
 

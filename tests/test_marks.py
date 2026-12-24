@@ -10,7 +10,7 @@ from PySide6.QtCore import QPoint, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QMessageBox
 
-from meshmaster import agent_api, marks, session, session_cli, settings
+from meshmaster import agent_api, marks, session, session_cli, settings, theme
 from meshmaster.project import Project
 from tests.test_agent_panel import FAKE, wait_until_done
 
@@ -34,6 +34,8 @@ def window(make_window, qapp):
     window.refresh()
     window.view_actions["front"].trigger()
     window._fit_everything()
+    window.markup_action.setChecked(True)
+    window.viewport.marks.set_on(False)
     return window
 
 
@@ -62,7 +64,7 @@ def circle_small(window, note=""):
 def test_a_drag_draws_and_does_not_turn_the_view_or_change_the_project(window):
     layer, before = window.viewport.marks, window.viewport.camera_view()
     steps, dirty = window.project.undo_steps, window.project.dirty
-    window.markup_action.trigger()
+    layer.bar.up_button.click()
     assert layer.on and layer.bar.up_button.isChecked() and window.agent_panel.markup_button.isChecked()
     circle_small(window, "too thin")
     assert [(m.kind, m.note) for m in layer.marks] == [("circle", "too thin")]
@@ -142,7 +144,167 @@ def test_a_new_project_has_no_marks_and_an_empty_one_cannot_be_marked(window):
     circle_small(window)
     window._replace_project(Project.new())
     assert window.viewport.marks.marks == [] and not window.viewport.marks.on
-    assert not window.markup_action.isEnabled() and window.viewport.marks.bar.isHidden()
+    assert window.viewport.marks.bar.isHidden()
+
+
+# ---- the Tools menu, the project list and the colors ---------------------------------------------
+
+def rows(window):
+    return dict(zip(window.model_list.row_names(), range(100)))
+
+
+def menu_items(window, index):
+    return {a.data(): a for a in window.model_list.context_menu(index).actions()}
+
+
+def test_there_is_no_mark_up_button_until_it_is_ticked_in_the_tools_menu(make_window, qapp):
+    project = Project.new()
+    project.add_shape("box")
+    window = make_window(project)
+    window.show()
+    window.show_assistant()
+    layer, buttons = window.viewport.marks, (window.viewport.marks.bar, window.agent_panel.markup_button)
+    assert not window.markup_action.isChecked() and all(b.isHidden() for b in buttons)
+    layer.set_on(True)
+    assert not layer.on
+    window.markup_action.trigger()
+    assert layer.on and not any(b.isHidden() for b in buttons) and settings.get().mark_up
+    QTest.keyClick(window.viewport, Qt.Key_Escape)
+    assert not layer.on and window.markup_action.isChecked() and not layer.bar.up_button.isHidden()
+    again = make_window(project)
+    assert again.markup_action.isChecked() and again.viewport.marks.enabled and not again.viewport.marks.on
+
+
+def test_unticking_mark_up_puts_the_marks_away_and_ticking_brings_them_back(window, tmp_path):
+    layer = window.viewport.marks
+    circle_small(window, "too thin")
+    window.markup_action.trigger()
+    assert layer._actors == [] and layer.unsent() == [] and "Marks" not in rows(window)
+    assert layer.report(tmp_path, window.project)["views"] == [] and window.agent_panel.marks_box.isHidden()
+    window.markup_action.trigger()
+    assert layer._actors and len(layer.unsent()) == 1 and "1: too thin" in rows(window)
+
+
+def test_a_note_can_be_changed_in_the_list_and_goes_again(window):
+    layer = window.viewport.marks
+    circle_small(window, "too thin")
+    circle_small(window)
+    assert window.model_list.row_names()[-3:] == ["Marks", "1: too thin", "2: circle"]
+    layer.set_sent(layer.marks)
+    assert window.model_list.row_labels(rows(window)["1: too thin"]) == ["sent"]
+    window.click_row(rows(window)["1: too thin"])
+    window.rename_action.trigger()
+    editor = window.model_list.rename_editor()
+    assert editor.text() == "too thin"  # without the number
+    editor.setText("  too   wide ")
+    QTest.keyClick(editor, Qt.Key_Return)
+    assert [m.note for m in layer.marks] == ["too wide", ""] and layer.unsent() == layer.marks[:1]
+    window.model_list.rename_row(rows(window)["1: too wide"], "")  # a note may be taken away
+    assert "1: circle" in rows(window)
+
+
+def test_one_mark_is_deleted_and_the_others_keep_their_numbers(window, tmp_path):
+    layer, models = window.viewport.marks, len(window.project.models)
+    for note in "abc":
+        circle_small(window, note)
+    window.project.select([window.project.models[0]])
+    window.refresh()
+    window.click_row(rows(window)["2: b"])
+    assert window.project.selection == [] and [m.note for m in layer.selected] == ["b"]
+    window.delete_action.trigger()
+    assert [m.number for m in layer.marks] == [1, 3] and len(window.project.models) == models
+    report = layer.report(tmp_path, window.project)
+    assert [(m["number"], m["note"]) for m in report["views"][0]["marks"]] == [(1, "a"), (3, "c")]
+    menu_items(window, rows(window)["3: c"])["Delete"].trigger()
+    menu_items(window, rows(window)["Marks"])["Delete"].trigger()
+    assert layer.marks == [] and "Marks" not in rows(window)
+
+
+def test_delete_means_what_was_chosen_last(window):
+    layer = window.viewport.marks
+    circle_small(window)
+    layer.set_on(False)
+    window.click_row(rows(window)["1: circle"])
+    window.click_row(rows(window)["side"])
+    assert layer.selected == []
+    window.delete_action.trigger()
+    assert len(layer.marks) == 1 and "side" not in rows(window)
+
+
+def test_delete_while_marking_up_takes_the_chosen_mark_before_the_last_one(window):
+    layer = window.viewport.marks
+    circle_small(window, "a")
+    circle_small(window, "b")
+    window.click_row(rows(window)["1: a"])
+    QTest.keyClick(window.viewport, Qt.Key_Delete)
+    assert [m.note for m in layer.marks] == ["b"]
+
+
+def test_ctrl_and_shift_choose_several_marks(window):
+    layer = window.viewport.marks
+    for note in "abc":
+        circle_small(window, note)
+    at = rows(window)
+    window.click_row(at["1: a"])
+    window.click_row(at["3: c"], Qt.ControlModifier)
+    assert [m.note for m in layer.selected] == ["a", "c"]
+    window.click_row(at["1: a"], Qt.ControlModifier)
+    assert [m.note for m in layer.selected] == ["c"]
+    window.click_row(at["2: b"], Qt.ShiftModifier)
+    assert {m.note for m in layer.selected} == {"a", "b"}  # from the last one Ctrl-clicked
+    window.click_row(at["Marks"])
+    assert len(layer.selected) == 3 and window.row_selected_states()[at["Marks"]]
+
+
+def test_a_hidden_mark_is_not_drawn_or_sent(window, tmp_path):
+    layer = window.viewport.marks
+    circle_small(window, "a")
+    circle_small(window, "b")
+    window.row_eye(rows(window)["1: a"]).click()
+    assert [m.note for m in layer.unsent()] == ["b"] and {m.note for m, _ in layer._actors} == {"b"}
+    assert [m["number"] for m in layer.report(tmp_path, window.project)["views"][0]["marks"]] == [2]
+    window.row_eye(rows(window)["Marks"]).click()
+    window.row_eye(rows(window)["Marks"]).click()
+    assert len(layer.unsent()) == 2 and all(not m.hidden for m in window.project.models)
+
+
+def test_a_mark_of_another_view_says_so_and_its_menu_goes_there(window, qapp):
+    layer = window.viewport.marks
+    circle_small(window)
+    window.view_actions["top"].trigger()
+    layer.changed.emit()  # the tests draw nothing, so nothing notices the camera moved
+    index = rows(window)["1: circle"]
+    assert window.model_list.row_labels(index) == ["other view"]
+    menu_items(window, index)["Go to its view"].trigger()
+    assert layer.is_shown(layer.marks[0]) and window.model_list.row_labels(rows(window)["1: circle"]) == []
+
+
+def test_marks_have_colors_that_are_kept_for_the_next_and_can_be_changed(window, tmp_path):
+    layer = window.viewport.marks
+    circle_small(window)
+    colors = {a.text(): a for a in layer.bar.color_menu.actions()}
+    colors["Blue"].trigger()
+    circle_small(window)
+    assert settings.get().mark_color == theme.MARK_COLORS[4][1] == layer.marks[1].color
+
+    def inks():
+        view = layer.report(tmp_path, window.project)["views"][0]
+        picture = np.asarray(Image.open(view["marked"])).reshape(-1, 3)
+        found = {name for name, ink in theme.MARK_COLORS
+                 if (picture == [int(ink[i:i + 2], 16) for i in (1, 3, 5)]).all(axis=1).any()}
+        return [m["color"] for m in view["marks"]], found
+
+    assert inks()[0] == ["pink", "blue"] and "Blue" in inks()[1]
+    recolor = menu_items(window, rows(window)["1: circle"])["Set color"].menu()
+    next(a for a in recolor.actions() if a.text() == "Green").trigger()
+    assert inks()[0] == ["green", "blue"]
+    assert window.model_list.row_swatch_color(rows(window)["1: circle"]) == theme.MARK_COLORS[3][1]
+
+
+def test_a_color_that_makes_no_sense_in_the_settings_file_is_not_used(window):
+    settings.update(mark_color="sky")
+    assert window.viewport.marks.ink == theme.current.mark
+    circle_small(window)
 
 
 # ---- what they cover -------------------------------------------------------------------------

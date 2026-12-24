@@ -4,7 +4,7 @@
 
 **Blocked by:** None. Builds on 38 and 49 (the assistant and its prompt box).
 
-**Status:** built, waiting for Lendray to try it (2026-12-24; added 2026-12-22)
+**Status:** built and tried by Lendray, changes from that trial made (2026-12-24; added 2026-12-22)
 
 **Why:** Asked for by Lendray after several rounds of describing in words what was wrong with a figure an assistant had made. "This bit here" is much easier to circle than to describe. It should help novices most, as they may not know what a part is called.
 
@@ -43,3 +43,10 @@ Related: 69 (a simple mode for kids), 56 (speaking a request, which goes well wi
 - With a photo in view, a line in the view says it will be sent, and the panel asks before the first time.
 - The pictures and the points are made when the marks are sent, from the model as it is then.
 - `render` takes a camera, so the assistant can draw the same view again.
+
+2026-12-24, after Lendray tried it with a live Claude (it read the mark correctly and asked how far to lower the legs):
+- The Mark up buttons show only while **Tools > Mark up** is ticked. It is off at first, and remembered.
+- Marks are listed under **Marks** in the project list: edit a note, delete, hide, set the color, go to its view.
+- Marks keep their numbers when others are deleted. A changed note makes a sent mark go again.
+- New marks can be drawn in a chosen color, and the assistant is told each mark's color.
+- Attaching files to a request was asked for too, as a separate item: see 49 (image drop).

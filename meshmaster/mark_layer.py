@@ -3,16 +3,19 @@
 MarkLayer belongs to the Viewport: while it is on, a left drag draws instead of turning the view. The marks are
 drawn in the view's own overlay, flat on the screen, and only while the camera is where it was when they were made.
 They are not models: nothing here touches the project or its undo. See marks.py for what an assistant is given."""
+import re
 from pathlib import Path
 
 import numpy as np
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtGui import QColor, QIcon, QPixmap
+from PySide6.QtWidgets import (QButtonGroup, QColorDialog, QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton,
+                               QVBoxLayout, QWidget)
 from vtkmodules.vtkCommonCore import vtkPoints
 from vtkmodules.vtkCommonDataModel import vtkCellArray, vtkPolyData
 from vtkmodules.vtkRenderingCore import vtkActor2D, vtkCoordinate, vtkPolyDataMapper2D, vtkTextActor
 
-from meshmaster import marks, theme
+from meshmaster import marks, settings, theme
 
 LARGEST_PICTURE = 1200  # pixels on the longer side of a picture for the assistant: enough to see, cheap to send
 SENT_OPACITY = 0.5  # marks the assistant already has are drawn faintly
@@ -21,6 +24,30 @@ NEAR_MISS_PIXELS = (6, 12, 18)  # an arrow that stops just short of a model stil
 
 def _rgb(color):
     return tuple(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+
+def ink_icon(color):
+    pixmap = QPixmap(14, 14)
+    pixmap.fill(QColor(color))
+    return QIcon(pixmap)
+
+
+def fill_color_menu(menu, chosen, current=""):
+    """Put the inks in a menu, and Other for any color at all. chosen(color) is called with the one picked."""
+    for name, color in theme.MARK_COLORS:
+        action = menu.addAction(ink_icon(color), name)
+        action.setCheckable(True)
+        action.setChecked(color == current)
+        action.triggered.connect(lambda checked=False, c=color: chosen(c))
+
+    def other():
+        color = QColorDialog.getColor(QColor(current or theme.current.mark), menu.parentWidget(), "Pick a color")
+        if color.isValid():
+            chosen(color.name())
+
+    menu.addSeparator()
+    menu.addAction("Other…", other)
+    return menu
 
 
 class _NoteBox(QLineEdit):
@@ -63,13 +90,21 @@ class MarkBar(QWidget):
         self.photo_note = QLabel("The photo in this view will be in the picture the assistant gets.")
         self.photo_note.setStyleSheet(theme.mode_hint_style())
         self.up_button = self._button("Mark up", "Draw on the view to show the assistant what you mean "
-                                                 "(Ctrl+Shift+M). Marks are not part of the model.", True)
+                                                 "for. Marks are not part of the model. "
+                                                 "Tools > Mark up hides this button (Ctrl+Shift+M).", True)
         self.tool_buttons = {}
         group = QButtonGroup(self)
         for name, text, tip in self.TOOLS:
             button = self.tool_buttons[name] = self._button(text, tip, True)
             group.addButton(button)
             button.clicked.connect(lambda checked=False, n=name: layer.set_tool(n))
+        self.color_button = self._button("Color", "The color of the marks you draw from now on. To change one you "
+                                                  "drew already, right-click it in the project list.")
+        self.color_menu = QMenu(self.color_button)
+        self.color_menu.aboutToShow.connect(lambda: (self.color_menu.clear(), fill_color_menu(
+            self.color_menu, layer.set_ink, layer.ink)))
+        fill_color_menu(self.color_menu, layer.set_ink, layer.ink)
+        self.color_button.setMenu(self.color_menu)
         self.undo_button = self._button("Undo mark", "Take back the last mark (Ctrl+Z while marking up).")
         self.clear_button = self._button("Clear marks", "Take away every mark, in every view.")
         self.show_button = self._button("Show marks", "Go back to the view the marks were drawn in. "
@@ -79,7 +114,7 @@ class MarkBar(QWidget):
         column.setSpacing(4)
         column.addWidget(self.photo_note, alignment=Qt.AlignRight)
         # Two rows, so the bar fits a view that is narrow because the side panels are open.
-        for buttons in (self.tool_buttons.values(),
+        for buttons in ((*self.tool_buttons.values(), self.color_button),
                         (self.show_button, self.undo_button, self.clear_button, self.up_button)):
             row = QHBoxLayout()
             row.setSpacing(2)
@@ -105,11 +140,13 @@ class MarkBar(QWidget):
         for name, button in self.tool_buttons.items():
             button.setVisible(layer.on)
             button.setChecked(name == layer.tool)
+        self.color_button.setVisible(layer.on)
+        self.color_button.setIcon(ink_icon(layer.ink))
         self.undo_button.setVisible(layer.on and bool(layer.marks))
         self.clear_button.setVisible(bool(layer.marks))
-        self.show_button.setVisible(any(not layer.is_shown(m) for m in layer.marks))
+        self.show_button.setVisible(any(not layer.is_shown(m) for m in layer.visible()))
         self.photo_note.setVisible(layer.on and layer.photo_shown())
-        self.setVisible(layer.available)
+        self.setVisible(layer.enabled and layer.available)
         self.fit_parent()
 
     def fit_parent(self):
@@ -129,6 +166,8 @@ class MarkLayer(QObject):
         super().__init__(viewport)
         self.viewport = viewport
         self.marks = []
+        self.selected = []  # the marks chosen in the project list
+        self.enabled = settings.get().mark_up  # Tools > Mark up: without it there is no button and nothing drawn
         self.on = False
         self.tool = "circle"
         self.available = False  # there is something in the view to mark
@@ -158,8 +197,28 @@ class MarkLayer(QObject):
                 self.set_on(False)
             self.changed.emit()
 
+    def set_enabled(self, enabled):
+        """Show the Mark up button and the marks, or put them all away. Marks put away are kept, and not sent."""
+        if enabled != self.enabled:
+            if not enabled:
+                self.set_on(False)
+                self.selected = []
+            self.enabled = enabled
+            self.redraw()
+            self.changed.emit()
+
+    @property
+    def ink(self):
+        """The color new marks are drawn in."""
+        color = settings.get().mark_color
+        return color if re.fullmatch("#[0-9a-fA-F]{6}", color) else theme.current.mark
+
+    def set_ink(self, color):
+        settings.update(mark_color=color)
+        self.changed.emit()
+
     def set_on(self, on):
-        on = bool(on) and self.available
+        on = bool(on) and self.available and self.enabled
         if on == self.on:
             self.bar.update_from(self)  # a button pressed for nothing springs back
             return
@@ -188,7 +247,7 @@ class MarkLayer(QObject):
 
     def press(self, x, y):
         self._end_note(True)
-        self._drawing = marks.Mark(self.tool, [self._place(x, y)], self.viewport.camera_view())
+        self._drawing = marks.Mark(self.tool, [self._place(x, y)], self.viewport.camera_view(), color=self.ink)
 
     def drag(self, x, y):
         if self._drawing is None:
@@ -206,6 +265,7 @@ class MarkLayer(QObject):
         if mark is None or not mark.big_enough:
             self.redraw()
             return
+        mark.number = max((m.number for m in self.marks), default=0) + 1
         self.marks.append(mark)
         self.redraw()
         self.changed.emit()
@@ -222,7 +282,10 @@ class MarkLayer(QObject):
 
     def key(self, event):
         if event.key() != Qt.Key_Escape:
-            self.undo_last()
+            if self.selected and event.key() != Qt.Key_Z:
+                self.remove(self.selected)
+            else:
+                self.undo_last()
         elif self._drawing is not None:
             self._drawing = None
             self.redraw()
@@ -265,20 +328,58 @@ class MarkLayer(QObject):
     def undo_last(self):
         self._end_note(False)
         if self.marks:
-            self.marks.pop()
-            self.redraw()
-            self.changed.emit()
+            self.remove(self.marks[-1:])
 
     def clear(self):
         self._end_note(False)
         self._drawing = None
-        if self.marks:
-            self.marks = []
+        self.remove(self.marks)
+
+    def remove(self, some):
+        """Delete marks. The others keep their numbers."""
+        gone = list(some)
+        if self._noting in gone:
+            self._end_note(False)
+        if gone:
+            self.marks = [mark for mark in self.marks if mark not in gone]
+            self.selected = [mark for mark in self.selected if mark not in gone]
             self.redraw()
             self.changed.emit()
 
+    def select(self, some):
+        """Choose marks (from the project list): they are drawn thicker."""
+        some = list(some)
+        if some != self.selected:
+            self.selected = some
+            self.redraw()
+            self.changed.emit()
+
+    def set_note(self, mark, text):
+        """Change a mark's note. A mark that was sent goes again with the next request, as it says something new."""
+        text = " ".join(text.split())
+        if text != mark.note:
+            mark.note, mark.sent = text, False
+            self.redraw()
+            self.changed.emit()
+
+    def set_color(self, some, color):
+        for mark in some:
+            mark.color = color
+        self.redraw()
+        self.changed.emit()
+
+    def set_hidden(self, some, hidden):
+        for mark in some:
+            mark.hidden = hidden
+        self.redraw()
+        self.changed.emit()
+
+    def visible(self):
+        """The marks that are drawn, in this view or in others."""
+        return [mark for mark in self.marks if not mark.hidden] if self.enabled else []
+
     def unsent(self):
-        return [mark for mark in self.marks if not mark.sent]
+        return [mark for mark in self.visible() if not mark.sent]
 
     def set_sent(self, some, sent=True):
         for mark in some:
@@ -291,11 +392,18 @@ class MarkLayer(QObject):
 
     def show_next(self):
         """Go to the view of the marks; with marks in several views, the one after the view shown now."""
-        views = [view for view, _ in marks.by_view(self.marks)]
+        views = [view for view, _ in marks.by_view(self.visible())]
         if views:
             now = self.viewport.camera_view()
             at = next((i for i, view in enumerate(views) if marks.same_view(view, now)), -1)
             self.viewport.apply_camera_view(views[(at + 1) % len(views)])
+            self.redraw()
+            self.changed.emit()
+
+    def show(self, mark):
+        """Go to the view a mark was drawn in."""
+        if not self.is_shown(mark):
+            self.viewport.apply_camera_view(mark.view)
             self.redraw()
             self.changed.emit()
 
@@ -326,13 +434,14 @@ class MarkLayer(QObject):
         self._actors = []
         scale = self.viewport.devicePixelRatioF()
         width, height = max(self.viewport.width(), 1), max(self.viewport.height(), 1)
-        color = theme.current.mark
-        drawn = list(enumerate(self.marks, 1)) + ([(None, self._drawing)] if self._drawing is not None else [])
+        drawn = [(m.number, m) for m in self.visible()] + ([(None, self._drawing)] if self._drawing is not None else [])
         for number, mark in drawn:
+            color = mark.color or theme.current.mark
+            wider = 2 if mark in self.selected else 0
             opacity = SENT_OPACITY if mark.sent else 1.0
             if len(mark.points) > 1:
                 lines = [marks.to_pixels(line, width, height) / (width, height) for line in marks.strokes(mark)]
-                for ink, thick in ((theme.current.mark_edge, 5), (color, 3)):
+                for ink, thick in ((theme.current.mark_edge, 5 + wider), (color, 3 + wider)):
                     self._actors.append((mark, self._line(lines, ink, thick * scale, opacity)))
             if number is not None:
                 x, y = marks.to_pixels([marks.label_at(mark)], width, height)[0] / (width, height)
@@ -414,12 +523,11 @@ class MarkLayer(QObject):
 
     def report(self, folder, project, some=None, prefix="marks"):
         """Write the pictures (each view with its marks and without) into folder, and give what an assistant needs
-        to know about the marks, as plain data. some: only these marks (default: all). The view is put back."""
+        to know about the marks, as plain data. some: only these marks (default: all but hidden ones). The view is put back."""
         from meshmaster.render import camera_data
 
         self.finish_note()
-        numbers = {id(mark): number for number, mark in enumerate(self.marks, 1)}
-        chosen = self.marks if some is None else some
+        chosen = self.visible() if some is None else some
         folder = Path(folder)
         folder.mkdir(parents=True, exist_ok=True)
         before = self.viewport.camera_view()
@@ -429,7 +537,7 @@ class MarkLayer(QObject):
                 if not marks.same_view(view, self.viewport.camera_view()):
                     self.viewport.apply_camera_view(view)
                 plain = self._picture(project)
-                numbered = [(numbers[id(mark)], mark) for mark in together]
+                numbered = [(mark.number, mark) for mark in together]
                 files = {"marked": folder / f"{prefix}-view{index}-marked.png",
                          "plain": folder / f"{prefix}-view{index}-plain.png"}
                 marks.draw_on(plain, numbered, theme.current.mark).save(files["marked"])
@@ -445,13 +553,19 @@ class MarkLayer(QObject):
 
     def _data(self, number, mark):
         models, near = self._covered(mark)
-        data = {"number": number, "kind": mark.kind, "note": mark.note, "models": models}
+        data = {"number": number, "kind": mark.kind, "note": mark.note,
+                "color": self._color_name(mark), "models": models}
         if near:
             data["near"] = True  # the arrow stops just short of the model
         photos = self._photos(mark)
         if photos:
             data["photos"] = photos
         return data
+
+    @staticmethod
+    def _color_name(mark):
+        color = mark.color or theme.current.mark
+        return next((name.lower() for name, ink in theme.MARK_COLORS if ink == color), color)
 
     def _picture(self, project):
         """The view as it looks now, without marks, as a PIL image."""

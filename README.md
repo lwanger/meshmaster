@@ -1,7 +1,7 @@
 # MeshMaster
 
 MeshMaster is a small desktop editor for STL meshes. Use it to make, combine, measure and clean up 3D models, then
-export them as STL files for printing or other tools.
+export them as STL files for printing or other tools, or in color as 3MF (to print) and GLB (to view).
 
 MeshMaster can also be driven by AI. Type what you want ("add four wheels to the hollow box to make it a minecart")
 into the Assistant panel, or let an AI agent work on a project from outside the window. See [Working with AI](#working-with-ai).
@@ -173,7 +173,8 @@ install `uv sync --extra api`.
 
 - **Save and open** use MeshMaster projects, which end in `.meshmaster`. They keep the models, groups, planes, scripts
   and history.
-- **Import STL** and **Export** work with ordinary `.stl` files. Export selection writes the selected models; Export
+- **Import STL** and **Export** work with ordinary `.stl` files. Export also writes 3MF and GLB files, which keep the
+  models' colors: see [printing in color](docs/color-printing.md). Export selection writes the selected models; Export
   each selected separately writes one file per model, and keeps a fully selected group together if you say so.
 
 Closing the window, opening another project or starting a new one asks you to save first if there are unsaved changes.
@@ -212,7 +213,7 @@ what it did.
 - **The Assistant panel.** Click the speech-bubble button in the tool column, the **Enter a prompt** button on the empty
   start screen, or choose **Tools > Ask an assistant...**. Type a request and watch the model change. **Undo that**
   takes back a whole request, you can type the next request while one is running, and the conversation can be exported as
-  Markdown, HTML or text, or as a script. **Mark up** lets you circle a part of the model or point an arrow at it, so you
+  Markdown, HTML or text, or as a script. **Tools > Mark up** lets you circle a part of the model or point an arrow at it, so you
   can show what you mean instead of describing it, and **Attach...** sends photos of what to model (or a PDF or a text file). It runs Claude Code on your computer, or works directly with your own Anthropic API key if you prefer (this route is
   still untested against the live service; choose in **Edit > Preferences > Assistant**; Haiku by default, Sonnet and Opus can be chosen), and each request is sent to
   Anthropic. Start with [Tutorial 4](docs/tutorials/4-ask-an-assistant.md).
