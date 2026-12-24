@@ -57,7 +57,7 @@ from meshmaster.script_panel import ScriptPanel
 from meshmaster.shaping_panels import ChamferFilletPanel, PushPullPanel, SplitFacePanel
 from meshmaster.status import MEASURE_WIDTH_SAMPLE, UNIT_NAMES, UNIT_SHORT, format_status, measure_status, summarize, watertight_report
 from meshmaster.preferences_dialog import PreferencesDialog
-from meshmaster.tools import BY_NAME, TOOLS, ToolPage, ToolRail, tool_icon
+from meshmaster.tools import BY_NAME, TOOLS, ToolPage, ToolRail, ToolRailScroll, tool_icon
 from meshmaster.transform_panel import TransformPanel
 from meshmaster.viewport import STANDARD_VIEWS, Viewport
 
@@ -87,11 +87,12 @@ class MainWindow(QMainWindow):
         self.tool_rail = ToolRail()
         self.tool_rail.chosen.connect(self.choose_tool)
         self.tool_rail.assistant_requested.connect(self.show_assistant)
+        self.tool_rail_scroll = ToolRailScroll(self.tool_rail)
         center = QWidget()
         center_layout = QHBoxLayout(center)
         center_layout.setContentsMargins(0, 0, 0, 0)
         center_layout.setSpacing(0)
-        center_layout.addWidget(self.tool_rail)
+        center_layout.addWidget(self.tool_rail_scroll)
         center_layout.addWidget(self.viewport, 1)
 
         side.setMinimumWidth(280)  # wide enough for a plane row's name, tag and eye; the splitter handle can widen it
@@ -718,6 +719,7 @@ class MainWindow(QMainWindow):
             return
         self._tool = name
         self.tool_rail.set_checked(name)
+        self.tool_rail_scroll.show_tool(name)
         page = self._tool_pages[name]
         page.title.setText(tool.label)
         page.cancel_button.setVisible(name != "select")

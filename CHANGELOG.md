@@ -11,6 +11,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 - The export formats are named by what they are for: "STL, for one-color printing" was "STL, binary", and "STL, as text" was "STL, text".
 - The [cartoon dog example](docs/ai_example_louie.md) now shows only the latest Louie, made with Claude Opus 5.6, in place of the first version and its addendum. It has a project, a one-piece STL and a 3MF in color. Its scripts are split in three, so they finish inside the 30 second limit again: since spheres got rounder in 0.4.4 the old ones did not.
 
+### Fixed
+- The window can be made much shorter, so it fits a small screen with the Assistant panel open. When the tool column is taller than the window it scrolls, by the mouse wheel or the bar beside it, and the tool you choose is scrolled into view. Before, the column's full height was the least height of the window.
+
 ## [0.5.0] - 2026-12-23
 
 ### Changed

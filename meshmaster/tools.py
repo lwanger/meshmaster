@@ -6,7 +6,8 @@ from dataclasses import dataclass
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QIcon, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
-from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (QButtonGroup, QFrame, QHBoxLayout, QLabel, QPushButton, QScrollArea, QToolButton,
+                               QVBoxLayout, QWidget)
 
 from meshmaster import theme
 
@@ -290,6 +291,38 @@ class ToolRail(QWidget):
 
     def set_checked(self, name):
         self._buttons[name].setChecked(True)
+
+
+class ToolRailScroll(QScrollArea):
+    """Holds the rail, which is taller than a small window: then it scrolls, by the wheel or the bar beside it.
+    Without this the rail's full height would be the least height of the whole window."""
+
+    LEAST_HEIGHT = 160  # about four buttons
+
+    def __init__(self, rail, parent=None):
+        super().__init__(parent)
+        self._rail = rail
+        self.setFrameShape(QFrame.NoFrame)
+        self.setFocusPolicy(Qt.NoFocus)  # keys stay with the view
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setWidgetResizable(True)
+        self.setWidget(rail)
+        self.setMinimumHeight(self.LEAST_HEIGHT)
+        self._fit_width()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        self._fit_width()
+
+    def _fit_width(self):
+        """As wide as the buttons, and the scroll bar when there is one."""
+        needed = self._rail.minimumSizeHint()
+        bar = self.verticalScrollBar().sizeHint().width() if needed.height() > self.height() else 0
+        self.setFixedWidth(needed.width() + bar)
+
+    def show_tool(self, name):
+        """Scroll so that this tool's button is in view."""
+        self.ensureWidgetVisible(self._rail.button(name), 0, 8)
 
 
 class ToolPage(QWidget):
