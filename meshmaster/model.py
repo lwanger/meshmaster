@@ -15,9 +15,9 @@ class Model:
         self.name = name
         self.wireframe = wireframe  # shown as a wireframe in the viewport rather than shaded
         # The model's own display color, (red, green, blue) each 0 to 255, or None for the theme's model color.
-        # Display only: exports ignore it.
+        # 3MF and GLB exports carry it.
         self.color = color
-        self.opacity = opacity  # 1.0 is solid, 0.0 invisible; drawn with simple alpha blending
+        self.opacity = opacity  # 1.0 is solid, 0.0 invisible; drawn with simple alpha blending; only GLB exports carry it
 
     @property
     def color(self):

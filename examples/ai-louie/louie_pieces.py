@@ -32,5 +32,8 @@ cut_away(eyes, [pupils, glints])
 cut_away(pupils, [glints])
 for m in project.describe()["models"]:
     print(m["name"], m["size"], m["closed"], m["volume"])
+project.group(names, name="Louie in color")     # a group arrives in the slicer as one object
+project.select(names)
+project.export_3mf("louie.3mf")
 project.export_stl("louie.stl", on="Louie one piece")
 project.set_appearance("Louie one piece", visible=False)     # so the colored pieces show

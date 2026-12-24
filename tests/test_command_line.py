@@ -115,7 +115,7 @@ def test_a_save_file_we_cannot_write_fails_before_any_script_runs(tmp_path, box_
     result = meshmaster("--run", str(box_script), "--save", str(tmp_path / name), "--quit")
 
     assert result.returncode == 2
-    assert ".meshmaster or .stl" in result.stderr
+    assert ".meshmaster, .stl, .3mf or .glb" in result.stderr
     assert "made a box" not in result.stdout
 
 

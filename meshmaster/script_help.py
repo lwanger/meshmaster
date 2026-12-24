@@ -288,6 +288,7 @@ class Node:
 # exactly one of them.
 SECTIONS = {
     "Project and files": ["new", "open", "save", "set_unit", "load_stl", "read_stl", "add_stl_mesh", "export_stl",
+                          "export_3mf", "export_glb",
                           "export_files", "export_selection_separately", "undo", "redo", "can_undo"],
     "Scripts": ["add_script", "remove_script", "import_script", "export_script", "run_script", "run_source",
                 "run_line"],

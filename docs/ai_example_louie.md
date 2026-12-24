@@ -25,6 +25,7 @@ The files:
 
 - [louie.meshmaster](../examples/ai-louie/louie.meshmaster): the project, with both versions. The one-piece version is hidden, so the colors show.
 - [louie.stl](../examples/ai-louie/louie.stl): the one-piece version, to print in one color.
+- [louie.3mf](../examples/ai-louie/louie.3mf): the color version, to print in color. The six pieces open as one object, each with its color.
 
 ## What the assistant did
 
@@ -36,7 +37,9 @@ The files:
 
 ## Printing him
 
-Turn supports on: his chin, tongue and ear tips overhang. The eye highlights are only about 2 mm across, so they may be easier to paint. This model has not been printed yet.
+For the color version, [Printing in color](color-printing.md) has the steps. The file has six colors. The coat is a very dark gray and the pupils black, so the pupils show on the screen; use one black filament for both and five filaments are enough.
+
+Turn supports on: his chin, tongue and ear tips overhang. The eye highlights are only about 2 mm across, so they may be easier to paint. This model has not been printed yet, and the 3MF has not been opened in a slicer.
 
 ## Rebuilding him
 
@@ -46,4 +49,4 @@ From the `examples/ai-louie` folder:
 meshmaster --run louie.py --run louie_join.py --run louie_pieces.py --save louie.meshmaster --quit
 ```
 
-[louie.py](../examples/ai-louie/louie.py) shapes and colors the parts, [louie_join.py](../examples/ai-louie/louie_join.py) joins them, and [louie_pieces.py](../examples/ai-louie/louie_pieces.py) makes the two versions and writes the STL file. There are three scripts because MeshMaster stops a script after 30 seconds (you can change that in **Edit > Preferences > Scripts**).
+[louie.py](../examples/ai-louie/louie.py) shapes and colors the parts, [louie_join.py](../examples/ai-louie/louie_join.py) joins them, and [louie_pieces.py](../examples/ai-louie/louie_pieces.py) makes the two versions and writes the STL and 3MF files. There are three scripts because MeshMaster stops a script after 30 seconds (you can change that in **Edit > Preferences > Scripts**).

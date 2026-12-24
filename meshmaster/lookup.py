@@ -179,7 +179,8 @@ def _wrap(function, spec, caller):
 
 ON = {"translate": True, "rotate": True, "scale": True, "move_to": True, "resize_to": True,
       "center_on_origin": True, "lay_flat": True, "transform_by": True, "bend": True, "taper": True, "twist": True,
-      "array": False, "array_around": False, "mirror": False, "boolean": False, "export_stl": False}
+      "array": False, "array_around": False, "mirror": False, "boolean": False, "export_stl": False,
+      "export_3mf": False, "export_glb": False}
 # Calls that take `on=`, naming what to act on instead of the selection. True: the selection is put back
 # afterward (the call only changes the models); False: the call's own selection stands (it made new models).
 

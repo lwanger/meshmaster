@@ -49,7 +49,7 @@ class PreferencesDialog(QDialog):
         self.angle_decimals_spin = _spin(0, 6)
         self.default_unit_combo = _combo(units)
         self.import_unit_combo = _combo([("ask", "Ask each time")] + units)
-        self.export_format_combo = _combo([("binary", "STL, binary"), ("text", "STL, text")])
+        self.export_format_combo = _combo(settings.EXPORT_FORMATS)
         self.export_unit_combo = _combo([("project", "The project's unit")] + units)
         self.size_warning_spin = _spin(0, 100_000, " MB")
         self.boolean_warning_spin = _spin(0, 100_000_000, " triangles", 10_000)
@@ -86,7 +86,7 @@ class PreferencesDialog(QDialog):
             ("Units and files", [("Unit of a new project", self.default_unit_combo),
                                  ("Unit of imported files", self.import_unit_combo),
                                  ("Export format", self.export_format_combo),
-                                 ("Export unit", self.export_unit_combo),
+                                 ("Export unit (STL)", self.export_unit_combo),
                                  ("Warn when a file is over", self.size_warning_spin),
                                  ("Warn before a boolean over", self.boolean_warning_spin)]),
             ("View and mouse", [("Arrow keys turn by", self.turn_spin), ("Pan step", self.pan_spin),

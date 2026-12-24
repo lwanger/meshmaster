@@ -38,7 +38,7 @@ def test_the_export_box_starts_on_the_remembered_format_and_unit(make_window):
     settings.set_current(Settings(export_format="text", export_unit="inch"))
     _, box = export_box(make_window, project_with("Box"))
 
-    assert box.format_combo.currentText() == "STL, text"
+    assert box.format_combo.currentText() == "STL, as text"
     assert box.unit == "inch"
 
 
@@ -118,7 +118,7 @@ def test_the_preview_says_how_another_program_will_read_the_size_in_each_unit(ma
 def test_the_estimated_size_is_larger_for_text_than_binary(make_window):
     _, box = export_box(make_window, project_with("Box"))
     binary = box.files_label.text()
-    box.format_combo.setCurrentIndex(1)
+    box.format_combo.setCurrentIndex(box.format_combo.findData("text"))
 
     assert box.files_label.text() != binary
 
@@ -158,7 +158,7 @@ def test_a_file_for_each_needs_a_folder_before_it_can_export(make_window):
 def test_accepting_writes_one_file_in_the_chosen_format_and_unit_and_remembers_them(make_window, tmp_path):
     window, box = export_box(make_window, project_with("Box"))
     box.file_edit.setText(str(tmp_path / "out.stl"))
-    box.format_combo.setCurrentIndex(1)
+    box.format_combo.setCurrentIndex(box.format_combo.findData("text"))
     box.unit_combo.setCurrentIndex(box.unit_combo.findData("centimeter"))
     before = len(window.project.models)
 
