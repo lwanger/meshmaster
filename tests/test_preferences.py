@@ -70,7 +70,7 @@ def test_window_opens_preferences_and_syncs_single_triangle(make_window):
 
 def test_the_script_time_limit_is_a_setting(qapp):
     dialog = PreferencesDialog()
-    assert dialog.script_time_spin.value() == 30
+    assert dialog.script_time_spin.value() == 60
     dialog.script_time_spin.setValue(5)
     dialog.save()
     assert settings.get().script_time_limit == 5

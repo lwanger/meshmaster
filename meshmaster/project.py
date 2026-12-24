@@ -1015,7 +1015,7 @@ class Project:
         For a difference, the base is kept and every other selected model is cut away. With no base given, the
         first selected model in project order is the base. The new model is selected.
 
-        In a script, a Boolean that is still working when the script's time is up (30 seconds unless the settings
+        In a script, a Boolean that is still working when the script's time is up (60 seconds unless the settings
         say otherwise), or when Stop is pressed, is ended there, and the script changes nothing. Many models that
         overlap can take very long in one call: join a few at a time, then join the results.
 

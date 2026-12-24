@@ -38,6 +38,26 @@ def test_a_shaped_solid_gives_a_closed_mesh_that_remembers_it():
     assert len(set(rounded.face_of_triangle.tolist())) == len(rounded.part.faces())
 
 
+def test_finding_the_faces_of_a_rounded_box_measures_only_the_faces_nearby(monkeypatch):
+    part = solids.solid_of(box_mesh()).part
+    part = part.fillet(list(part.edges()), 0.1)
+    mesh = part.mesh(angle=30.0)
+    faces_of_part = list(part.faces())
+    kind = type(faces_of_part[0])
+    measure, measured = kind.distance_to, []
+    monkeypatch.setattr(kind, "distance_to", lambda self, point: measured.append(1) or measure(self, point))
+    found = solids.face_ids(part, mesh)
+    monkeypatch.undo()
+    middles = np.asarray(mesh.vertices)[np.asarray(mesh.triangles)].mean(axis=1)
+    flat = {i for i, f in enumerate(faces_of_part) if f.is_planar}
+    curved = [i for i in range(len(faces_of_part)) if i not in flat]
+    unsure = [t for t in range(len(middles)) if found[t] not in flat]
+    assert len(unsure) > 100 and len(curved) == 20
+    for t in unsure:  # the same as measuring to every curved face
+        assert found[t] == min(curved, key=lambda i: faces_of_part[i].distance_to(tuple(middles[t])))
+    assert len(measured) < 4 * len(unsure)  # and not 20 for each
+
+
 def test_triangles_of_a_split_face_know_which_half_they_are_in():
     import smlibpy
 
