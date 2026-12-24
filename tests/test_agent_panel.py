@@ -536,3 +536,71 @@ def test_through_the_api_questions_wait_for_an_answer_too(api_panel, qapp):
     wait_until_done(qapp, panel)
     assert client.asked[1]["messages"][-1]["content"] == "Use your suggestions."
     assert not panel.awaiting_answers
+
+
+def _shown(make_window, qapp, width=1700, height=900):
+    window = make_window(Project.new())
+    window.resize(width, height)
+    window.show()
+    qapp.processEvents()
+    return window
+
+
+def _close(window, qapp):
+    window.project.dirty = False
+    window.close()
+    qapp.processEvents()
+
+
+def test_the_panel_opens_where_it_was_when_the_window_closed(make_window, qapp):
+    first = _shown(make_window, qapp)
+    first.addDockWidget(Qt.RightDockWidgetArea, first.agent_dock)
+    first.show_assistant()
+    qapp.processEvents()
+    first.resizeDocks([first.agent_dock], [500], Qt.Horizontal)
+    qapp.processEvents()
+    assert first.agent_dock.width() == 500
+    _close(first, qapp)
+    settings.reset()  # as a new start of MeshMaster: read from the file
+
+    second = _shown(make_window, qapp)
+    assert second.agent_dock.isHidden()  # still closed until asked for
+    assert second.toolbar.isVisible()
+    second.show_assistant()
+    qapp.processEvents()
+    assert second.dockWidgetArea(second.agent_dock) == Qt.RightDockWidgetArea
+    assert abs(second.agent_dock.width() - 500) < 30
+
+
+def test_the_place_is_kept_when_the_panel_was_closed_first(make_window, qapp):
+    first = _shown(make_window, qapp)
+    first.show_assistant()
+    first.addDockWidget(Qt.RightDockWidgetArea, first.agent_dock)
+    qapp.processEvents()
+    first.agent_dock.close()
+    _close(first, qapp)
+    second = _shown(make_window, qapp)
+    _close(second, qapp)  # a window that never opened the panel changes nothing
+    third = _shown(make_window, qapp)
+    third.show_assistant()
+    assert third.dockWidgetArea(third.agent_dock) == Qt.RightDockWidgetArea
+
+
+def test_a_panel_in_its_own_window_stays_in_its_own_window(make_window, qapp):
+    first = _shown(make_window, qapp)
+    first.show_assistant()
+    first.agent_dock.setFloating(True)
+    qapp.processEvents()
+    _close(first, qapp)
+    second = _shown(make_window, qapp)
+    assert second.agent_dock.isHidden()
+    second.show_assistant()
+    assert second.agent_dock.isFloating()
+
+
+@pytest.mark.parametrize("place", ["nonsense", "\u00e9\u00e9", "AAAA"])
+def test_a_spoiled_place_puts_the_panel_at_the_bottom(make_window, qapp, place):
+    settings.update(assistant_place=place)
+    window = _shown(make_window, qapp)
+    window.show_assistant()
+    assert window.dockWidgetArea(window.agent_dock) == Qt.BottomDockWidgetArea

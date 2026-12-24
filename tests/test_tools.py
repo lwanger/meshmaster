@@ -163,3 +163,34 @@ def test_typing_a_letter_in_a_number_field_does_not_switch_tools(window):
     field.setFocus()
     QTest.keyClick(field, Qt.Key_S)
     assert window.active_tool() == "move"
+
+
+def test_a_short_window_with_the_assistant_open_scrolls_the_rail(window, qapp):
+    window.show()
+    window.show_assistant()
+    window.resize(1280, 550)
+    qapp.processEvents()
+    assert window.height() == 550  # the rail's full height does not hold the window open
+    rail = window.tool_rail_scroll
+    assert rail.verticalScrollBar().maximum() > 0
+    assert rail.viewport().width() >= window.tool_rail.minimumSizeHint().width()  # the bar covers no button
+
+
+def test_choosing_a_tool_scrolls_its_button_into_view(window, qapp):
+    window.show()
+    window.show_assistant()
+    window.resize(1280, 550)
+    qapp.processEvents()
+    for name in ("script", "select"):
+        window.choose_tool(name)
+        button = window.tool_rail.button(name)
+        assert not button.visibleRegion().isEmpty()
+        assert button.visibleRegion().boundingRect() == button.rect()
+
+
+def test_a_tall_window_shows_the_whole_rail_without_a_scroll_bar(window, qapp):
+    window.show()
+    window.resize(1280, 900)
+    qapp.processEvents()
+    assert window.tool_rail_scroll.verticalScrollBar().maximum() == 0
+    assert window.tool_rail_scroll.width() == window.tool_rail.minimumSizeHint().width()
