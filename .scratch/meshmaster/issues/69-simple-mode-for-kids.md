@@ -40,3 +40,4 @@ The option would sit beside the existing ones (`--demo`, `--run` and the rest, t
 - Whether the switch in the window is open to everyone, or a preset chosen on the command line stays until MeshMaster is restarted, so a child does not leave it by accident.
 - Whether MeshMaster remembers the last preset, or only follows the command line.
 - Whether the assistant is shown in the simpler presets.
+- How a tutorial mode (ticket 72) fits each preset: beginners would gain the most from it.

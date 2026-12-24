@@ -96,6 +96,10 @@ _Avoid_: Save as, dump
 The angle and distances between two **Faces**, a face and a **Plane**, or two planes, shown on screen while they are selected. Not stored in a **Project**.
 _Avoid_: Dimension, annotation
 
+**Mark**:
+Something drawn flat over the 3D view (a pen line, a circle or an arrow, with an optional note) to show an assistant what is meant. It belongs to the direction the camera looked in when it was drawn: it follows a zoom or a slide, and hides when the view turns. It is not a **Model**: it is not saved in the **Project**, not exported and not a step in undo.
+_Avoid_: Annotation, markup, sketch
+
 **Script**:
 A Python file stored in a **Project** that manipulates its **Models**. A script can also be saved as a standalone file. Scripts are not used to rebuild a **Project** on load.
 _Avoid_: Macro, plugin

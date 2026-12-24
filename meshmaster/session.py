@@ -64,6 +64,10 @@ class HeadlessHost:
     def after_change(self):
         """Called after anything that may have changed the project. A window redraws here."""
 
+    def marks(self, folder):
+        raise ValueError("There is no window here, so nobody can have drawn marks. Marks are drawn on the 3D view of "
+                         "a MeshMaster window (choose it with --session window).")
+
     def file_name(self):
         return Path(self.path).name if self.path else None
 
@@ -114,12 +118,21 @@ def _describe(host):
     return {"ok": True, "describe": host.project.describe()}
 
 
-def _render(host, path, view="iso", size=(800, 600), models=None, perspective=True):
+def _render(host, path, view="iso", size=(800, 600), models=None, perspective=True, camera=None):
+    exact = {"camera": camera} if camera is not None else {}
     try:
-        host.project.render(path, view=view, size=tuple(size), models=models, perspective=perspective)
+        host.project.render(path, view=view, size=tuple(size), models=models, perspective=perspective, **exact)
     except FILE_ERRORS as error:
         return {"ok": False, "error": str(error)}
     return {"ok": True, "path": str(path)}
+
+
+def _marks(host, folder):
+    """What the person has drawn on the window's view; the pictures are written into folder."""
+    try:
+        return {"ok": True, "marks": host.marks(folder)}
+    except FILE_ERRORS as error:
+        return {"ok": False, "error": str(error)}
 
 
 def _guard_unsaved(host, force):
@@ -177,7 +190,7 @@ def _redo(host):
 
 
 CHANGES = {"run", "eval", "open", "new", "undo", "redo"}  # ops after which a window redraws
-OPS = {"run": _run, "eval": _eval, "describe": _describe, "render": _render, "open": _open, "new": _new,
+OPS = {"run": _run, "eval": _eval, "describe": _describe, "render": _render, "marks": _marks, "open": _open, "new": _new,
        "save": _save, "undo": _undo, "redo": _redo}
 
 

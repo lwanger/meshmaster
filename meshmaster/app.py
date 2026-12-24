@@ -82,6 +82,7 @@ class MainWindow(QMainWindow):
         side_layout.addWidget(self.facts_card)
 
         self.viewport = Viewport()
+        self.model_list.mark_layer = self.viewport.marks
         self.viewport.setAcceptDrops(False)  # dropped files reach the window, not the view's own loader
         self.setAcceptDrops(True)
         self.tool_rail = ToolRail()
@@ -228,6 +229,8 @@ class MainWindow(QMainWindow):
 
     def _assistant_shown(self, visible):
         self._assistant_opened = self._assistant_opened or visible
+        if self.agent_dock.isHidden():
+            self.viewport.marks.set_on(False)  # the Mark up button is in the panel
 
     def _save_assistant_place(self):
         place = bytes(self.saveState().toBase64()).decode("ascii")
@@ -239,6 +242,17 @@ class MainWindow(QMainWindow):
         self.agent_dock.show()
         self.agent_dock.raise_()
         self.agent_panel.box.setFocus()
+
+    MARKUP_HINT = ("Drag to draw for the assistant. Shift-drag turns the view, right-drag slides it, the wheel zooms, "
+                   "Esc ends.")
+
+    def _status_hint(self):
+        return self.MARKUP_HINT if self.viewport.marks.on else BY_NAME[self._tool].hint
+
+    def _marks_changed(self):
+        layer = self.viewport.marks
+        self._status_label.setText(self._status_hint())
+        self.model_list.refresh_marks()
 
     def eventFilter(self, watched, event):
         if watched is self.viewport and event.type() == QEvent.Resize:
@@ -255,6 +269,7 @@ class MainWindow(QMainWindow):
         for tool in TOOLS:
             self.tool_rail.button(tool.name).setIcon(tool_icon(tool.name))
         self.tool_rail.assistant_button.setIcon(tool_icon("assistant"))
+        self.viewport.marks.redraw()
         self.refresh()
 
     def build_preferences_dialog(self):
@@ -436,6 +451,7 @@ class MainWindow(QMainWindow):
         self.single_triangle_action.toggled.connect(
             lambda checked: settings.update(single_triangle_picking=checked))
         tools.addAction(self.single_triangle_action)
+        self.viewport.marks.changed.connect(self._marks_changed)
         self.assistant = Assistant(self)
         self.assistant_action = QAction("Let an assistant connect", self, checkable=True)
         self.assistant_action.setToolTip("Let an AI assistant on this computer work on the project open here. "
@@ -738,6 +754,7 @@ class MainWindow(QMainWindow):
             self.tool_rail.set_checked("script")  # the code has changes that were not saved: stay
             return
         self._tool = name
+        self.viewport.marks.set_on(False)  # a tool needs the mouse
         self.tool_rail.set_checked(name)
         self.tool_rail_scroll.show_tool(name)
         page = self._tool_pages[name]
@@ -885,6 +902,7 @@ class MainWindow(QMainWindow):
             if holder is not self and getattr(holder, "project", None) is old:
                 holder.project = new
         self._listen()
+        self.viewport.marks.clear()  # they were about the old project
         self.model_list.reset()
         self.script_panel.reset()
         self.refresh()
@@ -1329,6 +1347,9 @@ class MainWindow(QMainWindow):
         return group is not None and {id(m) for m in self.project.selection} == {id(m) for m in group.members}
 
     def _delete(self):
+        if self.viewport.marks.selected:  # never at the same time as models (see _refresh)
+            self.viewport.marks.remove(self.viewport.marks.selected)
+            return
         if not self.project.selection and not self.project.plane_selection:
             return
         if self._selection_is_active_group() and not self.project.plane_selection:
@@ -1524,6 +1545,8 @@ class MainWindow(QMainWindow):
             # Rebuild the base picker first, so it never points at a model from before an undo.
             self.boolean_panel.update_enabled()
             base, kept, cut = self.boolean_panel.subtract_roles()
+            if self.project.selection or self.project.plane_selection:
+                self.viewport.marks.select([])  # so that Delete means what was chosen last
             self.model_list.refresh(base=base, cut=cut)
             self.transform_panel.update_enabled()
             self.split_panel.update_enabled()
@@ -1544,6 +1567,8 @@ class MainWindow(QMainWindow):
             self._update_status()
             self.viewport.show_project(self.project, kept=kept, cut=cut)
             self._show_previews()
+            self.viewport.marks.set_available(bool(self.project.models or self.project.planes))
+            self.viewport.marks.bar.update_from(self.viewport.marks)  # a photo may have been shown or hidden
             self.empty_view.setVisible(not self.project.models and not self.project.planes)
             self.empty_view.fit_parent()
         finally:
@@ -1614,7 +1639,7 @@ class MainWindow(QMainWindow):
 
     def _update_status(self):
         summary = summarize(self.project, warn_mb=settings.get().size_warning_mb)
-        self._status_label.setText(BY_NAME[self._tool].hint)
+        self._status_label.setText(self._status_hint())
         self._selection_label.setText(format_status(summary))
         self._selection_label.setStyleSheet(theme.error_style() if summary["over_warning"] else theme.text_style())
         self.unit_button.setText(f"{UNIT_NAMES[self.project.unit]} ▾")

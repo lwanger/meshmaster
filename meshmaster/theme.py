@@ -7,6 +7,11 @@ The app icon is a fixed drawing and deliberately stays out of the theme.
 from dataclasses import dataclass
 
 
+# The inks offered for marks on the view: dark enough to read as words on white. The first is the usual one.
+MARK_COLORS = (("Pink", "#d6177f"), ("Red", "#c62020"), ("Orange", "#b85000"), ("Green", "#1a7f37"),
+               ("Blue", "#1f5fd6"), ("Purple", "#7b3fc4"), ("Black", "#202020"))
+
+
 @dataclass(frozen=True)
 class Theme:
     model: str
@@ -39,6 +44,8 @@ class Theme:
     view_background: str
     view_background_top: str
     section_cap: str  # the filled cut of a section view: darker than a model, so the cut reads as a cut
+    mark: str  # what is drawn over the view for the assistant: a color no model or tool uses
+    mark_edge: str  # the pale edge of a mark, so it shows on any color
 
 
 LIGHT = Theme(
@@ -72,6 +79,8 @@ LIGHT = Theme(
     view_background="#ffffff",
     view_background_top="#ffffff",
     section_cap="#6f7c91",
+    mark="#d6177f",
+    mark_edge="#ffffff",
 )
 
 DARK = Theme(
@@ -105,6 +114,8 @@ DARK = Theme(
     view_background="#1b1d22",
     view_background_top="#2d313a",
     section_cap="#5a6577",
+    mark="#d6177f",
+    mark_edge="#ffffff",
 )
 
 THEMES = {"light": LIGHT, "dark": DARK}

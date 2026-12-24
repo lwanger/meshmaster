@@ -48,6 +48,8 @@ class Settings:
     assistant_budget_usd: float = 2.0       # most one request may spend (Claude Code)
     assistant_max_tokens: int = 400_000     # most tokens one request may use (API key)
     assistant_notice_accepted: bool = False  # the person has read that requests go to Anthropic
+    assistant_photo_accepted: bool = False  # ... and that a photo in a marked-up view goes with it
+    mark_color: str = ""                    # the ink new marks are drawn in, #rrggbb; empty means the usual one
     script_time_limit: float = 30.0         # seconds a script may run before it is stopped; 0 means no limit
 
 

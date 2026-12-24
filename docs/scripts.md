@@ -408,7 +408,7 @@ project.set_appearance("bond*", color=(200, 200, 200), opacity=0.5)
 `project.describe()` : the project as plain data: unit, models (name, size, min, max, volume, triangles, closed, visible, group), groups, planes (with the photo on each, if any), scripts, the selected names and the selected faces (model, normal, center, area, size).
 
 ### render
-`project.render(path, view="iso", size=(800, 600), models=None, photos=True, perspective=True)` : write a PNG picture, drawn off screen with no window. `view` is `"iso"`, `"front"`, `"back"`, `"left"`, `"right"`, `"top"` or `"bottom"`, or `"sheet"` for four views (iso, front, top, right) in one picture, which checks a whole part at a glance; `models` limits what is drawn. Photos on planes are drawn too unless `photos=False`. `perspective=False` draws without perspective, which is best for comparing a model with a photo behind it.
+`project.render(path, view="iso", size=(800, 600), models=None, photos=True, perspective=True, camera=None)` : write a PNG picture, drawn off screen with no window. `view` is `"iso"`, `"front"`, `"back"`, `"left"`, `"right"`, `"top"` or `"bottom"`, or `"sheet"` for four views (iso, front, top, right) in one picture, which checks a whole part at a glance; `models` limits what is drawn. Photos on planes are drawn too unless `photos=False`. `perspective=False` draws without perspective, which is best for comparing a model with a photo behind it. `camera` draws from exactly one place instead of from a `view`: a dict with `position`, `look_at`, `up` (each (x, y, z)) and, if wanted, `view_angle` in degrees.
 
 ### measurement
 `project.measurement()` : angle and distances between the two selected faces or planes.

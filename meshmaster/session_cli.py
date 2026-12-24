@@ -35,6 +35,11 @@ def build_parser():
     render.add_argument("--view", default="iso", help="iso, front, back, left, right, top, bottom, or sheet (four views in one picture)")
     render.add_argument("--size", default="800x600", help="width x height in pixels")
     render.add_argument("--models", help="names of the models to draw, separated by commas (default: all shown)")
+    render.add_argument("--camera", metavar="JSON", help="draw from exactly this camera instead of --view: the "
+                        "\"camera\" of a view printed by `marks`")
+    marks = commands.add_parser("marks", help="what the person has drawn on the window's view to show what they mean: "
+                                              "prints JSON and writes the pictures into a folder")
+    marks.add_argument("folder", help="where to write the pictures (PNG)")
     for name, text in (("open", "open a .meshmaster project"), ("save", "write a .meshmaster, .stl, .3mf or .glb file")):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("path")
@@ -53,6 +58,13 @@ def _size(text):
         return [int(width), int(height)]
     except ValueError:
         raise SessionExit(f"--size is width x height, like 800x600, not {text!r}") from None
+
+
+def _camera(text):
+    try:
+        return json.loads(text)
+    except ValueError as error:
+        raise SessionExit(f"--camera is JSON, as `marks` prints it: {error}") from None
 
 
 class SessionExit(Exception):
@@ -134,10 +146,19 @@ def _command(args):
         return _show({"ok": reply["ok"], "error": reply.get("error")})
     if args.command == "render":
         names = args.models.split(",") if args.models else None
+        extra = {"camera": _camera(args.camera)} if args.camera else {}  # an older window does not know the word
         reply = send("render", path=str(Path(args.path).resolve()), view=args.view, size=_size(args.size),
-                     models=names)
+                     models=names, **extra)
         if reply["ok"]:
             print(reply["path"])
+        return _show({"ok": reply["ok"], "error": reply.get("error")})
+    if args.command == "marks":
+        reply = send("marks", folder=str(Path(args.folder).resolve()))
+        if reply["ok"]:
+            from meshmaster.marks import EXPLAINED
+
+            print(EXPLAINED + "\n" if reply["marks"]["views"] else "Nothing is drawn on the view now.")
+            print(json.dumps(reply["marks"]))
         return _show({"ok": reply["ok"], "error": reply.get("error")})
     fields = {"path": str(Path(args.path).resolve())} if hasattr(args, "path") and args.command != "render" else {}
     if getattr(args, "force", False):

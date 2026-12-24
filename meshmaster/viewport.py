@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import numpy as np
 import pyvista as pv
 from PySide6.QtCore import QEvent, Qt, QTimer, Signal
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 from pyvistaqt import QtInteractor
 from vtkmodules.vtkCommonCore import vtkIdList, vtkPoints
@@ -14,9 +15,10 @@ from vtkmodules.vtkRenderingCore import vtkActor, vtkBillboardTextActor3D, vtkPo
 
 from meshmaster import colors, geometry, settings, solids, theme
 from meshmaster.faces import flat_face
+from meshmaster.mark_layer import MarkLayer
 from meshmaster.measure import face_item
 from meshmaster.model import SavedView
-from meshmaster.render import photo_surface
+from meshmaster.render import camera_data, photo_surface
 
 # New code should read theme.current; these names stay for existing imports.
 DEFAULT_COLOR = theme.LIGHT.model
@@ -117,6 +119,12 @@ def _handle_shapes(handle):
 
 def _hex_to_rgb(color):
     return tuple(int(color[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+
+def _without_keys(event):
+    """The mouse event as if no key were held: VTK gives a Shift-drag another meaning."""
+    return QMouseEvent(event.type(), event.position(), event.globalPosition(), event.button(), event.buttons(),
+                       Qt.NoModifier)
 
 
 class Viewport(QtInteractor):
@@ -256,6 +264,7 @@ class Viewport(QtInteractor):
         self._shaded = {}
         self._display_cache = {}
         self._pan_from = None
+        self._turning = False
         self._fitted = False
         self._home = None
         self.enable_lightkit()
@@ -263,6 +272,12 @@ class Viewport(QtInteractor):
         self.add_axes(xlabel="X", ylabel="Y", zlabel="Z",
                       x_color="red", y_color="green", z_color="blue",
                       line_width=3, interactive=False)
+        self.marks = MarkLayer(self)  # what the person draws over the view for the assistant
+
+    @property
+    def overlay(self):
+        """The renderer for what is drawn over everything else."""
+        return self._overlay
 
     # ---- the pick filter ---------------------------------------------------
 
@@ -294,6 +309,9 @@ class Viewport(QtInteractor):
         super().resizeEvent(event)
         self._filter_bar.adjustSize()
         self._filter_bar.move(max(8, (self.width() - self._filter_bar.width()) // 2), 8)
+        self.marks.bar.fit_parent()
+        if self.marks.marks:
+            self.marks.redraw()  # they stay on the same part of the model
 
     def pick_vertex_at(self, x, y):
         """The model and vertex index of the corner nearest the point, if one is within VERTEX_PIXELS on
@@ -648,6 +666,14 @@ class Viewport(QtInteractor):
     # so they do not depend on VTK's own button mapping.
 
     def mousePressEvent(self, event):
+        if self.marks.on and event.button() == Qt.LeftButton and event.modifiers() & Qt.ShiftModifier:
+            self._turning = True  # Shift-drag turns the view while marking up
+            super().mousePressEvent(_without_keys(event))
+            return
+        if self.marks.on and event.button() == Qt.LeftButton:
+            self.marks.press(event.position().x(), event.position().y())
+            event.accept()
+            return
         shift = bool(event.modifiers() & Qt.ShiftModifier)  # Shift-click picks a face, even over a handle
         if event.button() == Qt.LeftButton and self.gizmo is not None and not shift:
             if self.gizmo.begin(event.position().x(), event.position().y()):
@@ -667,6 +693,9 @@ class Viewport(QtInteractor):
     def mouseDoubleClickEvent(self, event):
         """In the Chamfer or fillet tool a double-click on an edge takes the whole loop it belongs to (the rim of
         a hole); Ctrl adds the loop to the edges already selected."""
+        if self.marks.on:  # the second press of two quick strokes
+            self.mousePressEvent(event)
+            return
         if self.click_picks_edges and event.button() == Qt.LeftButton:
             model, index = self.pick_edge_at(event.position().x(), event.position().y())
             if model is not None:
@@ -677,6 +706,15 @@ class Viewport(QtInteractor):
         super().mouseDoubleClickEvent(event)
 
     def mouseMoveEvent(self, event):
+        if self._turning:
+            super().mouseMoveEvent(_without_keys(event))
+            self._fit_clipping()
+            return
+        if self.marks.on and self._pan_from is None and not self._gizmo_drag:
+            if self.marks.dragging:
+                self.marks.drag(event.position().x(), event.position().y())
+            event.accept()
+            return
         if self._gizmo_drag:
             snap = bool(event.modifiers() & Qt.ControlModifier)  # Ctrl: move, turn or scale in steps
             self.gizmo.move(event.position().x(), event.position().y(), snap=snap)
@@ -700,6 +738,14 @@ class Viewport(QtInteractor):
         self._fit_clipping()
 
     def mouseReleaseEvent(self, event):
+        if event.button() == Qt.LeftButton and self._turning:
+            self._turning = False
+            super().mouseReleaseEvent(_without_keys(event))
+            return
+        if event.button() == Qt.LeftButton and self.marks.dragging:
+            self.marks.release(event.position().x(), event.position().y())
+            event.accept()
+            return
         if self._gizmo_drag and event.button() == Qt.LeftButton:
             self._finish_drag()
             event.accept()
@@ -819,10 +865,44 @@ class Viewport(QtInteractor):
         _, key, cell = hit
         return self._models[key], cell
 
-    def _cast(self, x, y, candidates):
+    def models_under(self, x, y):
+        """Every drawn model on the line of sight through widget pixel (x, y), with the point where the line first
+        meets it, nearest first: [(model, point)]."""
+        near, _ = self._ray_ends(x, y)
+        found = []
+        for key, actor in self._actors.items():
+            hit = self._cast(x, y, [("model", key, actor)], point=True)
+            if hit is not None:
+                found.append((float(np.linalg.norm(np.subtract(hit, near))), len(found), self._models[key], hit))
+        return [(model, point) for _, _, model, point in sorted(found, key=lambda f: f[:2])]
+
+    def shown_planes(self):
+        return list(self._planes.values())
+
+    def picture(self, project):
+        """The view as it looks now (same camera and colors), as a PIL image. With no window system to draw on, the
+        models as render() draws them from the same camera."""
+        from PIL import Image
+        from pyvista.plotting.errors import RenderWindowUnavailable
+
+        try:
+            self.render()
+            return Image.fromarray(np.asarray(self.screenshot(return_img=True))[:, :, :3])
+        except RenderWindowUnavailable:
+            import tempfile
+            from pathlib import Path
+
+            with tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "view.png"
+                project.render(path, size=(self.width(), self.height()), camera=camera_data(self.camera_view()))
+                with Image.open(path) as image:
+                    return image.convert("RGB")
+
+    def _cast(self, x, y, candidates, point=False):
         """The nearest of the candidates ((kind, key, actor) for drawn things) hit by the ray through widget
         pixel (x, y): (kind, key, cell index), or None. The ray comes from the camera and the widget's size, so
-        it does not depend on the render window or on the screen's pixel scaling."""
+        it does not depend on the render window or on the screen's pixel scaling. With `point`, the place that was
+        hit instead."""
         near, far = self._ray_ends(x, y)
         best = None
         for kind, key, actor in candidates:
@@ -835,13 +915,15 @@ class Viewport(QtInteractor):
             if not self._locator(data).IntersectWithLine(near, far, 0.0, points, cells):
                 continue
             for hit in range(points.GetNumberOfPoints()):
-                point = points.GetPoint(hit)
-                if kind == "model" and self._clipped_away(point):
+                place = points.GetPoint(hit)
+                if kind == "model" and self._clipped_away(place):
                     continue  # on the hidden side of the section plane: not there as far as the person sees
-                distance = float(np.linalg.norm(np.subtract(point, near)))
+                distance = float(np.linalg.norm(np.subtract(place, near)))
                 if best is None or distance < best[0]:
-                    best = (distance, kind, key, int(cells.GetId(hit)))
-        return None if best is None else best[1:]
+                    best = (distance, kind, key, int(cells.GetId(hit)), place)
+        if best is None:
+            return None
+        return best[4] if point else best[1:4]
 
     def _clipped_away(self, point):
         """Whether the point is on the side of the section plane that is hidden."""
@@ -972,11 +1054,18 @@ class Viewport(QtInteractor):
         if event.type() == QEvent.ShortcutOverride and self._gizmo_drag and event.key() == Qt.Key_Escape:
             event.accept()
             return True
+        if event.type() == QEvent.ShortcutOverride and self.marks.takes_key(event):
+            event.accept()  # ahead of the window's Undo, Delete and Esc
+            return True
         return super().event(event)
 
     def keyPressEvent(self, event):
         if getattr(self, "_gizmo_drag", False) and event.key() == Qt.Key_Escape:
             self._cancel_drag()
+            event.accept()
+            return
+        if self.marks.takes_key(event):
+            self.marks.key(event)
             event.accept()
             return
         key = event.key()

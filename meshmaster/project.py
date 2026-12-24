@@ -2398,7 +2398,8 @@ class Project:
                 "size": [_short(v) for v in points.max(axis=0) - points.min(axis=0)]}
 
     def render(self, path: FilePath, view: str = "iso", size: tuple = (800, 600),
-               models: Optional[Items] = None, photos: bool = True, perspective: bool = True) -> None:
+               models: Optional[Items] = None, photos: bool = True, perspective: bool = True,
+               camera: Optional[dict] = None) -> None:
         """Write a PNG picture of the project, drawn off screen (no window needed).
 
         Shown photos on planes are drawn too, except in a view that sees them edge-on.
@@ -2411,9 +2412,11 @@ class Project:
             photos: False to leave the photos out.
             perspective: False to draw without perspective, so things keep their proportions however far away they
                 are. Best for comparing a model with a photo behind it.
+            camera: draw from exactly this camera instead of from `view`: a dict with position, look_at and up (each
+                (x, y, z)) and, if wanted, view_angle in degrees. The marks a person draws on the view come with one.
 
         Raises:
-            ValueError: for an unknown view, or when there is nothing to draw.
+            ValueError: for an unknown view or a camera that cannot be used, or when there is nothing to draw.
 
         Example:
             project.render("look.png", view="front")
@@ -2422,7 +2425,8 @@ class Project:
 
         chosen = [m for m in self.models if m.visible] if models is None else lookup.many(self, models, ("model",), "project.render")
         shown = [p for p in self.planes if p.photo is not None and not p.hidden] if photos else []
-        drawing.render(chosen, path, view, tuple(size), photo_planes=shown, perspective=perspective)
+        drawing.render(chosen, path, view, tuple(size), photo_planes=shown, perspective=perspective,
+                       camera=camera)
 
     def polygon_count(self, model: ModelOrName) -> int:
         """Count the triangles of a model.
