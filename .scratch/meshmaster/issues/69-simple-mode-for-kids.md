@@ -34,6 +34,7 @@ meshmaster --ui full          # the same as no option
 The option would sit beside the existing ones (`--demo`, `--run` and the rest, ticket 41). A desktop shortcut with the option in it would let a child start in the right preset without typing.
 
 ## To discuss
+- **Before any building, grill this idea extensively with Lendray** (asked for 2026-12-24): they have a lot of ideas to try, not yet written here. The presets above are only a starting point for that talk.
 - The names of the presets, how many there are, and which tools belong in each.
 - Whether the switch in the window is open to everyone, or a preset chosen on the command line stays until MeshMaster is restarted, so a child does not leave it by accident.
 - Whether MeshMaster remembers the last preset, or only follows the command line.
