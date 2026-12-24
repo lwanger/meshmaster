@@ -137,7 +137,8 @@ class time_limit:
 
 # What scripts may read from `project` besides its documented calls.
 READABLE = ("models", "planes", "groups", "scripts", "unit", "views", "last_skipped", "last_moves", "last_output")
-NOT_FOR_SCRIPTS = ("new", "open", "run_source", "run_line", "namespace", "script_folder")  # they would hand a script the real project
+NOT_FOR_SCRIPTS = ("new", "open", "run_source", "run_line", "namespace", "script_folder",
+                   "attached_folder")  # they would hand a script the real project
 
 BUILTIN_NAMES = ("abs", "all", "any", "bool", "dict", "divmod", "enumerate", "filter", "float", "int", "isinstance",
                  "len", "list", "map", "max", "min", "pow", "print", "range", "repr", "reversed", "round", "set",
@@ -208,6 +209,18 @@ def confine(value, folder):
     return str(resolved)
 
 
+def confine_photo(value, folder, attached):
+    """The path of a photo a script names: "attached/front.jpg" for one attached to a request to the assistant
+    (attached is the folder those are in, or None), else one inside the script's folder."""
+    path = Path(value)
+    if attached is not None and path.parent in (Path(Path(attached).name), Path(attached)):
+        root = Path(attached).resolve()
+        found = (root / path.name).resolve()
+        if found.parent == root and found.is_file():
+            return str(found)
+    return confine(value, folder)
+
+
 class ScriptProject:
     """What a script sees as `project`: the documented calls, with every file path held to the script's folder."""
 
@@ -265,7 +278,10 @@ def _guarded(project, function):
             _check_size(function.__name__, bound.arguments)
         for name in paths:
             if name in bound.arguments and bound.arguments[name] is not None:
-                bound.arguments[name] = confine(bound.arguments[name], project.script_folder)
+                value = bound.arguments[name]
+                bound.arguments[name] = (
+                    confine_photo(value, project.script_folder, project.attached_folder)
+                    if function.__name__ == "add_photo" else confine(value, project.script_folder))
         font = bound.arguments.get("font")
         if isinstance(font, str) and _is_a_file(font):  # a font by name is bundled; a font file is a path
             bound.arguments["font"] = _font_path(font, project.script_folder)

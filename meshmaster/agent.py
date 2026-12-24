@@ -164,6 +164,7 @@ class Event:
     tokens: int = 0      # for "done"/"failed" from the API: input plus output tokens used
     ref: str = ""        # which tool call this is (or, for "saw", which one it answers)
     content: str = ""    # for "write": the text of the file
+    kept: bool = False   # for "failed": the conversation still holds the request and what came with it
 
 
 def _command_text(tool_input):
@@ -200,7 +201,8 @@ def parse_line(line):
         failed = data.get("is_error") or data.get("subtype", "success") != "success"
         return [Event("failed" if failed else "done", data.get("result") or data.get("subtype", ""),
                       data.get("session_id", ""), float(data.get("total_cost_usd") or 0),
-                      float(data.get("duration_ms") or 0) / 1000, int(data.get("num_turns") or 0))]
+                      float(data.get("duration_ms") or 0) / 1000, int(data.get("num_turns") or 0),
+                      kept=str(data.get("subtype", "")).startswith("error_max"))]  # it reached a limit
     return []
 
 

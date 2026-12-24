@@ -32,6 +32,8 @@ If something is selected in the window, the assistant is told, so "make this tal
 
 You can also show it. Press **Mark up** in the bottom corner of the view, choose **Circle**, and drag across the hole. Type "bigger" in the small box that appears and press Enter. Then press **Send** in the panel: the marks are enough, you need not type anything else. **Arrow** points at a spot and **Pen** draws freely. More in [Showing what you mean](../ai.md#showing-what-you-mean-mark-up).
 
+To have something made from photos, press **Attach...** (or drop the photos on the panel, or paste a picture), then say what you want: "Make a cartoon figure of this dog, about 60 mm tall." More in [Attaching photos and files](../ai.md#attaching-photos-and-files).
+
 ## 4. Undo, stop and start again
 
 - **Undo that** takes back everything the last request did, however many steps it took. Ctrl+Z also works, one step at a time.

@@ -213,7 +213,7 @@ what it did.
   start screen, or choose **Tools > Ask an assistant...**. Type a request and watch the model change. **Undo that**
   takes back a whole request, you can type the next request while one is running, and the conversation can be exported as
   Markdown, HTML or text, or as a script. **Mark up** lets you circle a part of the model or point an arrow at it, so you
-  can show what you mean instead of describing it. It runs Claude Code on your computer, or works directly with your own Anthropic API key if you prefer (this route is
+  can show what you mean instead of describing it, and **Attach...** sends photos of what to model (or a PDF or a text file). It runs Claude Code on your computer, or works directly with your own Anthropic API key if you prefer (this route is
   still untested against the live service; choose in **Edit > Preferences > Assistant**; Haiku by default, Sonnet and Opus can be chosen), and each request is sent to
   Anthropic. Start with [Tutorial 4](docs/tutorials/4-ask-an-assistant.md).
 - **Claude Code or another agent with a shell.** `meshmaster session serve` keeps a project open with no window, and
@@ -230,7 +230,7 @@ what it did.
 Scripts are Python programs, and MeshMaster runs them with some safety measures: they run in a locked-down subset of
 Python (no imports, no private names, no `open` or `exec`), they can only read and write files inside one folder, and a
 script from an assistant or from a project you open is checked in full before it runs and refused whole if it breaks
-the rules. The assistant is also limited to `meshmaster session` commands and the pictures MeshMaster draws for it, and
+the rules. The assistant is also limited to `meshmaster session` commands, the pictures MeshMaster draws for it and the files you attach, and
 the live-session connection listens only on your own computer and needs a secret token.
 
 A script that runs longer than 30 seconds is stopped and changes nothing (the `script_time_limit` setting; 0 turns it
@@ -246,7 +246,8 @@ runs to its end first), and a script can still use up your computer's memory.
 - AI assistants can be wrong or be misled by text in the files they read. Treat what they produce as untrusted until you
   have looked at it.
 - Requests in the Assistant panel are sent to Anthropic, along with descriptions and pictures of your model. If you mark
-  up the view, the picture sent is the view as you see it, including any photo showing in it.
+  up the view, the picture sent is the view as you see it, including any photo showing in it. Files you attach
+  are sent too.
 
 If you find a way around the restrictions, please report it at https://github.com/lwanger/meshmaster/issues.
 
