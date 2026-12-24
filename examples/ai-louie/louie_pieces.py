@@ -1,4 +1,4 @@
-# Step 2 of 2: from the overlapping parts, make one solid piece and a set of color pieces that fit together.
+# Step 3 of 3: from the overlapping parts, make one solid piece and a set of color pieces that fit together.
 names = ["Louie " + n for n in ("coat", "collar", "eyes", "tongue", "pupils", "glints")]
 coat, collar, eyes, tongue, pupils, glints = names
 # In one color the pupils are hollows, so the eyes still show without paint.
@@ -21,3 +21,5 @@ cut_away(eyes, [pupils, glints])
 cut_away(pupils, [glints])
 for m in project.describe()["models"]:
     print(m["name"], m["size"], m["closed"], m["volume"])
+project.export_stl("louie.stl", on="Louie one piece")
+project.set_appearance("Louie one piece", visible=False)     # so the colored pieces show

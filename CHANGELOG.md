@@ -4,6 +4,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Changed
+- The [cartoon dog example](docs/ai_example_louie.md) now shows only the latest Louie, made with Claude Opus 5.6, in place of the first version and its addendum. Its scripts are split in three, so they finish inside the 30 second limit again: since spheres got rounder in 0.4.4 the old ones did not.
+
 ## [0.5.0] - 2026-12-23
 
 ### Changed
