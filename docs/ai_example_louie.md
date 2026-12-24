@@ -19,7 +19,7 @@ All files are in [examples/ai-louie](../examples/ai-louie).
 Louie sits with his mouth open and his tongue out. He is about 66 x 57 x 78 mm, and there are two versions of him:
 
 - **In color** (left and middle): the coat, collar, eyes, pupils, eye highlights and tongue are separate pieces that fit together.
-- **In one color** (right): a single solid piece. The pupils are hollowed out so the eyes still show without paint.
+- **In one color** (right): a single solid piece. The pupils are shallow dents with a raised highlight, so the eyes still show without paint.
 
 The files:
 
@@ -32,7 +32,7 @@ The files:
 - **Built him from stretched spheres.** A small helper in the script makes each one, tilts it and puts it in place. The collar, its ring and the tail use a torus, and the tag is a box and four cylinders.
 - **Colored each part as it was made,** with `project.set_appearance(model, color=...)`.
 - **Made him printable.** His underside is cut flat so he stands without a base, and the pieces for each color are cut to fit each other exactly.
-- **Looked, and fixed what it saw.** From below, the tail turned out not to touch the body, so it was moved in and given a root. In one color the eyes were blank bumps, so the pupils became hollows.
+- **Looked, and fixed what it saw.** From below, the tail turned out not to touch the body, so it was moved in and given a root. In one color the eyes were blank bumps, so the pupils became hollows. Those looked like empty sockets, so when Lendray asked, they were filled in to dents 0.8 mm deep.
 
 ## Printing him
 
