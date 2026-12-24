@@ -72,7 +72,8 @@ def shell_path(path):
 def brief(pictures, launcher=None, scripts=None):
     """The system prompt added to Claude Code for a request. pictures is the folder it may draw pictures in;
     launcher is the `meshmaster` script to fall back on when the shell cannot find the command by name."""
-    text = HEADER.format(pictures=pictures, asking=ASKING)
+    # Forward slashes: the shell it types into eats backslashes.
+    text = HEADER.format(pictures=Path(pictures).as_posix(), asking=ASKING)
     if launcher:
         text += (f"If the shell says `meshmaster: command not found`, start the same commands with the full path "
                  f"instead: `{shell_path(launcher)} session --session window describe`. Do not search for the "
@@ -162,6 +163,7 @@ class Event:
     tokens: int = 0      # for "done"/"failed" from the API: input plus output tokens used
     ref: str = ""        # which tool call this is (or, for "saw", which one it answers)
     content: str = ""    # for "write": the text of the file
+    kept: bool = False   # for "failed": the conversation still holds the request and what came with it
 
 
 def _command_text(tool_input):
@@ -198,7 +200,8 @@ def parse_line(line):
         failed = data.get("is_error") or data.get("subtype", "success") != "success"
         return [Event("failed" if failed else "done", data.get("result") or data.get("subtype", ""),
                       data.get("session_id", ""), float(data.get("total_cost_usd") or 0),
-                      float(data.get("duration_ms") or 0) / 1000, int(data.get("num_turns") or 0))]
+                      float(data.get("duration_ms") or 0) / 1000, int(data.get("num_turns") or 0),
+                      kept=str(data.get("subtype", "")).startswith("error_max"))]  # it reached a limit
     return []
 
 

@@ -30,6 +30,8 @@ Ask for the next change in the same box, in plain words: "Make the hole twice as
 
 If something is selected in the window, the assistant is told, so "make this taller" works.
 
+To have something made from photos, press **Attach...** (or drop the photos on the panel, or paste a picture), then say what you want: "Make a cartoon figure of this dog, about 60 mm tall." More in [Attaching photos and files](../ai.md#attaching-photos-and-files).
+
 ## 4. Undo, stop and start again
 
 - **Undo that** takes back everything the last request did, however many steps it took. Ctrl+Z also works, one step at a time.
