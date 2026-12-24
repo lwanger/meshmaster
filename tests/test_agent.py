@@ -22,7 +22,7 @@ def test_the_command_stays_short_so_a_long_request_and_the_skill_never_hit_a_len
 
 def test_the_brief_says_which_session_and_carries_the_skill(tmp_path):
     text = agent.brief(tmp_path)
-    assert "--session window" in text and str(tmp_path) in text
+    assert "--session window" in text and tmp_path.as_posix() in text
     assert "Working with MeshMaster" in text and "name: meshmaster" not in text
 
 
