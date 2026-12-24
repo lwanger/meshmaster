@@ -82,6 +82,7 @@ class MainWindow(QMainWindow):
         side_layout.addWidget(self.facts_card)
 
         self.viewport = Viewport()
+        self.model_list.mark_layer = self.viewport.marks
         self.viewport.setAcceptDrops(False)  # dropped files reach the window, not the view's own loader
         self.setAcceptDrops(True)
         self.tool_rail = ToolRail()
@@ -230,9 +231,14 @@ class MainWindow(QMainWindow):
 
     def _marks_changed(self):
         layer = self.viewport.marks
-        self.markup_action.setChecked(layer.on)
-        self.markup_action.setEnabled(layer.available)
         self._status_label.setText(self._status_hint())
+        self.model_list.refresh_marks()
+
+    def _set_mark_up(self, checked):
+        """Tools > Mark up: show the button and start drawing, or put the button and the marks away."""
+        settings.update(mark_up=checked)
+        self.viewport.marks.set_enabled(checked)
+        self.viewport.marks.set_on(checked)
 
     def eventFilter(self, watched, event):
         if watched is self.viewport and event.type() == QEvent.Resize:
@@ -431,9 +437,10 @@ class MainWindow(QMainWindow):
         self.single_triangle_action.toggled.connect(
             lambda checked: settings.update(single_triangle_picking=checked))
         tools.addAction(self.single_triangle_action)
-        self.markup_action = QAction("Mark up the view", self, shortcut="Ctrl+Shift+M", checkable=True)
-        self.markup_action.setToolTip("Draw on the view to show the assistant what you mean. Marks are not models.")
-        self.markup_action.triggered.connect(self.viewport.marks.set_on)
+        self.markup_action = QAction("Mark up", self, shortcut="Ctrl+Shift+M", checkable=True)
+        self.markup_action.setToolTip("Draw on the view to show the assistant what you mean. Shows the Mark up button.")
+        self.markup_action.setChecked(settings.get().mark_up)
+        self.markup_action.toggled.connect(self._set_mark_up)
         self.viewport.marks.changed.connect(self._marks_changed)
         tools.addAction(self.markup_action)
         self.addAction(self.markup_action)
@@ -1189,13 +1196,19 @@ class MainWindow(QMainWindow):
         self.project.select([model])
         self.refresh()
 
-    def export_selection_to(self, path, binary=True, unit=None):
-        self.project.export_stl(path, binary=binary, unit=unit)
+    def export_selection_to(self, path, binary=True, unit=None, file_type="stl", together=True):
+        if file_type == "3mf":
+            self.project.export_3mf(path, together=together)
+        elif file_type == "glb":
+            self.project.export_glb(path)
+        else:
+            self.project.export_stl(path, binary=binary, unit=unit)
 
     STL_UNITS = ["millimeter", "centimeter", "inch"]  # millimeter first: STL carries no unit and programs usually read the numbers as millimeters
 
-    def export_each_to(self, folder, keep_groups=True, binary=True, unit=None):
-        self.project.export_selection_separately(folder, binary=binary, keep_groups=keep_groups, unit=unit)
+    def export_each_to(self, folder, keep_groups=True, binary=True, unit=None, file_type="stl", together=True):
+        self.project.export_selection_separately(folder, binary=binary, keep_groups=keep_groups, unit=unit,
+                                                 file_type=file_type, together=together)
 
     def set_project_unit(self, unit):
         """Change the project unit; the models are rescaled to keep their size."""
@@ -1321,6 +1334,9 @@ class MainWindow(QMainWindow):
         return group is not None and {id(m) for m in self.project.selection} == {id(m) for m in group.members}
 
     def _delete(self):
+        if self.viewport.marks.selected:  # never at the same time as models (see _refresh)
+            self.viewport.marks.remove(self.viewport.marks.selected)
+            return
         if not self.project.selection and not self.project.plane_selection:
             return
         if self._selection_is_active_group() and not self.project.plane_selection:
@@ -1516,6 +1532,8 @@ class MainWindow(QMainWindow):
             # Rebuild the base picker first, so it never points at a model from before an undo.
             self.boolean_panel.update_enabled()
             base, kept, cut = self.boolean_panel.subtract_roles()
+            if self.project.selection or self.project.plane_selection:
+                self.viewport.marks.select([])  # so that Delete means what was chosen last
             self.model_list.refresh(base=base, cut=cut)
             self.transform_panel.update_enabled()
             self.split_panel.update_enabled()
@@ -1638,8 +1656,8 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def open_color_dialog(self):
-        """Ask for a color and opacity for the selected models, and set them on OK. Display only: no undo step,
-        and no export carries them."""
+        """Ask for a color and opacity for the selected models, and set them on OK. 3MF exports carry the color,
+        GLB exports both."""
         models = list(self.project.selection)
         if not models:
             return

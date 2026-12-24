@@ -9,7 +9,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from meshmaster import __version__
+from meshmaster import __version__, settings
 
 
 def demo_project():
@@ -39,7 +39,7 @@ def build_parser():
     parser.add_argument("--run-stored", metavar="NAME", action="append",
                         help="run a script stored in the opened project, by name")
     parser.add_argument("--save", metavar="FILE", action="append",
-                        help="after the scripts, write the project (.meshmaster) or all its models (.stl); repeat "
+                        help="after the scripts, write the project (.meshmaster) or all its models (.stl, .3mf or .glb); repeat "
                              "to write several")
     parser.add_argument("--render", metavar="FILE.png",
                         help="after the scripts, write a picture of the project (.png is added if missing; see --view and --size)")
@@ -62,8 +62,8 @@ def parse_args(argv):
     parser = build_parser()
     args = parser.parse_args(argv)
     for name in args.save or []:
-        if not name.lower().endswith((".meshmaster", ".stl")):
-            parser.error(f"--save writes .meshmaster or .stl files, so {name} needs one of those endings")
+        if not name.lower().endswith((".meshmaster", *settings.SAVE_EXPORTS)):
+            parser.error(f"--save writes {settings.SAVE_KINDS} files, so {name} needs one of those endings")
     if args.render and not Path(args.render).suffix:
         args.render += ".png"  # a name with no ending gets one
     if args.render and not args.render.lower().endswith(".png"):

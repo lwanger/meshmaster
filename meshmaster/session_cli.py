@@ -40,7 +40,7 @@ def build_parser():
     marks = commands.add_parser("marks", help="what the person has drawn on the window's view to show what they mean: "
                                               "prints JSON and writes the pictures into a folder")
     marks.add_argument("folder", help="where to write the pictures (PNG)")
-    for name, text in (("open", "open a .meshmaster project"), ("save", "write a .meshmaster or .stl file")):
+    for name, text in (("open", "open a .meshmaster project"), ("save", "write a .meshmaster, .stl, .3mf or .glb file")):
         sub = commands.add_parser(name, help=text)
         sub.add_argument("path")
         if name == "open":

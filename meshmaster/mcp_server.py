@@ -26,7 +26,7 @@ project's folder. A failed run_script changes nothing and names the line. Each r
 If the project is open in the person's window they see every change, so say what you are about to do, and never
 discard their unsaved work. Boolean operations replace their inputs: use the model they return.
 The person can draw on the view to show what they mean: look_at_marks gives you what they drew.
-Save with save_project (.meshmaster or .stl); never overwrite the person's original file."""
+Save with save_project (.meshmaster, .stl, or with colors .3mf to print and .glb to view); never overwrite the person's original file."""
 
 
 class Target:
@@ -168,7 +168,7 @@ def build_server(target):
 
     @server.tool()
     def save_project(path: str) -> str:
-        """Write the project to a .meshmaster file or all models as one .stl file."""
+        """Write the project to a .meshmaster file or all models as one .stl, .3mf or .glb file, by its ending. 3MF and GLB keep the colors."""
         target.send("save", path=path)
         return f"Saved {path}."
 

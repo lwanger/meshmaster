@@ -179,6 +179,7 @@ class AgentPanel(QWidget):
         waiting = len(self._layer.unsent())
         self.markup_button.setChecked(self._layer.on)
         self.markup_button.setEnabled(self._layer.available)
+        self.markup_button.setVisible(self._layer.enabled)
         if waiting and self.marks_box.isHidden():
             self.marks_box.setChecked(True)  # new marks are sent unless the person says not to
         self.marks_box.setText(f"Send my {marks.count(waiting)}")

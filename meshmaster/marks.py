@@ -17,7 +17,7 @@ POINTS_GIVEN = 6  # how many points on a model's surface the assistant is given 
 
 EXPLAINED = """\
 The person drew on the 3D view to show what they mean. Each mark has a number, which is next to it in the marked
-picture. Its "note" is their own words. "models" are the models under the mark, the ones in front first; "in_front"
+picture. Its "note" is their own words, and "color" the ink they drew it in. "models" are the models under the mark, the ones in front first; "in_front"
 false means the model is behind another one there, so it is probably not the one meant. "points" are places on that
 model's surface under the mark, in project coordinates and units, the one nearest the middle of the mark first; for
 an arrow it is the place its tip points at. Work on the part the marks show and leave the rest as it is. After a
@@ -33,6 +33,9 @@ class Mark:
     view: object = None
     note: str = ""
     sent: bool = False  # it went to the assistant with a request already
+    number: int = 0  # what it is called; it keeps this when others are deleted
+    color: str = ""  # its own ink, #rrggbb; empty means the usual one
+    hidden: bool = False  # its eye in the list is closed: not drawn and not sent
 
     @property
     def big_enough(self):
@@ -173,7 +176,8 @@ def to_pixels(points, width, height):
 
 
 def draw_on(picture, numbered, color):
-    """A copy of a picture (a PIL image of the view) with the marks, [(number, mark)], drawn on it."""
+    """A copy of a picture (a PIL image of the view) with the marks, [(number, mark)], drawn on it. color: the ink
+    of a mark that has none of its own."""
     from PIL import ImageDraw, ImageFont
 
     picture = picture.convert("RGB")
@@ -183,7 +187,7 @@ def draw_on(picture, numbered, color):
     font = ImageFont.load_default(size=max(12, round(height / 38)))
     for number, mark in numbered:
         lines = [[tuple(p) for p in to_pixels(line, width, height)] for line in strokes(mark)]
-        for ink, extra in (("white", 2), (color, 0)):
+        for ink, extra in (("white", 2), (mark.color or color, 0)):
             for line in lines:
                 drawing.line(line, fill=ink, width=thick + extra, joint="curve")
     for number, mark in numbered:  # last, so no line crosses the words
@@ -194,8 +198,8 @@ def draw_on(picture, numbered, color):
         shift_y = max(0, 4 - top) + min(0, height - 4 - bottom)
         x, y = x + shift_x, y + shift_y
         box = drawing.textbbox((x, y), text, font=font, anchor="ls")
-        drawing.rectangle((box[0] - 3, box[1] - 3, box[2] + 3, box[3] + 3), fill="white", outline=color)
-        drawing.text((x, y), text, font=font, fill=color, anchor="ls")
+        drawing.rectangle((box[0] - 3, box[1] - 3, box[2] + 3, box[3] + 3), fill="white", outline=mark.color or color)
+        drawing.text((x, y), text, font=font, fill=mark.color or color, anchor="ls")
     return picture
 
 
