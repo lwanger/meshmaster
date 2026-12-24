@@ -15,6 +15,7 @@ EXPORT_FORMATS = (("binary", "STL, for one-color printing"), ("3mf", "3MF, for c
 # What `--save` and an assistant can write besides a project, by the file's ending: the Project call that writes it.
 SAVE_EXPORTS = {".stl": "export_stl", ".3mf": "export_3mf", ".glb": "export_glb"}
 SAVE_KINDS = ".meshmaster, .stl, .3mf or .glb"
+VERSION = 2  # written in the file, so load knows which defaults it was saved under
 
 
 @dataclass
@@ -50,7 +51,7 @@ class Settings:
     assistant_notice_accepted: bool = False  # the person has read that requests go to Anthropic
     assistant_photo_accepted: bool = False  # ... and that a photo in a marked-up view goes with it
     mark_color: str = ""                    # the ink new marks are drawn in, #rrggbb; empty means the usual one
-    script_time_limit: float = 30.0         # seconds a script may run before it is stopped; 0 means no limit
+    script_time_limit: float = 60.0         # seconds a script may run before it is stopped; 0 means no limit
 
 
 # Keys that may only hold one of a few words.
@@ -113,6 +114,9 @@ def load(path=None):
         return result
     if not isinstance(data, dict):
         return result
+    if "version" not in data and data.get("script_time_limit") == 30:
+        # Every setting is saved, changed or not, so this is most likely the old default and not a choice.
+        del data["script_time_limit"]
     for field in fields(Settings):
         if field.name in data:
             value = _good(field.name, getattr(result, field.name), data[field.name])
@@ -126,7 +130,8 @@ def save(settings, path=None):
     over it, so a crash never leaves half a file."""
     path = Path(path) if path is not None else default_path()
     path.parent.mkdir(parents=True, exist_ok=True)
-    text = json.dumps({f.name: getattr(settings, f.name) for f in fields(Settings)}, indent=2, sort_keys=True)
+    data = {f.name: getattr(settings, f.name) for f in fields(Settings)}
+    text = json.dumps(data | {"version": VERSION}, indent=2, sort_keys=True)
     handle, temporary = tempfile.mkstemp(dir=path.parent, prefix=path.name + ".", suffix=".tmp")
     try:
         with os.fdopen(handle, "w", encoding="utf-8") as stream:

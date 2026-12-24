@@ -4,6 +4,12 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Changed
+- A script may run for 60 seconds before it is stopped, up from 30, so an assistant's joins time out less often. If your settings still had the old 30, they get the new limit; another number you chose is kept. Change it in **Edit > Preferences > Scripts**.
+
+### Fixed
+- Rounding edges is much faster. Rounding all the edges of a box took 4 to 13 seconds and now takes about one, so an assistant's script that rounds several parts and joins them no longer runs out of time. Chamfers, splits and pushes on models with curved faces gain too.
+
 ## [0.5.1] - 2026-12-24
 
 ### Added

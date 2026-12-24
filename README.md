@@ -234,7 +234,7 @@ script from an assistant or from a project you open is checked in full before it
 the rules. The assistant is also limited to `meshmaster session` commands, the pictures MeshMaster draws for it and the files you attach, and
 the live-session connection listens only on your own computer and needs a secret token.
 
-A script that runs longer than 30 seconds is stopped and changes nothing (the `script_time_limit` setting; 0 turns it
+A script that runs longer than 60 seconds is stopped and changes nothing (the `script_time_limit` setting; 0 turns it
 off), and calls that would make an enormous amount, such as an array of thousands of copies, are refused.
 
 **These measures are not bulletproof.** They stop ordinary mistakes and casual misuse, but they have not been proven

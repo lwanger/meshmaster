@@ -34,7 +34,7 @@ class ScriptRejected(ValueError):
 class Limits:
     """What one script run may use. seconds is how long it may run (0: no limit); copies is the most models an
     array may make; text is the most characters add_text takes."""
-    seconds: float = 30.0
+    seconds: float = 60.0
     copies: int = 2000
     text: int = 1000
 
