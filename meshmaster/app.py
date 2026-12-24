@@ -1168,13 +1168,19 @@ class MainWindow(QMainWindow):
         self.project.select([model])
         self.refresh()
 
-    def export_selection_to(self, path, binary=True, unit=None):
-        self.project.export_stl(path, binary=binary, unit=unit)
+    def export_selection_to(self, path, binary=True, unit=None, file_type="stl", together=True):
+        if file_type == "3mf":
+            self.project.export_3mf(path, together=together)
+        elif file_type == "glb":
+            self.project.export_glb(path)
+        else:
+            self.project.export_stl(path, binary=binary, unit=unit)
 
     STL_UNITS = ["millimeter", "centimeter", "inch"]  # millimeter first: STL carries no unit and programs usually read the numbers as millimeters
 
-    def export_each_to(self, folder, keep_groups=True, binary=True, unit=None):
-        self.project.export_selection_separately(folder, binary=binary, keep_groups=keep_groups, unit=unit)
+    def export_each_to(self, folder, keep_groups=True, binary=True, unit=None, file_type="stl", together=True):
+        self.project.export_selection_separately(folder, binary=binary, keep_groups=keep_groups, unit=unit,
+                                                 file_type=file_type, together=together)
 
     def set_project_unit(self, unit):
         """Change the project unit; the models are rescaled to keep their size."""
@@ -1615,8 +1621,8 @@ class MainWindow(QMainWindow):
         self.refresh()
 
     def open_color_dialog(self):
-        """Ask for a color and opacity for the selected models, and set them on OK. Display only: no undo step,
-        and no export carries them."""
+        """Ask for a color and opacity for the selected models, and set them on OK. 3MF exports carry the color,
+        GLB exports both."""
         models = list(self.project.selection)
         if not models:
             return

@@ -2,6 +2,7 @@
 import sys
 from pathlib import Path
 
+from meshmaster import settings
 from meshmaster.project import Project, error_line
 from meshmaster.sandbox import ScriptRejected, use_settings
 
@@ -51,17 +52,17 @@ def run_files(paths, project=None, stored=()):
 
 
 def save(project, path):
-    """Write the project (.meshmaster) or all its models as one STL (.stl), by the file's extension."""
+    """Write the project (.meshmaster) or all its models as one file (.stl, .3mf or .glb), by the file's extension."""
     suffix = Path(path).suffix.lower()
     if suffix == ".meshmaster":
         project.save(path)
-    elif suffix == ".stl":
+    elif suffix in settings.SAVE_EXPORTS:
         if not project.models:
             raise ScriptFailed(f"{path}: there is nothing to save, the project has no models.")
         project.select(list(project.models))
-        project.export_stl(path)
+        getattr(project, settings.SAVE_EXPORTS[suffix])(path)
     else:
-        raise ScriptFailed(f"{path}: --save writes .meshmaster or .stl files.")
+        raise ScriptFailed(f"{path}: --save writes {settings.SAVE_KINDS} files.")
 
 
 def render(project, args):

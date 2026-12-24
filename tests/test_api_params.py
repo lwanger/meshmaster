@@ -24,7 +24,7 @@ def test_split_takes_on_not_models():
 
 @pytest.mark.parametrize("name", ["translate", "rotate", "scale", "move_to", "resize_to", "center_on_origin",
                                   "lay_flat", "transform_by", "array", "array_around", "mirror", "boolean",
-                                  "export_stl", "split"])
+                                  "export_stl", "export_3mf", "export_glb", "split"])
 def test_every_call_that_acts_on_the_selection_takes_on(name):
     assert "on" in inspect.signature(getattr(Project, name)).parameters
 

@@ -2,16 +2,20 @@
 from pathlib import Path
 
 import numpy as np
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QHBoxLayout, QLabel,
     QLineEdit, QMessageBox, QPushButton, QRadioButton, QVBoxLayout, QWidget,
 )
 
-from meshmaster import settings
+from meshmaster import color_files, colors, settings
 from meshmaster.project import UNIT_TO_CM
 from meshmaster.status import UNIT_NAMES, UNIT_SHORT, estimate_stl_bytes
 
 PREVIEW_FILES = 3  # file names listed before "and N more"
+PREVIEW_COLORS = 6  # colors listed before "and N more"
+FILE_TYPES = {"binary": "stl", "text": "stl", "3mf": "3mf", "glb": "glb"}  # export format -> the file's ending
+ENDINGS = tuple(f".{t}" for t in dict.fromkeys(FILE_TYPES.values()))
 
 
 def format_number(value, decimals):
@@ -60,9 +64,13 @@ class ExportDialog(QDialog):
         self.keep_groups_check.setChecked(True)
 
         self.format_combo = QComboBox()
-        self.format_combo.addItem("STL, binary", "binary")
-        self.format_combo.addItem("STL, text", "text")
-        self.format_combo.setCurrentIndex(1 if current.export_format == "text" else 0)
+        for value, label in settings.EXPORT_FORMATS:
+            self.format_combo.addItem(label, value)
+        self.format_combo.setCurrentIndex(max(0, self.format_combo.findData(current.export_format)))
+        self.together_check = QCheckBox("Keep the parts together as one object")
+        self.together_check.setToolTip("Each group becomes one object, and the models in no group one more.\n"
+                                       "Off: each model can be moved by itself on the print bed.")
+        self.together_check.setChecked(True)
 
         self.unit_combo = QComboBox()
         project_unit = self.project.unit
@@ -81,6 +89,9 @@ class ExportDialog(QDialog):
         self.destination_label = QLabel()
 
         self.files_label = QLabel()
+        self.colors_label = QLabel()
+        self.colors_label.setTextFormat(Qt.RichText)
+        self.colors_label.setWordWrap(True)
         self.reading_label = QLabel()
         self.reading_label.setWordWrap(True)
 
@@ -94,20 +105,22 @@ class ExportDialog(QDialog):
         layout.addWidget(self.each_file_radio)
         layout.addWidget(self.count_label)
         layout.addWidget(self.keep_groups_check)
-        form = QFormLayout()
+        self.form = form = QFormLayout()
         form.addRow("Format", self.format_combo)
+        form.addRow("", self.together_check)
         form.addRow("Write sizes in", self.unit_combo)
         form.addRow(self.destination_label, self.file_row)
         form.addRow("", self.folder_row)
         layout.addLayout(form)
         layout.addWidget(QLabel("<b>Preview</b>"))
         layout.addWidget(self.files_label)
+        layout.addWidget(self.colors_label)
         layout.addWidget(self.reading_label)
         layout.addWidget(self.buttons)
 
         self.one_file_radio.toggled.connect(self._refresh)
         self.keep_groups_check.toggled.connect(self._refresh)
-        self.format_combo.currentIndexChanged.connect(self._refresh)
+        self.format_combo.currentIndexChanged.connect(self._format_changed)
         self.unit_combo.currentIndexChanged.connect(self._refresh)
         self.file_edit.textChanged.connect(self._refresh)
         self.folder_edit.textChanged.connect(self._refresh)
@@ -134,7 +147,25 @@ class ExportDialog(QDialog):
 
     @property
     def binary(self):
-        return self.format_combo.currentData() == "binary"
+        return self.format_combo.currentData() != "text"
+
+    @property
+    def file_type(self):
+        """"stl", "3mf" or "glb"."""
+        return FILE_TYPES[self.format_combo.currentData()]
+
+    @property
+    def together(self):
+        return self.together_check.isChecked()
+
+    def _with_ending(self, name):
+        """The name with the chosen format's ending, in place of another format's."""
+        ending = "." + self.file_type
+        if name.lower().endswith(ending):
+            return name
+        if name.lower().endswith(ENDINGS):
+            name = name[:-4]
+        return name + ending
 
     @property
     def unit(self):
@@ -145,7 +176,7 @@ class ExportDialog(QDialog):
         return self.keep_groups_check.isChecked()
 
     def _items(self):
-        """(file name without .stl, models) for what would be written; one item when exporting one file."""
+        """(file name without its ending, models) for what would be written; one item when exporting one file."""
         if self.each:
             return self.project.export_files(self.keep_groups)
         models = list(self.project.selection)
@@ -160,7 +191,7 @@ class ExportDialog(QDialog):
         return f"{files[0][0]} and {len(files) - 1} more"
 
     def _default_file_path(self):
-        return str(Path(self._folder or Path.home()) / (self._default_stem() + ".stl"))
+        return str(Path(self._folder or Path.home()) / f"{self._default_stem()}.{self.file_type}")
 
     def counts_text(self):
         selection = list(self.project.selection)
@@ -186,12 +217,36 @@ class ExportDialog(QDialog):
     def file_names(self):
         """The names that will be written, in order."""
         if self.each:
-            return [f"{stem}.stl" for stem, _ in self._items()]
-        name = Path(self.file_edit.text().strip()).name or self._default_stem() + ".stl"
-        return [name if name.lower().endswith(".stl") else name + ".stl"]
+            return [f"{stem}.{self.file_type}" for stem, _ in self._items()]
+        name = Path(self.file_edit.text().strip()).name or self._default_stem()
+        return [self._with_ending(name)]
+
+    def colors_text(self):
+        """The colors of the selected models, as rich text: a swatch and a name for each."""
+        names = {rgb: name for name, rgb in colors.BASIC}
+        found = {}  # what to say -> its color
+        for model in self.project.selection:
+            rgb = color_files.color_of(model)
+            found.setdefault(names.get(rgb, colors.hex_of(rgb)) if model.color else "light gray (no color set)", rgb)
+        shown = [f'<span style="background-color: {colors.hex_of(rgb)};">&nbsp;&nbsp;&nbsp;&nbsp;</span>&nbsp;'
+                 + name.replace(" ", "&nbsp;") for name, rgb in list(found.items())[:PREVIEW_COLORS]]
+        if len(found) > PREVIEW_COLORS:
+            shown.append(f"and {len(found) - PREVIEW_COLORS} more")
+        return f"{len(found)} color{'' if len(found) == 1 else 's'}: " + "&nbsp; ".join(shown)
+
+    def _color_count(self):
+        """How many colors the selected models have been given."""
+        return len({tuple(m.color) for m in self.project.selection if m.color})
+
+    def _format_changed(self):
+        if self.file_edit.text().strip():
+            self.file_edit.setText(self._with_ending(self.file_edit.text().strip()))
+        self._refresh()
 
     def _refresh(self):
-        each = self.each
+        each, stl = self.each, self.file_type == "stl"
+        self.form.setRowVisible(self.together_check, self.file_type == "3mf")
+        self.form.setRowVisible(self.unit_combo, stl)
         self.keep_groups_check.setEnabled(each)
         self.file_row.setVisible(not each)
         self.folder_row.setVisible(each)
@@ -205,24 +260,38 @@ class ExportDialog(QDialog):
         lines = []
         for name, (_, models) in list(zip(names, items))[:PREVIEW_FILES]:
             triangles = sum(len(m.mesh.triangles) for m in models)
-            lines.append(f"{name}   about {format_bytes(estimate_stl_bytes(triangles, self.binary))}")
+            size = f"   about {format_bytes(estimate_stl_bytes(triangles, self.binary))}" if stl else ""
+            lines.append(name + size)
         if len(items) > PREVIEW_FILES:
             lines.append(f"and {len(items) - PREVIEW_FILES} more")
         self.files_label.setText("\n".join(lines))
-        if items:
-            vertices = np.vstack([m.mesh.vertices for m in items[0][1]])
-            extent = _extent(vertices) * UNIT_TO_CM[self.project.unit] / UNIT_TO_CM[self.unit]
-            self.reading_label.setText(f"Another program that reads millimeters will see {names[0]} as "
-                                       f"{format_size(extent, 'millimeter')}.")
+        given = self._color_count()
+        if stl:
+            self.colors_label.setText("STL has no color. Choose 3MF to keep the "
+                                      + ("color." if given == 1 else f"{given} colors."))
         else:
+            self.colors_label.setText(self.colors_text())
+        self.colors_label.setVisible(bool(items) and (not stl or given > 0))
+        if not items:
             self.reading_label.setText("")
+        elif self.file_type == "glb":
+            self.reading_label.setText("See-through models stay see-through. Not meant for printing.")
+        else:
+            vertices = np.vstack([m.mesh.vertices for m in items[0][1]])
+            extent = _extent(vertices) * UNIT_TO_CM[self.project.unit] / UNIT_TO_CM["millimeter" if self.file_type == "3mf" else self.unit]
+            size = format_size(extent, "millimeter")
+            self.reading_label.setText(f"{names[0]} opens at {size}. A 3MF file says its own unit."
+                                       if self.file_type == "3mf" else
+                                       f"Another program that reads millimeters will see {names[0]} as "
+                                       f"{size}.")
 
     # Browsing -------------------------------------------------------------------------------------------
 
     def browse_for_file(self):
-        path, _ = QFileDialog.getSaveFileName(self, "Export STL", self.file_edit.text(), "STL files (*.stl)")
+        path, _ = QFileDialog.getSaveFileName(self, f"Export {self.file_type.upper()}", self.file_edit.text(),
+                                              f"{self.file_type.upper()} files (*.{self.file_type})")
         if path:
-            self.file_edit.setText(path if path.lower().endswith(".stl") else path + ".stl")
+            self.file_edit.setText(self._with_ending(path))
 
     def browse_for_folder(self):
         folder = QFileDialog.getExistingDirectory(self, "Export to folder", self.folder_edit.text() or self._folder)
@@ -236,19 +305,20 @@ class ExportDialog(QDialog):
         if not destination or not self._items():
             return
         binary, unit = self.binary, self.unit
+        kind = {"file_type": self.file_type, "together": self.together}
         try:
             if self.each:
-                self.window_.export_each_to(destination, keep_groups=self.keep_groups, binary=binary, unit=unit)
+                self.window_.export_each_to(destination, keep_groups=self.keep_groups, binary=binary, unit=unit,
+                                            **kind)
                 folder = destination
             else:
-                if not destination.lower().endswith(".stl"):
-                    destination += ".stl"
-                self.window_.export_selection_to(destination, binary=binary, unit=unit)
+                destination = self._with_ending(destination)
+                self.window_.export_selection_to(destination, binary=binary, unit=unit, **kind)
                 folder = str(Path(destination).parent)
         except (ValueError, OSError) as error:
             QMessageBox.warning(self, "MeshMaster", str(error))
             return
-        settings.update(export_format="binary" if binary else "text", export_unit=unit,
+        settings.update(export_format=self.format_combo.currentData(), export_unit=unit,
                         last_export_folder=str(Path(folder).resolve()))
         super().accept()
 

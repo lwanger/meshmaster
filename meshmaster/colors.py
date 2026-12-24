@@ -1,6 +1,6 @@
 """Model display colors: reading a color as a person or a script writes it, and the named presets.
 
-A color is (red, green, blue), each a whole number from 0 to 255. Colors are display only: no export carries them."""
+A color is (red, green, blue), each a whole number from 0 to 255. 3MF and GLB exports carry the colors; STL cannot."""
 import re
 
 BASIC = (
