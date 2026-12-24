@@ -4,6 +4,12 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Changed
+- The assistant, through Claude Code, may save files only in its own scripts folder. Before, it could write anywhere in its temporary work folder.
+
+### Fixed
+- The assistant can save its scripts when MeshMaster was itself started from a Claude session. Claude Code refused before, which cost a step each time.
+
 ## [0.5.1] - 2026-12-24
 
 ### Added

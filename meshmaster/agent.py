@@ -142,9 +142,13 @@ def build_command(prefix, brief_file, pictures, session_id=None, model="", max_t
         command[at:at] = [f"Bash({shell_path(launcher)} session:*)"]
     if scripts:
         command[command.index("--tools") + 1] = "Bash,Read,Write"
-        # edits are accepted only inside the folders it may work in (the panel starts it in its own work folder)
         command.insert(command.index("--add-dir") + 2, str(scripts))
-        command += ["--permission-mode", "acceptEdits"]
+        # It may save files in this folder and no other. A rule says so ("//" starts a full path in one) and not the
+        # acceptEdits mode, which also covers the folder it is started in, and which Claude Code does not follow
+        # when MeshMaster itself was started from a Claude session.
+        at = command.index("--add-dir")
+        command[at:at] = [f"Edit(/{shell_path(scripts)}/**)"]
+        command += ["--permission-mode", "default"]
     if model:
         command += ["--model", model]
     if session_id:

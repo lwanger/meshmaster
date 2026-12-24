@@ -385,7 +385,7 @@ class AgentPanel(QWidget):
         process = QProcess(self)
         process.setProgram(command[0])
         process.setArguments(command[1:])
-        process.setWorkingDirectory(self._work.name)  # edits are accepted only here and in the scripts folder
+        process.setWorkingDirectory(self._work.name)
         environment = QProcessEnvironment.systemEnvironment()
         here = str(Path(sys.executable).parent)
         environment.insert("PATH", os.pathsep.join([str(self._shims), here, environment.value("PATH")]))
