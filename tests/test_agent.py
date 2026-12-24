@@ -130,7 +130,9 @@ def test_a_long_script_is_written_to_a_scripts_folder_and_run_from_there(tmp_pat
     scripts = tmp_path / "scripts"
     command = agent.build_command(["claude"], tmp_path / "b.md", tmp_path, scripts=scripts)
     assert command[command.index("--tools") + 1] == "Bash,Read,Write"
-    assert command[command.index("--permission-mode") + 1] == "acceptEdits"
+    allowed = command[command.index("--allowedTools") + 1:command.index("--add-dir")]
+    assert [rule for rule in allowed if rule.startswith(("Edit", "Write"))] == [f"Edit(/{agent.shell_path(scripts)}/**)"]
+    assert command[command.index("--permission-mode") + 1] == "default"  # whatever the person's own settings say
     assert str(scripts) in command[command.index("--add-dir") + 1:]
     text = agent.brief(tmp_path, scripts=scripts)
     assert f"{scripts.as_posix()}/step.py" in text and "heredoc" in text
