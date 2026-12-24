@@ -181,7 +181,7 @@ body = cut_away(body, [eyes])
 **Safety and files**
 - Always write a new file (`result.meshmaster`, `result.stl`). Never overwrite the user's own file.
 - Scripts run in a locked-down Python: no `import` (`math` is already there), no names or attributes starting with an underscore, no `open`/`exec`/`eval`/`getattr`, no classes. Files (`project.save`, `export_stl`, `export_3mf`, `export_glb`, `load_stl`, `add_photo`, `render`) only inside the folder the command was run from. A script that breaks these is refused whole, before anything runs, with the line. Do not try to get around it; do the job with the documented calls.
-- A script is stopped after 30 seconds (the person can change this in Preferences), even in the middle of a join, and then changes nothing. Joining dozens of overlapping models in one `boolean` can take minutes: join 5 to 10 at a time, in several scripts if needed, then join the results. Fewer `segments` on small round parts helps most.
+- A script is stopped after 60 seconds (30 in older versions; the person can change this in Preferences), even in the middle of a join, and then changes nothing. Joining dozens of overlapping models in one `boolean` can take minutes: join 5 to 10 at a time, in several scripts if needed, then join the results. Fewer `segments` on small round parts helps most. For lettering, let `add_text(..., on_face=face, operation="join")` do the join: joining separate lettering afterward with `boolean` takes several times as long.
 - Opening a project never runs its stored scripts.
 - The person's window may be running an older MeshMaster than this guide. If a call here does not exist there, say so and suggest a restart instead of working around it.
 

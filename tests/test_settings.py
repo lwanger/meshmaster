@@ -42,7 +42,7 @@ def test_the_defaults():
         "key_pan_pixels": 40, "key_zoom_factor": 0.9, "length_decimals": 2, "angle_decimals": 1, "theme": "light",
         "snap_move": 1.0, "snap_degrees": 15.0, "snap_scale": 0.1, "section_caps": True, "array_in_group": False,
         "assistant_backend": "claude_code", "assistant_command": "", "assistant_model": "haiku", "assistant_max_turns": 30, "assistant_budget_usd": 2.0, "assistant_max_tokens": 400_000,
-        "assistant_notice_accepted": False, "assistant_photo_accepted": False, "script_time_limit": 30.0,
+        "assistant_notice_accepted": False, "assistant_photo_accepted": False, "script_time_limit": 60.0,
     }
 
 
@@ -59,9 +59,19 @@ def test_saving_then_loading_gives_back_every_field(tmp_path):
     text = path.read_text()
     data = json.loads(text)
     assert list(data) == sorted(data)
-    assert set(data) == {f.name for f in fields(Settings)}
+    assert set(data) == {f.name for f in fields(Settings)} | {"version"}
     assert "\n  " in text  # indented, so a person can read it
     assert [p.name for p in path.parent.iterdir()] == ["settings.json"]  # no temporary file left
+
+
+def test_the_old_script_time_limit_gives_way_to_the_new_one(tmp_path):
+    path = tmp_path / "settings.json"
+    path.write_text('{"script_time_limit": 30.0, "theme": "dark"}')  # saved by an older version, which wrote every setting
+    assert settings.load(path) == Settings(theme="dark")
+    path.write_text('{"script_time_limit": 20.0}')  # a choice, not the old default
+    assert settings.load(path).script_time_limit == 20
+    settings.save(Settings(script_time_limit=30.0), path)  # chosen since then
+    assert settings.load(path).script_time_limit == 30
 
 
 def test_a_missing_file_gives_the_defaults(tmp_path):

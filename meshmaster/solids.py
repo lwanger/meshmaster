@@ -365,10 +365,26 @@ def face_ids(part, mesh):
     single = on_plane.sum(axis=1) == 1
     result[single] = on_plane[single].argmax(axis=1)
     curved = [i for i, f in enumerate(faces) if not f.is_planar]
-    for t in np.flatnonzero(~single):
+    unsure = np.flatnonzero(~single)
+    if len(unsure) == 0:
+        return result
+    # Measuring to a face is slow, and a box with rounded edges needs it for thousands of triangles against dozens of
+    # faces. No point of a face is nearer than the box around it, so the faces are tried nearest box first, and
+    # those whose box is farther than the best face so far are never measured. The answer is the same.
+    boxes = [f.bbox() for f in faces]
+    low = np.array([tuple(b.min) for b in boxes], dtype=float) - tolerance
+    high = np.array([tuple(b.max) for b in boxes], dtype=float) + tolerance
+    for t in unsure:
         candidates = np.flatnonzero(on_plane[t]).tolist() or curved or list(range(len(faces)))
         point = tuple(middles[t])
-        result[t] = min(candidates, key=lambda i: faces[i].distance_to(point))
+        outside = np.maximum(0.0, np.maximum(low[candidates] - point, point - high[candidates]))
+        at_least = np.sqrt((outside ** 2).sum(axis=1))
+        best = (np.inf, -1)
+        for k in np.argsort(at_least, kind="stable"):
+            if at_least[k] > best[0]:
+                break
+            best = min(best, (faces[candidates[k]].distance_to(point), candidates[k]))
+        result[t] = best[1]
     return result
 
 
