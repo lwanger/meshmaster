@@ -4,11 +4,14 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-26
+
 ### Changed
 - A script may run for 60 seconds before it is stopped, up from 30, so an assistant's joins time out less often. If your settings still had the old 30, they get the new limit; another number you chose is kept. Change it in **Edit > Preferences > Scripts**.
 - The assistant, through Claude Code, may save files only in its own scripts folder. Before, it could write anywhere in its temporary work folder.
 
 ### Fixed
+- A Boolean no longer loses a part without saying so. Where models came within a hair of each other, a join could leave a whole model out and a cut could delete the model it was cutting, and the result still counted as closed. Every result is now checked against the models that went in. A join that lost something is tried the other way round, and if no answer holds up you are told, and nothing is changed. The check adds about a quarter of a second to a join of detailed models.
 - Rounding edges is much faster. Rounding all the edges of a box took 4 to 13 seconds and now takes about one, so an assistant's script that rounds several parts and joins them no longer runs out of time. Chamfers, splits and pushes on models with curved faces gain too.
 - The assistant can save its scripts when MeshMaster was itself started from a Claude session. Claude Code refused before, which cost a step each time.
 
