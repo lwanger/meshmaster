@@ -4,6 +4,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Fixed
+- The hint for the handles (Move, Rotate, Scale, Reshape, and Push or pull) no longer runs under the Any, Models, Faces, Vertices and Planes buttons. When the view is too narrow for both, the hint sits below the buttons.
+
 ## [0.5.2] - 2026-12-26
 
 ### Changed

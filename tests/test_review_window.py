@@ -64,3 +64,26 @@ def test_canceling_the_close_leaves_a_running_boolean_alone(window, monkeypatch)
     monkeypatch.setattr(window, "_choose_unsaved", lambda: "discard")
     window.close()
     assert canceled == [1]
+
+
+@pytest.mark.parametrize("width", [500, 815, 950, 980, 1400])
+@pytest.mark.parametrize("tool", ["move", "rotate", "scale", "reshape", "push_pull"])
+def test_the_handles_hint_never_runs_under_the_pick_filter(make_window, tool, width):
+    window = make_window(Project.new())
+    window.show()
+    view = window.viewport
+    window.choose_tool(tool)
+    view.resize(width, 600)
+    QApplication.processEvents()
+    hint, buttons = view._mode_bar.geometry(), view._filter_bar.geometry()
+    assert view._mode_bar.isVisible()
+    assert not hint.intersects(buttons)
+    assert view.rect().contains(hint)
+
+
+def test_the_handles_hint_stays_in_the_corner_when_there_is_room(make_window):
+    window = make_window(Project.new())
+    window.show()
+    window.choose_tool("move")
+    window.viewport.resize(1400, 600)
+    assert window.viewport._mode_bar.y() == window.viewport._filter_bar.y()
