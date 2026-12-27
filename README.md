@@ -1,10 +1,14 @@
 # MeshMaster
 
-MeshMaster is a small desktop editor for STL meshes. Use it to make, combine, measure and clean up 3D models, then
-export them as STL files for printing or other tools, or in color as 3MF (to print) and GLB (to view).
+MeshMaster is a 3D modeling tool for working with mesh files. It is a desktop application to make, combine, 
+measure and clean up 3D models, then export them as STL files for printing or other tools, or in color as 
+3MF (to print) and GLB (for Blender or to view).
 
-MeshMaster can also be driven by AI. Type what you want ("add four wheels to the hollow box to make it a minecart")
-into the Assistant panel, or let an AI agent work on a project from outside the window. See [Working with AI](#working-with-ai).
+MeshMaster can also be driven by AI. either design a new part from text prompts or use it to make modifications to existing models. See the examples or try typing what you want ("add four wheels to the hollow box to make it a minecart") into the Assistant panel. Meshmaster can also be used by external AI harnesses such as Claude and
+OpenAI. See [Working with AI](#working-with-ai).
+
+Meshmaster can also be driven from Python scripts. And scripts can be imported to run within the Meshmaster 
+application.
 
 > **Security warning:** scripts are Python that runs on your computer, and so is whatever an AI writes for you. MeshMaster
 > restricts what scripts can do, but the restrictions are **not bulletproof**. Read [Security](#security) before running
@@ -20,17 +24,16 @@ Note: Claude code was used extensively for coding the project.
 
 - **Shapes and planes.** Add boxes, spheres, cylinders, cones and pyramids, or cutting planes across X, Y and Z or
   parallel to a face.
-- **Photos to work from.** Put a photo on a plane behind your model, see through it, lock it in place, and set its size by
-  clicking two points a known distance apart.
-- **Editing.** Move, rotate and scale models by dragging handles or typing exact values. Push or pull faces, chamfer
-  or fillet edges, and split a face along two points.
+- **Planes** Add plane for operations such as slicing and mirroring models. Photo decals can also be added to
+planes as visual references while modeling
+- **Editing.** Move, rotate and scale models by dragging handles or typing exact values.
+- **Combining.** Boolean union, difference and intersection of models; split models with a plane; mirror across a plane; make arrays of copies, linear or around an axis.
+- **Modify Models** Push or pull faces, chamfer or fillet edges, and split a face along two points.
 - **Reshaping.** Bend, taper or twist models by dragging an end, with a live preview.
-- **Combining.** Boolean union, difference and intersection of models; split models with a plane; mirror across a
-  plane; make arrays of copies, linear or around an axis.
 - **Text.** Add lettering to a face, raised or cut in, in one of the bundled fonts or any font file.
 - **Groups.** Group models, move them together, and ungroup them.
 - **Measuring.** Measure the distance between two faces or planes, and check whether a model is watertight.
-- **Reducing.** Cut a mesh down to fewer triangles for lighter files.
+- **Reducing** Cut a mesh down to fewer triangles for lighter files (decimate polygon count).
 - **Scripts.** Write Python that makes the same changes the window does. See [Scripting](#scripting) below.
 - **AI assistant.** Ask for changes in plain words in a panel in the window, drive a project from Claude Code, or connect a
   chat app through an MCP server. See [Working with AI](#working-with-ai).
