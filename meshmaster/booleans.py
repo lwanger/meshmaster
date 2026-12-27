@@ -14,6 +14,8 @@ from functools import reduce
 import numpy as np
 from smlibpy import KernelError, Mesh, ModelingError
 
+from .boolean_check import apart, kept
+
 _ANGLE = 10.0  # degrees between neighboring triangles on a curved face when an exact solid is meshed
 
 CLEAN_FAILURE = ("These models could not be combined cleanly, often because their surfaces almost touch. "
@@ -42,13 +44,41 @@ def combine(operation, base, cutters):
 
 def _on_meshes(operation, base, cutters):
     if operation == "union":
-        return reduce(lambda a, b: a + b, [*base, *cutters])
+        return reduce(lambda a, b: _pair("union", a, b), [*base, *cutters])
     if operation == "intersection":
-        return reduce(lambda a, b: a & b, [*base, *cutters])
-    result = reduce(lambda a, b: a + b, base)
+        return reduce(lambda a, b: _pair("intersection", a, b), [*base, *cutters])
+    result = reduce(lambda a, b: _pair("union", a, b), base)
     for other in cutters:
-        result = result - other
+        result = _pair("difference", result, other)
     return result
+
+
+_KERNEL = {"union": lambda a, b: a + b, "difference": lambda a, b: a - b, "intersection": lambda a, b: a & b}
+
+
+def _pair(operation, a, b):
+    """One Boolean of two meshes, checked: where surfaces almost touch, the kernel can leave out a whole part and
+    call it done. A union or an intersection is then tried the other way round, which often works, and models that
+    share nothing need no kernel at all. Raises ModelingError when no answer holds up."""
+    refusal = None
+    for first, second in ((a, b),) if operation == "difference" else ((a, b), (b, a)):
+        try:
+            result = _KERNEL[operation](first, second)
+        except (ModelingError, KernelError) as error:
+            refusal = refusal or error
+            continue
+        if kept(operation, first, second, result):
+            return result
+    if operation != "intersection" and apart(a, b):
+        return _together(a, b) if operation == "union" else a
+    raise refusal or ModelingError(f"mesh {operation}: the kernel's mesh Boolean left out a part")
+
+
+def _together(a, b):
+    """Two meshes that share nothing, as one."""
+    first = np.asarray(a.vertices)
+    return Mesh(np.vstack([first, np.asarray(b.vertices)]),
+                np.vstack([np.asarray(a.triangles), np.asarray(b.triangles) + len(first)]))
 
 
 def _on_solids(operation, base, cutters):
