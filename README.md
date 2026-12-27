@@ -4,6 +4,8 @@ MeshMaster is a 3D modeling tool for working with mesh files. It is a desktop ap
 measure and clean up 3D models, then export them as STL files for printing or other tools, or in color as 
 3MF (to print) and GLB (for Blender or to view).
 
+![The MeshMaster window with a colorful cartoon figure: the list of its parts on the left, the model in the middle, and the settings of the current tool on the right](docs/images/window.png)
+
 MeshMaster can also be driven by AI. either design a new part from text prompts or use it to make modifications to existing models. See the examples or try typing what you want ("add four wheels to the hollow box to make it a minecart") into the Assistant panel. Meshmaster can also be used by external AI harnesses such as Claude and
 OpenAI. See [Working with AI](#working-with-ai).
 
@@ -38,6 +40,31 @@ planes as visual references while modeling
 - **AI assistant.** Ask for changes in plain words in a panel in the window, drive a project from Claude Code, or connect a
   chat app through an MCP server. See [Working with AI](#working-with-ai).
 - **Units.** Each project has a unit (millimeter, centimeter or inch).
+
+Click a picture to see it full size:
+
+<table>
+  <tr>
+    <td align="center" width="33%"><a href="docs/images/shapes.png"><img src="docs/images/shapes.png" alt="A sphere, a cone, a box, a cylinder and a pyramid" width="260"></a><br><b>Shapes</b></td>
+    <td align="center" width="33%"><a href="docs/images/photo.png"><img src="docs/images/photo.png" alt="A cartoon dog in front of a photo of the real dog" width="260"></a><br><b>Photo planes</b></td>
+    <td align="center" width="33%"><a href="docs/images/move.png"><img src="docs/images/move.png" alt="Moving a cone with the drag handles" width="260"></a><br><b>Editing</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="docs/images/boolean.png"><img src="docs/images/boolean.png" alt="A ball subtracted from a cube" width="260"></a><br><b>Combining</b></td>
+    <td align="center" width="33%"><a href="docs/images/array.png"><img src="docs/images/array.png" alt="A preview of ten spikes around a plate" width="260"></a><br><b>Arrays</b></td>
+    <td align="center" width="33%"><a href="docs/images/fillet.png"><img src="docs/images/fillet.png" alt="Choosing edges of a bracket to round" width="260"></a><br><b>Modify models</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="docs/images/reshape.png"><img src="docs/images/reshape.png" alt="A straight post bent by 90 degrees" width="260"></a><br><b>Reshaping</b></td>
+    <td align="center" width="33%"><a href="docs/images/text.png"><img src="docs/images/text.png" alt="A sign with raised letters" width="260"></a><br><b>Text</b></td>
+    <td align="center" width="33%"><a href="docs/images/measure.png"><img src="docs/images/measure.png" alt="The distance between two posts" width="260"></a><br><b>Measuring</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="docs/images/reduce.png"><img src="docs/images/reduce.png" alt="A preview of a dog model with fewer triangles" width="260"></a><br><b>Reducing</b></td>
+    <td align="center" width="33%"><a href="docs/images/script.png"><img src="docs/images/script.png" alt="A script that makes a spiral stair" width="260"></a><br><b>Scripts</b></td>
+    <td align="center" width="33%"><a href="docs/images/assistant.png"><img src="docs/images/assistant.png" alt="A request typed in the Assistant panel" width="260"></a><br><b>AI assistant</b></td>
+  </tr>
+</table>
 
 ## Installing it
 
