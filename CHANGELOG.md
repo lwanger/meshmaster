@@ -4,6 +4,8 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+## [0.5.2] - 2026-12-26
+
 ### Changed
 - A script may run for 60 seconds before it is stopped, up from 30, so an assistant's joins time out less often. If your settings still had the old 30, they get the new limit; another number you chose is kept. Change it in **Edit > Preferences > Scripts**.
 - The assistant, through Claude Code, may save files only in its own scripts folder. Before, it could write anywhere in its temporary work folder.
