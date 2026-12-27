@@ -210,7 +210,6 @@ class Viewport(QtInteractor):
         self.lock_label = QLabel("")  # "Locked to X", in the axis color, while a lock is on
         self.lock_label.setVisible(False)
         column.addWidget(self.lock_label, alignment=Qt.AlignLeft)
-        self._mode_bar.move(8, 8)
         # The drag's readout follows the pointer: "ΔX 12.50 mm", "37.5° about Z", "X 40.00 mm (×1.33)".
         self.readout_label = QLabel("", self)
         self.readout_label.setVisible(False)
@@ -309,9 +308,15 @@ class Viewport(QtInteractor):
         super().resizeEvent(event)
         self._filter_bar.adjustSize()
         self._filter_bar.move(max(8, (self.width() - self._filter_bar.width()) // 2), 8)
+        self._place_mode_bar()
         self.marks.bar.fit_parent()
         if self.marks.marks:
             self.marks.redraw()  # they stay on the same part of the model
+
+    def _place_mode_bar(self):
+        """Put the handles' key hint in the corner, or below the pick filter when the view is too narrow for both."""
+        beside = 8 + self.mode_hint.width() + 8 <= self._filter_bar.x()
+        self._mode_bar.move(8, 8 if beside else self._filter_bar.geometry().bottom() + 7)
 
     def pick_vertex_at(self, x, y):
         """The model and vertex index of the corner nearest the point, if one is within VERTEX_PIXELS on
