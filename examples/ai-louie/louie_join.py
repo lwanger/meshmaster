@@ -1,4 +1,4 @@
-# Step 2 of 3: join the shapes of each part, and cut the coat flat underneath and between the toes.
+# Step 2 of 4: join the shapes of each part, cut him flat underneath and hollow the nostrils.
 def join(shapes):
     """Join shapes three at a time, then the results, which is quicker than one long chain."""
     while len(shapes) > 1:
@@ -7,12 +7,11 @@ def join(shapes):
     return shapes[0]
 
 
-for part in ("coat", "collar", "eyes", "tongue", "pupils", "glints"):
-    shapes = list(project.get(part).members)
-    project.ungroup(part)
+for part in ("coat", "nose", "nostrils", "mouth", "tongue", "eyes", "pupils", "inner eyes", "glints", "collar", "buckle", "tag", "name", "ring"):
+    shapes = list(project.get(part + " parts").members)
+    project.ungroup(part + " parts")
     project.rename(join(shapes), "Louie " + part)
 floor = project.add_shape("box", size=(200, 200, 40), name="floor")
 project.move_to(x=0, y=0, z=-20)
-toes = list(project.get("toe lines").members)
-cut = project.boolean("difference", base="Louie coat", on=["Louie coat", floor] + toes)
-project.rename(cut, "Louie coat")
+for part, cutter in (("Louie coat", "floor"), ("Louie nose", "Louie nostrils")):
+    project.rename(project.boolean("difference", base=part, on=[part, cutter]), part)
