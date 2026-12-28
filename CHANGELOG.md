@@ -8,6 +8,8 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 - Each AI example is now one page: the README in its folder in `examples` holds the prompts, the pictures and the files, so there is no second page to open. The pages in `docs` are gone.
 - The [bicycle example](examples/ai-bicycle/README.md) was made again with today's features, in three prompts.
 - The [cartoon dog example](examples/ai-louie/README.md) was made again too. Louie looks up with his head to one side, has bent ears and a curled tail, and wears a flat collar and a tag with his name.
+- The assistant is told to let parts overlap by about 2 mm when they will be joined into one piece. Parts that only touch, such as a chair seat resting on its legs, are often refused.
+- For people and animals, the assistant is told to spend most of its work on the head and face, checking them close up over several rounds before it goes on to the body.
 
 ## [0.5.3] - 2026-12-26
 
