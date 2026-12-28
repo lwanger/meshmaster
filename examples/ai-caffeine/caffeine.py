@@ -1,6 +1,6 @@
 # Caffeine (C8H10N4O2) as a space-filling model: one sphere per atom, sized by its van der Waals radius and colored
 # in the CPK colors molecule viewers use. The atoms are PubChem's 3D structure of caffeine (CID 2519,
-# caffeine_3d.sdf). The two parts below are the steps for the two prompts (see docs/ai_example_caffeine.md).
+# caffeine_3d.sdf). The two parts below are the steps for the two prompts (see README.md).
 
 # ---- Prompt 1: a space-filling model of the molecule in the file ----
 

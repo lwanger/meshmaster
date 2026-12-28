@@ -82,7 +82,7 @@ An assistant connected from outside (below) can read the marks too: say "look at
 
 ### Attaching photos and files
 
-To have something modeled from photos, the way the [cartoon dog](ai_example_louie.md) was made, send the photos with the request. Press **Attach...** in the Assistant panel, drop the files on the panel, or paste a copied picture into the request box (Ctrl+V). Each file shows above the box until you send; click it to take it off. Files can go with no words at all: the assistant then makes a model of what they show.
+To have something modeled from photos, the way the [cartoon dog](../examples/ai-louie/README.md) was made, send the photos with the request. Press **Attach...** in the Assistant panel, drop the files on the panel, or paste a copied picture into the request box (Ctrl+V). Each file shows above the box until you send; click it to take it off. Files can go with no words at all: the assistant then makes a model of what they show.
 
 - **What can be attached:** pictures (JPEG, PNG, WebP, GIF, BMP, TIFF), PDF files such as a dimensioned drawing, and plain text such as a list of sizes. Up to 10 files with one request. Save iPhone HEIC photos as JPEG first. A dropped STL or .meshmaster file is still imported or opened, as before.
 - **What is sent:** a copy, to Anthropic, with your request. Pictures are made smaller (1568 pixels along the longer side) and the place and time a phone stores in them are left out. PDF and text files are sent as they are.
@@ -118,7 +118,7 @@ or, in Claude Desktop's `claude_desktop_config.json`:
 
 ## Example
 
-Real sessions: [an AI designs a bicycle](ai_example.md) (three prompts, three versions), [an AI makes a cartoon dog from photos](ai_example_louie.md), [an AI asks before it builds a two-color block](ai_example_am_pm.md) and [an AI makes a model of a molecule](ai_example_caffeine.md).
+Real sessions: [an AI designs a bicycle](../examples/ai-bicycle/README.md) (three prompts, three versions), [an AI makes a cartoon dog from photos](../examples/ai-louie/README.md), [an AI asks before it builds a two-color block](../examples/ai-am-pm-block/README.md) and [an AI makes a model of a molecule](../examples/ai-caffeine/README.md).
 
 ## Safety
 

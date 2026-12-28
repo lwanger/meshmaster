@@ -1,5 +1,52 @@
-# AI molecule example: caffeine
+# Example: make a model of a molecule
 
-A space-filling model of caffeine: one sphere per atom, sized by its van der Waals radius and colored in CPK colors, with the hydrogens in a group of their own so one click hides them. An assistant made it from PubChem's 3D structure and two short prompts. The write-up, with the prompts and pictures, is in [docs/ai_example_caffeine.md](../../docs/ai_example_caffeine.md).
+This is a real session: a molecule file, a one-line prompt, and a follow-up that puts the hydrogens in a group of their own. The assistant (Claude) turned each atom in the file into a sphere, sized and colored by its element, with model colors (**View > Set color…**, or `color=` in `project.set_appearance`). Other examples: [an AI designs a bicycle](../ai-bicycle/README.md), [a cartoon dog from photos](../ai-louie/README.md) and [an AI asks before it builds a two-color block](../ai-am-pm-block/README.md). To set up your own assistant, see [Working with an AI](../../docs/ai.md).
 
-Files: `caffeine_3d.sdf` (caffeine's 3D structure from PubChem, CID 2519), `caffeine.py` (the script, both prompts), `caffeine.meshmaster` (the result), `prompt1-iso.png` (after the first prompt), `with-hydrogens.png` and `without-hydrogens.png` (after the second), `window.png` (the model in the MeshMaster window).
+All files are in this folder.
+
+## Prompt 1
+
+The prompt came with [caffeine_3d.sdf](caffeine_3d.sdf), caffeine's 3D structure from [PubChem](https://pubchem.ncbi.nlm.nih.gov/compound/2519): a list of the 24 atoms with their positions, then the bonds between them.
+
+> Please create a space filling model of the caffeine molecule in the attached file.
+
+A *space-filling* model shows each atom as a ball as big as the room the atom takes up, so the balls overlap. The prompt leaves the rest open, and the assistant chose:
+
+- **Sizes:** each atom's van der Waals radius (Bondi's values: hydrogen 1.20 Å, carbon 1.70, nitrogen 1.55, oxygen 1.52).
+- **Colors:** the CPK colors molecule viewers use: carbon gray, nitrogen blue, oxygen red, hydrogen white.
+- **Scale:** 1 Å to 10 mm, so the molecule is about 10 cm across: easy to look at, and printable.
+- **Names:** each sphere is named for its element and numbered ("carbon 3", "oxygen 1"), so the model list reads like the molecule. All 24 are in one group, **caffeine**.
+
+![Caffeine, 24 atoms](prompt1-iso.png)
+
+## Prompt 2
+
+> Please add any missing Hydrogens and place them in a group so their visibility can be toggled easily.
+
+PubChem's 3D structure already has all ten hydrogens (caffeine is C8H10N4O2), so the assistant checked each atom's bonds, found none missing, and said so. A model is in at most one group, so the hydrogens moved out of **caffeine** into a new group, **hydrogens**, leaving the 14 other atoms in **caffeine**. One click on the eye of the hydrogens row hides them all and shows the rings underneath.
+
+| With the hydrogens | Without them |
+| --- | --- |
+| ![Caffeine from above](with-hydrogens.png) | ![Caffeine from above, hydrogens hidden](without-hydrogens.png) |
+
+In the MeshMaster window, the model list shows the two groups, and each atom's swatch shows its color:
+
+![The model in the MeshMaster window](window.png)
+
+## The files
+
+- [caffeine.meshmaster](caffeine.meshmaster): the finished project.
+- [caffeine.py](caffeine.py): the script, both prompts.
+- [caffeine_3d.sdf](caffeine_3d.sdf): caffeine's 3D structure from PubChem (CID 2519).
+
+## Appendix: how it was made
+
+**A first try from a 2D file.** The session started with a .mol file that was a flat 2D drawing of caffeine, as chemistry drawings often are. It had only the 14 heavy atoms, every bond about the same length, and no hydrogens. The assistant worked out the missing hydrogens from the bonds each atom makes (carbon 4, nitrogen 3, oxygen 2): one on a carbon in the five-sided ring, set in the ring's plane, and three on each of the three methyl groups, set around the methyl's bond at the tetrahedral angle. That model looked right, but the spacing was only as good as the drawing, so the person asked for PubChem's 3D structure and the example was run again from it.
+
+**The script.** In the session, the assistant wrote a short Python program that read the molecule file and built the project. [caffeine.py](caffeine.py) does the same as a MeshMaster script, in two parts, one for each prompt. Scripts cannot read arbitrary files, so it carries the file's atoms and bonds itself. From the `examples/ai-caffeine` folder:
+
+```
+meshmaster --run caffeine.py --save caffeine.meshmaster --quit
+```
+
+The calls are few: `add_shape("sphere", diameter=..., segments=48)` for each atom, `move_to` to place it, `set_appearance(atom, color=(r, g, b))` to color it, and `group` for the groups.

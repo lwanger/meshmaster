@@ -1,6 +1,6 @@
 # AM/PM block: 3 x 2 x 1.5 inch, with a round hole in the top and sunk "AM" and "PM" lettering, split front/back
 # with two short dovetails so the halves print in two colors. The three parts below are the scripts the
-# assistant ran, one for each prompt (see docs/ai_example_am_pm.md).
+# assistant ran, one for each prompt (see README.md).
 # X is width (left/right), Y is depth (front is -Y), Z is height.
 
 # ---- Prompt 1 and the answers to the questions: the block, the hole and the text ----

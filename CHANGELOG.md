@@ -4,6 +4,10 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Changed
+- Each AI example is now one page: the README in its folder in `examples` holds the prompts, the pictures and the files, so there is no second page to open. The pages in `docs` are gone.
+- The [bicycle example](examples/ai-bicycle/README.md) was made again with today's features, in three prompts.
+
 ## [0.5.3] - 2026-12-26
 
 ### Fixed
@@ -32,7 +36,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ### Changed
 - The export formats are named by what they are for: "STL, for one-color printing" was "STL, binary", and "STL, as text" was "STL, text".
-- The [cartoon dog example](docs/ai_example_louie.md) now shows only the latest Louie, made with Claude Opus 5.6, in place of the first version and its addendum. It has a project, a one-piece STL and a 3MF in color. Its scripts are split in three, so they finish inside the 30 second limit again: since spheres got rounder in 0.4.4 the old ones did not.
+- The [cartoon dog example](examples/ai-louie/README.md) now shows only the latest Louie, made with Claude Opus 5.6, in place of the first version and its addendum. It has a project, a one-piece STL and a 3MF in color. Its scripts are split in three, so they finish inside the 30 second limit again: since spheres got rounder in 0.4.4 the old ones did not.
 
 ### Fixed
 - The window can be made much shorter, so it fits a small screen with the Assistant panel open. When the tool column is taller than the window it scrolls, by the mouse wheel or the bar beside it, and the tool you choose is scrolled into view. Before, the column's full height was the least height of the window.
@@ -52,8 +56,8 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 - Photos as backdrops. Tick **Photo** in the plane tool (or choose **Add > Photo...**) to put a picture on the plane: behind your models, on a plane you selected, or parallel to a face. Then set its size on the same page, with the controls Scale has: width and height, **Scale by**, and **Uniform**, which you can untick to stretch the photo. The view shows a new size or turn as you type, and Apply keeps it. Move, turn and scale it with the usual handles too; an **Opacity** slider lets you see through it, **Lock the photo in place** keeps it from being dragged by accident (clicks go past it), and **Resize by two points** sizes it from two clicks on something whose real size you know. To change a photo later, right-click its plane in the list and choose **Edit photo…**. The photo is stored in the project file, so anyone you send the project to gets the photo too; the place and time a phone writes into its photos are left out, and exports never carry it. Scripts have `project.add_photo`, `set_photo`, `resize_photo` and `remove_photo`. Older versions of MeshMaster open such a project without the photo.
 - Reshape, a first version. The new **Reshape** tool bends, tapers or twists the selected models, together. Drag an end of the box around them (the preview and the amount follow the pointer) or type an amount; each is one undo step. The other end stays still, or the middle: a taper then changes both ends the same way. For a bend, **Bend toward** names the side and the axis it bends around, and the view shows that axis. A taper's sides can be straight, smooth, bulging or hollow. **Just part of it** limits it to the length between two sliding markers, and a taper or twist then blends smoothly into the rest. **Add triangles for a smooth curve** cuts long triangles where the curve needs it (on a twisted flat side, across as well as along), and the page shows the count before and after. A bend stops before the inside would fold into itself. Scripts have `project.bend`, `taper` and `twist`.
 - `project.render(..., perspective=False)` draws a picture without perspective, for comparing a model with a photo; the assistant's `render_view` tool takes it too.
-- A new AI example, [make a model of a molecule](docs/ai_example_caffeine.md): a space-filling model of caffeine from PubChem's 3D structure, with one colored sphere per atom and the hydrogens in their own group so one click hides them. Files are in `examples/ai-caffeine`.
-- An addendum to the [cartoon dog example](docs/ai_example_louie.md): the same prompt with Claude Opus 5.6 and model colors. Files are in `examples/ai-louie/color`.
+- A new AI example, [make a model of a molecule](examples/ai-caffeine/README.md): a space-filling model of caffeine from PubChem's 3D structure, with one colored sphere per atom and the hydrogens in their own group so one click hides them. Files are in `examples/ai-caffeine`.
+- An addendum to the [cartoon dog example](examples/ai-louie/README.md): the same prompt with Claude Opus 5.6 and model colors. Files are in `examples/ai-louie/color`.
 
 ### Changed
 - The **Add plane** tool is now called **Plane**, as its page also shows the photo on a plane.
@@ -142,7 +146,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 - Open the Assistant from a speech-bubble button in the tool column, an **Enter a prompt** button on the empty start screen, or Tools > Ask an assistant.... Help > Tutorials has a new Tutorial 4: Ask an assistant.
 - `meshmaster-mcp`, an MCP server (install with `pip install "meshmaster[mcp]"`), so chat apps with no shell can drive MeshMaster: run scripts, describe, render pictures, undo, open and save.
 - `meshmaster session help` lists the calls a script can make and searches them.
-- A second case study: an assistant makes a cartoon dog from two photos (`docs/ai_example_louie.md`).
+- A second case study: an assistant makes a cartoon dog from two photos (`examples/ai-louie/README.md`).
 
 ## [0.3.2] - 2026-11-26
 
