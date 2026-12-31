@@ -72,6 +72,26 @@ def checkpoint(doing=None):
         _current.check(doing)
 
 
+class stoppable:
+    """While active, long work of a tool (not a script) ends at its next checkpoint when `stop` is set, with
+    ScriptCancelled. It has no time limit."""
+
+    def check(self, doing=None):
+        if stop.is_set():
+            raise ScriptCancelled("stopped")
+
+    def __enter__(self):
+        global _current
+        self.before, _current = _current, self
+        stop.clear()
+        return self
+
+    def __exit__(self, kind, error, trace):
+        global _current
+        _current = self.before
+        return False
+
+
 def use_settings():
     """Take the script time limit from the person's settings."""
     from meshmaster import settings

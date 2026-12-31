@@ -2482,6 +2482,53 @@ class Project:
         self._commit(before)
         return [model for model, _ in reduced]
 
+    def decrease(self, blend: Optional[float] = None, on: Optional[Items] = None, detail: Optional[float] = None,
+                 name: Optional[str] = None) -> Model:
+        """Fill the creases where shapes meet, so they flow into each other like clay. One undo step.
+
+        Several models become one, with the places where they meet filled too. Their parts may overlap. Gaps and
+        grooves narrower than about twice the blend are filled as well, so cut fine lines afterward. The surface is
+        made anew: sharp outside edges are rounded by about one detail, and exact faces are dropped.
+
+        Args:
+            blend: how round the creases become: the radius of a ball that just fits in them afterward, in the
+                project unit. None: 3% of the longest side of the models together.
+            on: a model, group, name or pattern, or a list of them; None: the selection.
+            detail: the size of the smallest shapes kept, in the project unit. Half of it takes four to eight times
+                as long. None: chosen from the blend and the size.
+            name: the name of the result. None: the name of the first model.
+
+        Returns:
+            The model made, in the first model's color. It is selected.
+
+        Raises:
+            ValueError: when nothing is selected, when blend or detail is not more than 0, when a model is not
+                closed, or when the detail is too fine for the size of the models.
+
+        Example:
+            project.decrease(blend=3, on=["Body", "Leg*"])
+        """
+        from meshmaster import decrease
+        models, planes, groups = self._split_items(on, "decrease")
+        targets = [m for m in self._models_in(models, groups) if len(m.mesh.triangles)]
+        if not targets:
+            raise ValueError("nothing selected to decrease: select models, or pass the models to decrease")
+        if blend is None:
+            blend = decrease.usual_blend([m.mesh for m in targets])
+        mesh = decrease.fill_creases([m.mesh for m in targets], blend, detail,
+                                     lambda: sandbox.checkpoint("filling the creases"))
+        before = self._snapshot()
+        lead, others = targets[0], targets[1:]
+        if others:
+            self._remove_models(others)
+        lead.mesh = mesh
+        lead.wireframe = all(m.wireframe for m in targets)
+        if name and name.strip():
+            lead.name = naming.unique_name(name.strip(), [m for m in self.models if m is not lead])
+        self.selection = [lead]
+        self._commit(before)
+        return lead
+
     def project_polygon_count(self) -> int:
         """Count the triangles of all the models in the project.
 

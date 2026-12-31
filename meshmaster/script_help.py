@@ -305,7 +305,7 @@ SECTIONS = {
                         "transform_by"],
     "Copies": ["duplicate", "array", "array_around", "mirror", "array_layout", "array_around_layout"],
     "Reshaping": ["bend", "taper", "twist"],
-    "Combining and cutting": ["boolean", "split", "split_face"],
+    "Combining and cutting": ["boolean", "decrease", "split", "split_face"],
     "Shaping exact solids": ["push_pull", "fillet", "chamfer"],
     "Display and view": ["set_appearance", "set_view", "set_section", "toggle_section", "flip_section"],
     "Measuring and checking": ["describe", "render", "measurement", "is_watertight", "polygon_count", "project_polygon_count",

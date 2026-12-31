@@ -1,4 +1,6 @@
 """Add shape, Boolean and Array sections of the right panel. Each one calls the Project and nothing else."""
+import threading
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import (
     QButtonGroup,
@@ -14,6 +16,7 @@ from PySide6.QtWidgets import (
     QPlainTextEdit,
     QPushButton,
     QRadioButton,
+    QSlider,
     QVBoxLayout,
     QWidget,
 )
@@ -22,6 +25,7 @@ import numpy as np
 from meshmaster import faces, fonts, settings, theme
 from meshmaster.measure import face_item, face_middle
 from meshmaster.project import Group
+from meshmaster.sandbox import ScriptCancelled
 from meshmaster.status import UNIT_SHORT
 from meshmaster.widgets import FieldEdit, reset_button
 
@@ -1098,6 +1102,211 @@ class ReducePanel(_Panel):
         self.preview_paused = True
         self._update_info()
         self._on_change()
+
+
+class DecreasePanel(_Panel):
+    """Fills the creases where shapes meet, with one slider from just touching to melted together. The preview is
+    worked out on another thread with less detail, so that the window stays usable, and shows when it is ready."""
+
+    LEAST, MOST = .005, .12     # the blend at the ends of the slider, as a share of the models' longest side
+    USUAL = 56                  # the slider's place at first: a blend of about 3%
+    PAUSE_MS = 200              # how long the slider rests before the preview is worked out
+    PREVIEW_STEPS = 70          # grid steps along the longest side in the preview
+
+    def __init__(self, project, on_change, run=None, parent=None):
+        super().__init__("Decrease", parent)
+        self.project = project
+        self._on_change = on_change
+        self._run = run or (lambda work: work())
+        self.slider = QSlider(Qt.Horizontal)
+        self.slider.setRange(0, 100)
+        self.slider.setValue(self.USUAL)
+        self.layout_.addWidget(self.slider)
+        ends = QHBoxLayout()
+        ends.addWidget(QLabel("Just touching"))
+        ends.addStretch(1)
+        ends.addWidget(QLabel("Melted"))
+        self.layout_.addLayout(ends)
+        self.blend_label = QLabel("Blend")
+        self.blend = FieldEdit("")
+        self.detail_label = QLabel("Detail")
+        self.detail = FieldEdit("")
+        self.detail.setPlaceholderText("automatic")
+        self.detail.setToolTip("The size of the smallest shapes kept. Smaller is finer, and slower.")
+        for label, edit in ((self.blend_label, self.blend), (self.detail_label, self.detail)):
+            edit.setFixedWidth(90)
+            row = QHBoxLayout()
+            row.addWidget(label)
+            row.addWidget(edit)
+            row.addStretch(1)
+            self.layout_.addLayout(row)
+        self.info = QLabel("")
+        self.info.setWordWrap(True)
+        self.info.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(self.info)
+        hint = QLabel("Fills the creases where shapes meet, so they flow into each other. Several models become one. "
+                      "Other programs call this a smooth union or a fillet. Narrow gaps are filled too, and sharp edges soften a little. The preview is rougher than the "
+                      "result.")
+        hint.setWordWrap(True)
+        hint.setStyleSheet(theme.hint_style())
+        self.layout_.addWidget(hint)
+        self.layout_.addWidget(self.status)
+        self.apply_button = self.primary = QPushButton("Decrease")
+        self.apply_button.clicked.connect(self.apply)
+        self.layout_.addWidget(self.apply_button, alignment=Qt.AlignLeft)
+
+        self.on_preview = None      # the window redraws the preview when it is ready
+        self.preview_paused = False
+        self._typed = False         # whether the blend was typed, so that the slider does not write over it
+        self._wanted = None         # what the preview is of: the meshes and the blend
+        self._ready = None          # (what it is of, mesh or None, problem or None)
+        self._work = None           # (what it is of, thread, the list its answer goes in)
+        self._pause = QTimer(self)
+        self._pause.setSingleShot(True)
+        self._pause.setInterval(self.PAUSE_MS)
+        self._pause.timeout.connect(self._changed)
+        self._poll = QTimer(self)
+        self._poll.setInterval(50)
+        self._poll.timeout.connect(self._check)
+        self.slider.valueChanged.connect(self._slid)
+        self.blend.textEdited.connect(self._blend_typed)
+        self.detail.textEdited.connect(lambda _: self.status.setText(""))
+        self.update_enabled()
+
+    def _models(self):
+        return [m for m in self.project.selection if len(m.mesh.triangles)]
+
+    def _unit(self):
+        return UNIT_SHORT.get(self.project.unit, self.project.unit)
+
+    def _slid(self):
+        self._typed = False
+        self.preview_paused = False
+        self.update_enabled()
+        self._pause.start()
+
+    def _blend_typed(self):
+        self._typed = True
+        self.preview_paused = False
+        self._pause.start()
+
+    def _changed(self):
+        self.status.setText("")
+        if self.on_preview is not None:
+            self.on_preview()
+
+    def _blend_value(self):
+        value = _number(self.blend)
+        if not value > 0:
+            raise ValueError("Blend must be more than 0.")
+        return value
+
+    def update_enabled(self):
+        """Called when the selection changes: the button needs a model, and the slider goes by the models' size."""
+        from meshmaster.decrease import longest_side
+        models = self._models()
+        self.blend_label.setText(f"Blend ({self._unit()})")
+        self.detail_label.setText(f"Detail ({self._unit()})")
+        self.apply_button.setEnabled(bool(models))
+        if not models:
+            self.info.setText("Select the models to decrease.")
+        elif not self._typed:
+            share = self.LEAST * (self.MOST / self.LEAST) ** (self.slider.value() / 100)
+            self.blend.setText(f"{longest_side([m.mesh for m in models]) * share:.3g}")
+
+    def preview(self):
+        """(models, mesh): the selected models and their shape with the creases filled, for the blend as it stands.
+        The mesh is None while it is being worked out (on_preview is called when it is ready) and when it cannot
+        be; the info line says which."""
+        models = self._models()
+        if not models:
+            self.stop_preview()
+            return [], None
+        try:
+            blend = self._blend_value()
+        except ValueError as error:
+            self.stop_preview()
+            self.info.setText(str(error))
+            return models, None
+        meshes = [m.mesh for m in models]
+        self._wanted = (meshes, blend)
+        if self._same(self._ready):
+            _, mesh, problem = self._ready
+            self.info.setText(problem or "")
+            return models, mesh
+        self.info.setText("Working out the preview\u2026")
+        if self._work is None:
+            self._start()
+        # The last preview stays on view until the next one is ready, if it is of the same models.
+        old = self._ready is not None and self._same(self._ready, blend=False)
+        return models, self._ready[1] if old else None
+
+    def _same(self, made, blend=True):
+        """Whether something made is of what is wanted now."""
+        if made is None or self._wanted is None:
+            return False
+        (meshes, size), (wanted, wanted_size) = made[0], self._wanted
+        return (len(meshes) == len(wanted) and all(a is b for a, b in zip(meshes, wanted))
+                and (not blend or size == wanted_size))
+
+    def _start(self):
+        from meshmaster.decrease import fill_creases, longest_side
+        what, answer = self._wanted, []
+
+        def checkpoint():
+            if self._wanted is not what and not self._same((what,)):
+                raise _NotWanted
+
+        def work():
+            try:
+                answer.append((fill_creases(*what, longest_side(what[0]) / self.PREVIEW_STEPS, checkpoint), None))
+            except _NotWanted:
+                pass
+            except Exception as error:  # shown in the info line
+                answer.append((None, str(error)))
+
+        thread = threading.Thread(target=work, daemon=True, name="decrease preview")
+        self._work = (what, thread, answer)
+        thread.start()
+        self._poll.start()
+
+    def _check(self):
+        """Take the answer of the thread when it is done, and start on the next when something else is wanted."""
+        what, thread, answer = self._work
+        if thread.is_alive():
+            return
+        self._poll.stop()
+        self._work = None
+        if answer:
+            self._ready = (what, *answer[0])
+        if self._wanted is not None and self.on_preview is not None:
+            self.on_preview()
+
+    def stop_preview(self):
+        """Nothing is wanted now: the thread ends at its next step."""
+        self._pause.stop()
+        self._wanted = None
+
+    def apply(self):
+        self.stop_preview()
+        try:
+            blend = self._blend_value()
+            detail = _number(self.detail, default=0) or None
+            self._run(lambda: self.project.decrease(blend=blend, detail=detail))
+        except ScriptCancelled:
+            self.status.setText("Stopped. Nothing was changed.")
+            return
+        except ValueError as error:
+            self._show_error(error)
+            return
+        self.status.setText("")
+        self._typed = False
+        self.preview_paused = True
+        self._on_change()
+
+
+class _NotWanted(Exception):
+    """Raised in the preview's thread when its answer is no longer needed."""
 
 
 class InstalledFontsDialog(QDialog):
