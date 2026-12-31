@@ -26,6 +26,9 @@ class _Box(QDialog):
         self.setWindowFlag(Qt.WindowCloseButtonHint, False)
         self.stop_button = QPushButton("Stop")
         self.stop_button.clicked.connect(stop)
+        # The box takes the keyboard when it opens, so Enter or Space meant for the window must not press Stop.
+        self.stop_button.setAutoDefault(False)
+        self.stop_button.setFocusPolicy(Qt.NoFocus)
         layout = QVBoxLayout(self)
         layout.addWidget(QLabel(f"{title}..."))
         buttons = QHBoxLayout()

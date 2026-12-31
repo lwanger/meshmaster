@@ -3,10 +3,12 @@ import time
 
 import numpy as np
 import pytest
+from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 from smlibpy import Mesh
 
-from meshmaster import sandbox
+from meshmaster import background, sandbox
 from meshmaster.project import Project
 
 
@@ -110,6 +112,20 @@ def test_stop_ends_the_work_and_changes_nothing():
             project.decrease(blend=1, on=[big, small])
     sandbox.stop.clear()
     assert project.models == [big, small] and not sandbox.running()
+
+
+def test_enter_and_space_do_not_press_stop(qapp):
+    box = background._Box(None, "Working")
+    box.show()
+    sandbox.stop.clear()
+    for key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
+        QTest.keyClick(box, key)
+    assert not sandbox.stop.is_set()
+    QTest.mouseClick(box.stop_button, Qt.LeftButton)
+    assert sandbox.stop.is_set()
+    sandbox.stop.clear()
+    box.hide()
+    box.deleteLater()
 
 
 # ---- the tool ----------------------------------------------------------

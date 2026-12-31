@@ -39,6 +39,16 @@ def _threads():
     return ThreadPoolExecutor(min(4, os.cpu_count() or 1), thread_name_prefix="decrease")
 
 
+@lru_cache(maxsize=1)
+def _search_on_all_cores():
+    """Let VTK search with all cores but one: it uses a single one by default, which takes about four times as long.
+    VTK has this setting once for the whole program, so it is made once and stays."""
+    from vtkmodules.vtkCommonCore import vtkSMPTools
+
+    vtkSMPTools.SetBackend("STDThread")
+    vtkSMPTools.Initialize(max(1, (os.cpu_count() or 1) - 1))
+
+
 def longest_side(meshes):
     """The longest side of the box around the meshes together."""
     low = np.min([np.min(m.vertices, axis=0) for m in meshes], axis=0)
@@ -169,6 +179,7 @@ class _Surface:
         from vtkmodules.util.numpy_support import vtk_to_numpy
         from vtkmodules.vtkFiltersPoints import vtkPointInterpolator, vtkVoronoiKernel
 
+        _search_on_all_cores()
         finder = vtkPointInterpolator()
         finder.SetInputData(pv.PolyData(points))
         finder.SetSourceData(self.poly)
