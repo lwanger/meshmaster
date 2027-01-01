@@ -4,6 +4,11 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+## [0.5.4] - 2026-12-31
+
+### Added
+- **Decrease**, a new tool that fills the creases where shapes meet, so they flow into each other like clay. One slider goes from just touching to melted together, with a preview. Several models become one, and a single model gets its own creases filled. In scripts it is `project.decrease(blend=3)`. Other programs call this a smooth union or a fillet.
+
 ### Changed
 - Each AI example is now one page: the README in its folder in `examples` holds the prompts, the pictures and the files, so there is no second page to open. The pages in `docs` are gone.
 - The [bicycle example](examples/ai-bicycle/README.md) was made again with today's features, in three prompts.

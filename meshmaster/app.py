@@ -36,7 +36,7 @@ from PySide6.QtWidgets import (
 from meshmaster.agent_panel import AgentPanel
 from meshmaster.assistant import Assistant
 from meshmaster.booleans import BooleanWorker
-from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, MirrorPanel, ReducePanel, ShapePanel, TextPanel,
+from meshmaster.operation_panels import (SHAPE_KINDS, ArrayPanel, BooleanPanel, DecreasePanel, MirrorPanel, ReducePanel, ShapePanel, TextPanel,
                                          SplitPanel)
 from meshmaster import __version__, background, sandbox, settings, theme
 from meshmaster.color_dialog import ColorDialog
@@ -127,6 +127,10 @@ class MainWindow(QMainWindow):
         self.array_panel.on_preview = self._show_array_preview
         self.reduce_panel = ReducePanel(self.project, on_change=self.refresh)
         self.reduce_panel.on_preview = self._show_reduce_preview
+        self.decrease_panel = DecreasePanel(
+            self.project, on_change=self.refresh,
+            run=self._run_stoppable)
+        self.decrease_panel.on_preview = self._show_decrease_preview
         self.push_pull_panel = PushPullPanel(self.project, on_change=self.refresh)
         self.reshape_settings = ReshapeSettings(self.project)
         self.reshape_panel = ReshapePanel(self.project, self.reshape_settings, on_change=self.refresh)
@@ -165,7 +169,8 @@ class MainWindow(QMainWindow):
                   "split_face": self.split_face_panel, "add_shape": self.shape_panel, "add_text": self.text_panel,
                   "add_plane": self.plane_panel,
                   "boolean": self.boolean_panel, "split": self.split_panel, "mirror": self.mirror_panel,
-                  "array": self.array_panel, "reduce": self.reduce_panel, "measure": self.measure_panel,
+                  "array": self.array_panel, "reduce": self.reduce_panel,
+                  "decrease": self.decrease_panel, "measure": self.measure_panel,
                   "script": self.script_panel}
         made = {}
         for tool in TOOLS:
@@ -784,16 +789,19 @@ class MainWindow(QMainWindow):
             self.viewport.waiting_for_pivot = False  # a pick for the pivot only happens on those pages
         self.array_panel.preview_paused = False
         self.reduce_panel.preview_paused = False
+        self.decrease_panel.preview_paused = False
         self.text_panel.preview_paused = False
         self._show_previews()
         self._update_status()
 
     def _show_previews(self):
-        """Draw the preview of the open tool (Array, Reduce or Text), or take any preview away."""
+        """Draw the preview of the open tool (Array, Reduce, Decrease or Text), or take any preview away."""
         if self._tool == "array":
             self._show_array_preview()
         elif self._tool == "reduce":
             self._show_reduce_preview()
+        elif self._tool == "decrease":
+            self._show_decrease_preview()
         elif self._tool == "add_text":
             self._show_text_preview()
         elif self._tool == "reshape":
@@ -837,6 +845,28 @@ class MainWindow(QMainWindow):
             return
         reduced = panel.reduced_meshes()
         self.viewport.show_mesh_preview([mesh for _, mesh in reduced], originals=[m for m, _ in reduced])
+
+    def _run_stoppable(self, work):
+        """Do a tool's long work on another thread, behind a box with a Stop button that ends it."""
+        def stoppable():
+            with sandbox.stoppable():
+                return work()
+        return background.run(self, stoppable, self.project, "Filling the creases")
+
+    def _show_decrease_preview(self):
+        """While the Decrease tool is open, the models with their creases filled, once that has been worked out."""
+        panel = self.decrease_panel
+        panel.update_enabled()
+        if self._tool != "decrease" or panel.preview_paused:
+            panel.stop_preview()
+            self.viewport.clear_array_preview()
+            return
+        models, mesh = panel.preview()
+        if mesh is None:
+            self.viewport.clear_array_preview()
+            return
+        color = [c / 255 for c in models[0].color] if models[0].color else (0.55, 0.75, 1.0)
+        self.viewport.show_mesh_preview([mesh], originals=models, opacity=1.0, lines=0.0, color=color)
 
     def tool_page(self, name):
         return self._tool_pages[name]
@@ -1561,6 +1591,7 @@ class MainWindow(QMainWindow):
             self.split_face_panel.update_enabled()
             self.array_panel.update_enabled()
             self.reduce_panel.update_enabled()
+            self.decrease_panel.update_enabled()
             self.script_panel.update_enabled()
             self._update_section_actions()
             self._sync_saved_views()

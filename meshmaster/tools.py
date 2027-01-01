@@ -45,6 +45,8 @@ TOOLS = (
     Tool("split", "Split", None, "Select one plane and the models to cut with it."),
     Tool("reduce", "Reduce", None, "Select the models. Keep a percentage of their triangles, or a number, with the "
          "shape kept."),
+    Tool("decrease", "Decrease", None, "Select the models. Fill the creases where shapes meet, from just touching to "
+         "melted together."),
     Tool("measure", "Measure", "M", "Click two faces or planes. Click a third to start again."),
     Tool("script", "Script", None, "Write a script and run it: every run is one undo step. The calls are listed "
          "below the code."),
@@ -55,7 +57,7 @@ RAIL_GROUPS = (("select", "move", "rotate", "scale"),
                ("add_shape", "add_plane", "add_text", "assistant"),
                ("boolean", "mirror", "array"),
                ("split_face", "push_pull", "chamfer", "reshape"),
-               ("split", "reduce", "measure", "script"))
+               ("split", "reduce", "decrease", "measure", "script"))
 BY_NAME = {tool.name: tool for tool in TOOLS}
 
 
@@ -213,6 +215,16 @@ def _reduce(p):
     p.drawLine(QPointF(18.5, 5.5), QPointF(16.5, 12.5))
 
 
+def _decrease(p):
+    """Two balls that flow into each other, with the crease between them filled."""
+    path = QPainterPath(QPointF(9.5, 7.2))
+    path.arcTo(QRectF(2.5, 6.5, 11, 11), 60, 240)
+    path.quadTo(QPointF(13, 14.6), QPointF(15.4, 15.6))
+    path.arcTo(QRectF(13.5, 8, 8, 8), 240, 240)
+    path.quadTo(QPointF(13, 9.4), QPointF(10.75, 7.25))
+    p.drawPath(path)
+
+
 def _assistant(p):
     p.drawRoundedRect(QRectF(3, 4, 18, 12), 3, 3)  # a speech bubble with a sparkle in it
     _poly(p, (8, 16), (7, 21), (12, 16))
@@ -230,7 +242,7 @@ _DRAW = {"select": _select, "move": _move, "rotate": _rotate, "scale": _scale, "
          "chamfer": _chamfer, "reshape": _reshape, "split_face": _split_face,
          "add_shape": _add_shape, "add_text": _add_text,
          "add_plane": _add_plane, "boolean": _boolean, "split": _split, "mirror": _mirror, "array": _array,
-         "reduce": _reduce,
+         "reduce": _reduce, "decrease": _decrease,
          "measure": _measure, "script": _script, "assistant": _assistant}
 
 

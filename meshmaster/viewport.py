@@ -508,10 +508,10 @@ class Viewport(QtInteractor):
                 self._array_axis_actor = self._lines([np.array(ends)], axis_color, 3)
         self.render()
 
-    def show_mesh_preview(self, meshes, originals=(), opacity=0.45, lines=1.0):
+    def show_mesh_preview(self, meshes, originals=(), opacity=0.45, lines=1.0, color=(0.55, 0.75, 1.0)):
         """The meshes given, where they are, as a see-through shape with its edges drawn in dark lines (for the
         Reduce tool). The `originals` are hidden while the preview shows, and shown again when it is taken away.
-        `opacity` is of the shape and `lines` of its edges. None or [] takes it away."""
+        `opacity` and `color` are of the shape, `lines` is the opacity of its edges. None or [] takes it away."""
         self.clear_array_preview(render=False)
         for model in originals or ():
             actor = self._actors.get(id(model))
@@ -524,7 +524,7 @@ class Viewport(QtInteractor):
                 continue
             display = build_display(mesh)
             for representation, color, alpha, lighting in (
-                    ("surface", (0.55, 0.75, 1.0), opacity, True),
+                    ("surface", color, opacity, True),
                     ("wireframe", edge, lines, False)):
                 actor, mapper = vtkActor(), vtkPolyDataMapper()
                 mapper.SetInputData(display)

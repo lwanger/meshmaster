@@ -4,9 +4,11 @@
 
 **Blocked by:** None.
 
-**Status:** needs-triage (added 2026-12-22; a proposed idea, to discuss further, not to start yet)
+**Status:** in review as **Decrease** (built 2026-12-30 on the branch `decrease-tool`, after Lendray asked for it for the cartoon dogs; added 2026-12-22)
 
-Nothing here has been prototyped or tested. It is reasoning about how the methods work.
+**What was built:** one tool, `project.decrease(blend, on, detail, name)`, with a panel and a preview. It grows and shrinks the surface, the second method below. Given several models it joins them into one with the places where they meet filled, so it does the work of Smooth union too, and there is no separate Boolean option.
+
+The rest of this ticket is the idea as it was written before the tool was made.
 
 ## Example: Louie
 Louie (`examples/ai-louie/color/louie.py`) is a cartoon dog whose coat is mostly a union of stretched spheres. A sharp crease shows wherever two of them meet: muzzle to cheeks, brows to skull, legs to body. The goal is for the parts to flow into each other like clay.
