@@ -4,6 +4,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Fixed
+- Joining shapes whose flat faces line up exactly, such as the parts of a heart-shaped tag, no longer fails with "The boolean stopped unexpectedly".
+
 ## [0.5.4] - 2026-12-31
 
 ### Added
