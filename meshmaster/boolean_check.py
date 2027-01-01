@@ -31,14 +31,8 @@ def apart(a, b):
     if np.any(np.min(a.vertices, axis=0) > np.max(b.vertices, axis=0)) or \
             np.any(np.min(b.vertices, axis=0) > np.max(a.vertices, axis=0)):
         return True
-    from vtkmodules.vtkFiltersGeneral import vtkIntersectionPolyDataFilter
-
     first, second = _polydata(a), _polydata(b)
-    crossing = vtkIntersectionPolyDataFilter()
-    crossing.SetInputData(0, first)
-    crossing.SetInputData(1, second)
-    crossing.Update()
-    if crossing.GetOutput().GetNumberOfCells() > 0:
+    if _touch(first, second):
         return False
     for mesh, other in ((a, second), (b, first)):
         points, part = _corners(mesh)
@@ -46,6 +40,21 @@ def apart(a, b):
         if _many(inside, np.ones(len(points), dtype=bool), part):
             return False
     return True
+
+
+def _touch(first, second):
+    """Whether the two surfaces cross or touch anywhere. vtkIntersectionPolyDataFilter answers this too, but it can
+    take the whole process down when faces lie exactly flush."""
+    from vtkmodules.vtkCommonTransforms import vtkTransform
+    from vtkmodules.vtkFiltersModeling import vtkCollisionDetectionFilter
+
+    collision = vtkCollisionDetectionFilter()
+    for i, surface in enumerate((first, second)):
+        collision.SetInputData(i, surface)
+        collision.SetTransform(i, vtkTransform())
+    collision.SetCollisionModeToFirstContact()
+    collision.Update()
+    return collision.GetNumberOfContacts() > 0
 
 
 def _diagonal(mesh):

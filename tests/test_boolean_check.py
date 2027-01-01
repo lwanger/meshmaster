@@ -5,7 +5,7 @@ import numpy as np
 import pytest
 from smlibpy import Mesh, ModelingError
 
-from meshmaster import booleans
+from meshmaster import booleans, faces
 from meshmaster.boolean_check import apart, kept
 from meshmaster.project import Project
 
@@ -118,3 +118,34 @@ def test_a_part_lost_every_way_is_refused_not_returned(monkeypatch):
 
     with pytest.raises(ValueError, match="could not be combined cleanly"):
         booleans.combine("union", [A], [B])
+
+
+def heart(thick=2.4, across=9.6):
+    """A heart-shaped tag with a loop: a square on its corner and two round lobes, their flat faces exactly flush."""
+    project = Project.new()
+    project.set_unit("millimeter")
+    parts = [project.add_shape("box", size=(across, thick, across))]
+    project.move_to(0, 0, 0, on=parts[0])
+    project.rotate("y", 45, about="origin", on=parts[0])
+    for x in (-3.394, 3.394):
+        lobe = project.add_shape("cylinder", diameter=across, height=thick, segments=64)
+        project.rotate("x", 90, on=lobe)
+        project.move_to(x, 0, 3.394, on=lobe)
+        parts.append(lobe)
+    loop = project.add_shape("torus", ring_diameter=3.4, thickness=1.5, segments=32)
+    project.rotate("y", 90, on=loop)
+    project.move_to(0, 0, 8, on=loop)
+    return [p.mesh for p in parts + [loop]]
+
+
+def test_flush_faces_do_not_bring_the_process_down():
+    # VTK's intersection filter crashed here (an access violation, 2026-12-31), and with it the worker process
+    square, left, right, _ = heart()
+    assert not apart(booleans._pair("union", square, left), right)
+
+
+def test_shapes_with_flush_faces_are_joined():
+    parts = heart()
+    joined = booleans.combine("union", parts[:1], parts[1:])
+    assert faces.is_closed(joined)
+    assert joined.volume == pytest.approx(408.95, abs=0.5)
