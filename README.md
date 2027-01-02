@@ -4,7 +4,7 @@ MeshMaster is a 3D modeling tool for working with mesh files. It is a desktop ap
 measure and clean up 3D models, then export them as STL files for printing or other tools, or in color as 
 3MF (to print) and GLB (for Blender or to view).
 
-![The MeshMaster window with a colorful cartoon figure: the list of its parts on the left, the model in the middle, and the settings of the current tool on the right](docs/images/window.png)
+![The MeshMaster window with a colorful cartoon figure: the list of its parts on the left, the model in the middle, and the settings of the current tool on the right](docs/images/window-phoebe.png)
 
 MeshMaster can also be driven by AI. either design a new part from text prompts or use it to make modifications to existing models. See the examples or try typing what you want ("add four wheels to the hollow box to make it a minecart") into the Assistant panel. Meshmaster can also be used by external AI harnesses such as Claude and
 OpenAI. See [Working with AI](#working-with-ai).
@@ -62,7 +62,7 @@ Click a picture to see it full size:
     <td align="center" width="33%"><a href="docs/images/fillet.png"><img src="docs/images/fillet.png" alt="Choosing edges of a bracket to round" width="260"></a><br><b>Modify models</b></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><a href="docs/images/reshape.png"><img src="docs/images/reshape.png" alt="The same striped post twice: straight, and bent by 90 degrees" width="260"></a><br><b>Reshaping</b></td>
+    <td align="center" width="33%"><a href="docs/images/reshape-before-after.png"><img src="docs/images/reshape-before-after.png" alt="The same striped post twice: straight, and bent by 90 degrees" width="260"></a><br><b>Reshaping</b></td>
     <td align="center" width="33%"><a href="docs/images/text.png"><img src="docs/images/text.png" alt="A sign with raised letters" width="260"></a><br><b>Text</b></td>
     <td align="center" width="33%"><a href="docs/images/measure.png"><img src="docs/images/measure.png" alt="The distance between two posts" width="260"></a><br><b>Measuring</b></td>
   </tr>
@@ -74,12 +74,12 @@ Click a picture to see it full size:
   <tr>
     <td align="center" width="33%"><a href="docs/images/decrease.png"><img src="docs/images/decrease.png" alt="The same figure twice: with creases between its parts, and melted together" width="260"></a><br><b>Decrease</b></td>
     <td align="center" width="33%"><a href="docs/images/colors.png"><img src="docs/images/colors.png" alt="Choosing a color for a dog's collar" width="260"></a><br><b>Colors</b></td>
-    <td align="center" width="33%"><a href="docs/images/export.png"><img src="docs/images/export.png" alt="The Export box set to 3MF, listing the colors of a dog" width="260"></a><br><b>Color export</b></td>
+    <td align="center" width="33%"><a href="docs/images/export.png"><img src="docs/images/export.png" alt="The Export box set to 3MF, listing the colors of a dog" width="260"></a><br><b>STL, 3MF and GLB export</b></td>
   </tr>
   <tr>
     <td align="center" width="33%"><a href="docs/images/turning-window.png"><img src="docs/images/turning.gif" alt="A bicycle turning around" width="260"></a><br><b>Turning pictures (click for the settings)</b></td>
     <td align="center" width="33%"><a href="docs/images/markup.png"><img src="docs/images/markup.png" alt="A bicycle with its saddle circled and an arrow to its front wheel, each with a note" width="260"></a><br><b>Mark up</b></td>
-    <td align="center" width="33%"><a href="docs/images/attach.png"><img src="docs/images/attach.png" alt="Two photos of a dog attached to a request in the Assistant panel" width="260"></a><br><b>Attach photos</b></td>
+    <td align="center" width="33%"><a href="docs/images/attach-before-after.png"><img src="docs/images/attach-before-after.png" alt="Before: a cartoon puppy, with a picture of a teddy bear attached to a request. After: the puppy holds the teddy bear in its mouth" width="260"></a><br><b>Attach photos</b></td>
   </tr>
 </table>
 
