@@ -4,6 +4,9 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+### Added
+- A new AI example: [a cartoon figure of a person](examples/ai-phoebe/README.md), made from photos with Decrease, taper and bend. It has a project, a one-piece STL and a 3MF in color.
+
 ### Fixed
 - Joining shapes whose flat faces line up exactly, such as the parts of a heart-shaped tag, no longer fails with "The boolean stopped unexpectedly".
 
