@@ -523,7 +523,7 @@ class Viewport(QtInteractor):
             if not len(mesh.triangles):
                 continue
             display = build_display(mesh)
-            for representation, color, alpha, lighting in (
+            for representation, tint, alpha, lighting in (
                     ("surface", color, opacity, True),
                     ("wireframe", edge, lines, False)):
                 actor, mapper = vtkActor(), vtkPolyDataMapper()
@@ -535,7 +535,7 @@ class Viewport(QtInteractor):
                     prop.SetRepresentationToWireframe()
                 else:
                     prop.SetRepresentationToSurface()
-                prop.SetColor(*color)
+                prop.SetColor(*tint)
                 prop.SetOpacity(alpha)
                 prop.SetLighting(lighting)
                 actor.PickableOff()
