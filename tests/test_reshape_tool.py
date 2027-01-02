@@ -249,3 +249,14 @@ def test_the_sides_can_be_chosen_and_a_part_is_smooth_unless_told_otherwise(wind
     assert panel.curve.count() == 2 and window.reshape_settings.plan().curve == "straight"
     kind(window, "bend")
     assert window.reshape_settings.plan().curve == "straight"
+
+
+def test_the_preview_of_several_models_has_one_color(window):
+    """All but the first were once drawn in the dark color of the edge lines."""
+    other = window.project.add_shape("box", size=(2, 2, 20))
+    window.project.select([window.project.models[0], other])
+    window.refresh()
+    window.reshape_panel._set(kind="bend", amount=30.0)
+    surfaces = [a.GetProperty() for a in window.viewport._array_actors if a.GetProperty().GetRepresentation() == 2]
+    assert len(surfaces) == 2
+    assert len({p.GetColor() for p in surfaces}) == 1

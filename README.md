@@ -31,13 +31,20 @@ planes as visual references while modeling
 - **Editing.** Move, rotate and scale models by dragging handles or typing exact values.
 - **Combining.** Boolean union, difference and intersection of models; split models with a plane; mirror across a plane; make arrays of copies, linear or around an axis.
 - **Modify Models** Push or pull faces, chamfer or fillet edges, and split a face along two points.
-- **Reshaping.** Bend, taper or twist models by dragging an end, with a live preview.
+- **Reshaping.** Bend, taper or twist models by dragging an end, with a live preview. Several models bend together as one.
+- **Decrease.** Fill the creases where shapes meet, so they flow into each other like clay. One slider goes from just
+  touching to melted together.
+- **Colors.** Give each model its own color and opacity, and export them for color printing (3MF) or for viewing (GLB).
+  See [printing in color](docs/color-printing.md).
+- **Turning pictures.** Save an animated GIF of the model turning. Choose the axis, angle, speed, size and background
+  while a preview plays.
 - **Text.** Add lettering to a face, raised or cut in, in one of the bundled fonts or any font file.
 - **Groups.** Group models, move them together, and ungroup them.
 - **Measuring.** Measure the distance between two faces or planes, and check whether a model is watertight.
 - **Reducing** Cut a mesh down to fewer triangles for lighter files (decimate polygon count).
 - **Scripts.** Write Python that makes the same changes the window does. See [Scripting](#scripting) below.
-- **AI assistant.** Ask for changes in plain words in a panel in the window, drive a project from Claude Code, or connect a
+- **AI assistant.** Ask for changes in plain words in a panel in the window. Draw on the view to show what you mean
+  (**Mark up**), and attach photos of what to model. Or drive a project from Claude Code, or connect a
   chat app through an MCP server. See [Working with AI](#working-with-ai).
 - **Units.** Each project has a unit (millimeter, centimeter or inch).
 
@@ -55,7 +62,7 @@ Click a picture to see it full size:
     <td align="center" width="33%"><a href="docs/images/fillet.png"><img src="docs/images/fillet.png" alt="Choosing edges of a bracket to round" width="260"></a><br><b>Modify models</b></td>
   </tr>
   <tr>
-    <td align="center" width="33%"><a href="docs/images/reshape.png"><img src="docs/images/reshape.png" alt="A straight post bent by 90 degrees" width="260"></a><br><b>Reshaping</b></td>
+    <td align="center" width="33%"><a href="docs/images/reshape.png"><img src="docs/images/reshape.png" alt="The same striped post twice: straight, and bent by 90 degrees" width="260"></a><br><b>Reshaping</b></td>
     <td align="center" width="33%"><a href="docs/images/text.png"><img src="docs/images/text.png" alt="A sign with raised letters" width="260"></a><br><b>Text</b></td>
     <td align="center" width="33%"><a href="docs/images/measure.png"><img src="docs/images/measure.png" alt="The distance between two posts" width="260"></a><br><b>Measuring</b></td>
   </tr>
@@ -63,6 +70,16 @@ Click a picture to see it full size:
     <td align="center" width="33%"><a href="docs/images/reduce.png"><img src="docs/images/reduce.png" alt="A preview of a dog model with fewer triangles" width="260"></a><br><b>Reducing</b></td>
     <td align="center" width="33%"><a href="docs/images/script.png"><img src="docs/images/script.png" alt="A script that makes a spiral stair" width="260"></a><br><b>Scripts</b></td>
     <td align="center" width="33%"><a href="docs/images/assistant.png"><img src="docs/images/assistant.png" alt="A request typed in the Assistant panel" width="260"></a><br><b>AI assistant</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="docs/images/decrease.png"><img src="docs/images/decrease.png" alt="The same figure twice: with creases between its parts, and melted together" width="260"></a><br><b>Decrease</b></td>
+    <td align="center" width="33%"><a href="docs/images/colors.png"><img src="docs/images/colors.png" alt="Choosing a color for a dog's collar" width="260"></a><br><b>Colors</b></td>
+    <td align="center" width="33%"><a href="docs/images/export.png"><img src="docs/images/export.png" alt="The Export box set to 3MF, listing the colors of a dog" width="260"></a><br><b>Color export</b></td>
+  </tr>
+  <tr>
+    <td align="center" width="33%"><a href="docs/images/turning-window.png"><img src="docs/images/turning.gif" alt="A bicycle turning around" width="260"></a><br><b>Turning pictures (click for the settings)</b></td>
+    <td align="center" width="33%"><a href="docs/images/markup.png"><img src="docs/images/markup.png" alt="A bicycle with its saddle circled and an arrow to its front wheel, each with a note" width="260"></a><br><b>Mark up</b></td>
+    <td align="center" width="33%"><a href="docs/images/attach.png"><img src="docs/images/attach.png" alt="Two photos of a dog attached to a request in the Assistant panel" width="260"></a><br><b>Attach photos</b></td>
   </tr>
 </table>
 
@@ -233,7 +250,7 @@ project.set_view("fit")
 - [docs/scripts.md](docs/scripts.md) is the reference for every call.
 - The **Help > Scripting** menu item shows the guide inside the app.
 - The `examples/scripts` folder has complete scripts: `box_with_hole.py`, `pegged_split.py` and `spiral_stair.py`.
-- [Example: an AI designs a bicycle](examples/ai-bicycle/README.md) shows three prompts and the three versions of the model, [a cartoon dog from two photos](examples/ai-louie/README.md), [a cartoon figure of a person](examples/ai-phoebe/README.md), [an AI asks before it builds a two-color block](examples/ai-am-pm-block/README.md), and [an AI makes a model of a molecule](examples/ai-caffeine/README.md).
+- [Example: an AI designs a bicycle](examples/ai-bicycle/README.md) shows three prompts and the three versions of the model, [a cartoon dog from two photos](examples/ai-louie/README.md), [a cartoon figure of a person](examples/ai-phoebe/README.md), [Fallingwater, modeled twice](examples/fallingwater/README.md), [an AI asks before it builds a two-color block](examples/ai-am-pm-block/README.md), and [an AI makes a model of a molecule](examples/ai-caffeine/README.md).
 
 ## Working with AI
 
@@ -253,8 +270,8 @@ what it did.
   project open in the window instead.
 - **Chat apps with no shell.** `meshmaster-mcp` is an MCP server that offers the same operations as tools.
 
-[docs/ai.md](docs/ai.md) has the setup and details, and there are four worked examples:
-[an AI designs a bicycle](examples/ai-bicycle/README.md), [a cartoon dog from two photos](examples/ai-louie/README.md), [a cartoon figure of a person](examples/ai-phoebe/README.md), [an AI asks before it builds a two-color block](examples/ai-am-pm-block/README.md) and [an AI makes a model of a molecule](examples/ai-caffeine/README.md).
+[docs/ai.md](docs/ai.md) has the setup and details, and there are six worked examples:
+[an AI designs a bicycle](examples/ai-bicycle/README.md), [a cartoon dog from two photos](examples/ai-louie/README.md), [a cartoon figure of a person](examples/ai-phoebe/README.md), [Fallingwater, modeled twice](examples/fallingwater/README.md), [an AI asks before it builds a two-color block](examples/ai-am-pm-block/README.md) and [an AI makes a model of a molecule](examples/ai-caffeine/README.md).
 
 ## Security
 

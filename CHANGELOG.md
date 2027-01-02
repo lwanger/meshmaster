@@ -4,11 +4,18 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ## [Unreleased]
 
+## [0.6.0] - 2027-01-01
+
 ### Added
 - A new AI example: [a cartoon figure of a person](examples/ai-phoebe/README.md), made from photos with Decrease, taper and bend. It has a project, a one-piece STL and a 3MF in color.
+- Another AI example: [Fallingwater](examples/fallingwater/README.md), the Frank Lloyd Wright house, modeled twice. The page compares 601,000 triangles with 19,000.
+- The README shows Decrease, colors, color export, turning pictures, Mark up and attached photos, and a post before and after bending.
+- **File > Save turning picture...** writes an animated GIF of the turning model. You choose the axis, how far and how fast it turns, whether it turns back again and repeats, where it starts or what the middle of the turn is, the size, the smoothness and the background, which can be see-through, and a preview plays as you choose. In scripts it is `project.render_orbit("turn.gif")`.
 
 ### Fixed
 - Joining shapes whose flat faces line up exactly, such as the parts of a heart-shaped tag, no longer fails with "The boolean stopped unexpectedly".
+- The Reshape preview of several models no longer draws all but the first in black.
+- Photos on planes side by side no longer show a thin line of color from their opposite edges.
 
 ## [0.5.4] - 2026-12-31
 
