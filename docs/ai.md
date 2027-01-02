@@ -118,7 +118,7 @@ or, in Claude Desktop's `claude_desktop_config.json`:
 
 ## Example
 
-Real sessions: [an AI designs a bicycle](../examples/ai-bicycle/README.md) (three prompts, three versions), [an AI makes a cartoon dog from photos](../examples/ai-louie/README.md), [an AI asks before it builds a two-color block](../examples/ai-am-pm-block/README.md) and [an AI makes a model of a molecule](../examples/ai-caffeine/README.md).
+Real sessions: [an AI designs a bicycle](../examples/ai-bicycle/README.md) (three prompts, three versions), [an AI makes a cartoon dog from photos](../examples/ai-louie/README.md), [an AI makes a cartoon figure of a person](../examples/ai-phoebe/README.md), [an AI asks before it builds a two-color block](../examples/ai-am-pm-block/README.md) and [an AI makes a model of a molecule](../examples/ai-caffeine/README.md).
 
 ## Safety
 
