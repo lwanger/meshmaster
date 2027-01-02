@@ -2,7 +2,25 @@
 
 Faces are the hardest thing to get right, because everyone is an expert on them. Here the assistant (Claude Opus 5.6) turned photos of Phoebe into a small cartoon figure. It drafted each part on its own, drew it from several sides, fixed what it saw, and then followed the changes it was asked for. Two other examples are [a cartoon dog from two photos](../ai-louie/README.md) and [a bicycle](../ai-bicycle/README.md). To set up your own assistant, see [Working with an AI](../../docs/ai.md).
 
-The photos are private, so this page shows only the figure. All other files are in this folder.
+Phoebe gave her permission to use her photos here. All files are in this folder.
+
+## Prompt 1
+
+> We're going to do several different models all based on the woman pictured in the photos in the attached folder. Please do all of these in Meshmaster using the currently open window session that you should be able to connect to. The first version should be cartoony like we did with Louie.
+>
+> Let's review your plan and through process before executing, then make sure to show us what commands you're doing while you execute.
+
+| Front | From above | Side | Back |
+| --- | --- | --- | --- |
+| ![Phoebe from the front](phoebe-photo-1.jpg) | ![Phoebe from above, looking up](phoebe-photo-2.jpg) | ![Phoebe from the side](phoebe-photo-3.jpg) | ![Phoebe from behind](phoebe-photo-4.jpg) |
+
+The first figure was made in December 2026, before MeshMaster had Decrease.
+
+## Prompt 2
+
+> Let's redo the Phoebe example with all the latest features like reshape and decrease!
+
+This page shows the figure from the second prompt, made from the same photos.
 
 ## The result
 
@@ -25,7 +43,7 @@ The files:
 
 ## What the assistant was asked to change
 
-The first version followed the photos closely, but a likeness is more than measurements. The changes:
+The first version from prompt 2 followed the photos closely, but a likeness is more than measurements. The changes:
 
 - Make the hair smoother, with less detail.
 - Leave out the earrings.
