@@ -6,6 +6,7 @@ All notable changes to MeshMaster. Newest first. Each version is tagged in git (
 
 ### Added
 - A new AI example: [a cartoon figure of a person](examples/ai-phoebe/README.md), made from photos with Decrease, taper and bend. It has a project, a one-piece STL and a 3MF in color.
+- **File > Save turning picture...** writes an animated GIF of the turning model. You choose the axis, how far and how fast it turns, whether it turns back again and repeats, where it starts or what the middle of the turn is, the size, the smoothness and the background, which can be see-through, and a preview plays as you choose. In scripts it is `project.render_orbit("turn.gif")`.
 
 ### Fixed
 - Joining shapes whose flat faces line up exactly, such as the parts of a heart-shaped tag, no longer fails with "The boolean stopped unexpectedly".

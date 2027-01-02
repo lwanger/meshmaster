@@ -45,6 +45,7 @@ from meshmaster.empty_view import EmptyView
 from meshmaster.facts import FactsCard, facts_for
 from meshmaster.file_actions import ExportDialog, ImportDialog
 from meshmaster.model_list import ModelList
+from meshmaster.orbit_dialog import OrbitDialog, save_orbit
 from meshmaster.plane_panel import PlanePanel
 from meshmaster.pivot import Pivot
 from meshmaster.project import Project
@@ -309,7 +310,9 @@ class MainWindow(QMainWindow):
             file_menu.addAction(action)
             self.addAction(action)
         file_menu.addSeparator()
-        for action in (self.import_action, self.export_action, self.save_picture_action):
+        self.save_orbit_action = QAction("Save turning picture...", self,
+                                         triggered=lambda c=False: self._save_orbit_dialog())
+        for action in (self.import_action, self.export_action, self.save_picture_action, self.save_orbit_action):
             file_menu.addAction(action)
             self.addAction(action)
         file_menu.addSeparator()
@@ -1294,6 +1297,27 @@ class MainWindow(QMainWindow):
             if not path.lower().endswith(".png"):
                 path += ".png"
             self._run_file_action(lambda: self.viewport.screenshot(path))
+
+    _orbit_choices = None  # the last answers, for as long as the program runs
+
+    def build_orbit_dialog(self):
+        return OrbitDialog(self, self._orbit_choices)
+
+    def _save_orbit_dialog(self):
+        """Save an animated GIF of the turning model: ask how it should turn, then where to write it."""
+        if not any(m.visible for m in self.project.models):
+            QMessageBox.warning(self, "MeshMaster", "There is nothing to draw: the project has no shown models.")
+            return
+        dialog = self.build_orbit_dialog()
+        if not dialog.exec():
+            return
+        self._orbit_choices = dialog.choices()
+        given = dialog.settings()
+        path, _ = QFileDialog.getSaveFileName(self, "Save turning picture", "", "Animated picture (*.gif)")
+        if path:
+            if not path.lower().endswith(".gif"):
+                path += ".gif"
+            self._run_file_action(lambda: save_orbit(self, path, given))
 
     def build_export_dialog(self):
         return ExportDialog(self)

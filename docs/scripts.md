@@ -413,6 +413,9 @@ project.set_appearance("bond*", color=(200, 200, 200), opacity=0.5)
 ### render
 `project.render(path, view="iso", size=(800, 600), models=None, photos=True, perspective=True, camera=None)` : write a PNG picture, drawn off screen with no window. `view` is `"iso"`, `"front"`, `"back"`, `"left"`, `"right"`, `"top"` or `"bottom"`, or `"sheet"` for four views (iso, front, top, right) in one picture, which checks a whole part at a glance; `models` limits what is drawn. Photos on planes are drawn too unless `photos=False`. `perspective=False` draws without perspective, which is best for comparing a model with a photo behind it. `camera` draws from exactly one place instead of from a `view`: a dict with `position`, `look_at`, `up` (each (x, y, z)) and, if wanted, `view_angle` in degrees.
 
+### render_orbit
+`project.render_orbit(path, axis="z", degrees=360.0, seconds=5.0, fps=12, clockwise=True, back_and_forth=False, loop=True, size=(600, 450), background="white", view="iso", models=None, photos=False, camera=None, centered=False)` : write an animated GIF in which the models turn. `seconds` is the time for one full rotation, so half a turn takes half as long. `back_and_forth=True` turns there and back again, and `loop=False` plays it once. A higher `fps` (frames a second) is smoother and makes a larger file. `background` is a color, or `None` for see-through. It starts from `view` (as for `render`, but not `"sheet"`), or from exactly `camera`, and then turns around the place that camera looks at. `centered=True` makes that view the middle of the turn: `degrees=90` then goes from 45 degrees on one side of it to 45 on the other. Photos on planes are left out unless `photos=True`.
+
 ### measurement
 `project.measurement()` : angle and distances between the two selected faces or planes.
 

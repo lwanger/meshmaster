@@ -2428,6 +2428,47 @@ class Project:
         drawing.render(chosen, path, view, tuple(size), photo_planes=shown, perspective=perspective,
                        camera=camera)
 
+    def render_orbit(self, path: FilePath, axis: Axis = "z", degrees: float = 360.0, seconds: float = 5.0,
+                     fps: float = 12, clockwise: bool = True, back_and_forth: bool = False, loop: bool = True,
+                     size: tuple = (600, 450), background: Optional[Color] = "white", view: str = "iso",
+                     models: Optional[Items] = None, photos: bool = False, camera: Optional[dict] = None,
+                     centered: bool = False) -> None:
+        """Write an animated GIF in which the project turns, drawn off screen.
+
+        Args:
+            path: the GIF file to write.
+            axis: the axis it turns around, through the middle of the picture.
+            degrees: how far it turns; 360 is once around.
+            seconds: the time for one full rotation of 360 degrees. Half a turn takes half as long.
+            fps: frames a second, up to 50. More is smoother, and a larger file.
+            clockwise: which way the models turn, as seen from the + end of the axis (from above, for z). False:
+                counterclockwise.
+            back_and_forth: True to turn there and then back again.
+            loop: False to play once and stop.
+            size: (width, height) in pixels.
+            background: a color, or None for a see-through background.
+            view: where it starts: "iso", "front", "back", "left", "right", "top" or "bottom", with everything in the picture.
+            models: the models to draw (or their names); None: every shown model.
+            photos: True to draw the shown photos on planes too. They are flat, so they can hide the model from behind.
+            camera: start from exactly this camera instead of from `view`, and turn around the place it looks at: a
+                dict as for `render`.
+            centered: True to make that view the middle of the turn instead of its start. With degrees=90 it turns
+                from 45 degrees on one side of the view to 45 degrees on the other.
+
+        Raises:
+            ValueError: for a name that does not end in .gif, for settings that cannot be used, or when there is
+                nothing to draw.
+
+        Example:
+            project.render_orbit("turn.gif", degrees=90, centered=True, back_and_forth=True)
+        """
+        from meshmaster import render as drawing
+
+        chosen = [m for m in self.models if m.visible] if models is None else lookup.many(self, models, ("model",), "project.render_orbit")
+        shown = [p for p in self.planes if p.photo is not None and not p.hidden] if photos else []
+        drawing.render_orbit(chosen, path, axis, degrees, seconds, fps, clockwise, back_and_forth, loop, tuple(size),
+                             None if background is None else colors.parse(background), view, camera, shown, centered)
+
     def polygon_count(self, model: ModelOrName) -> int:
         """Count the triangles of a model.
 
